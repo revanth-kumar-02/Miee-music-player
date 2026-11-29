@@ -243,7 +243,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         return DesktopDashboardView(
           onSearchTap: () => _handleSectionChanged(DesktopNavSection.search),
           onSeeAllContinue: () => setState(() => _activeSection = DesktopNavSection.sessionHistory),
+          onSeeAllArtists: () => setState(() => _activeSection = DesktopNavSection.studioCatalog),
           onSeeAllMixes: () => setState(() => _activeSection = DesktopNavSection.cratesAndMixes),
+          onProfileTap: () => _handleSectionChanged(DesktopNavSection.settings),
         );
       case DesktopNavSection.cratesAndMixes:
         return DesktopCratesView(

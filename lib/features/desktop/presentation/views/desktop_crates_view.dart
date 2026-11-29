@@ -31,7 +31,7 @@ class DesktopCratesView extends ConsumerWidget {
     return Scaffold(
       backgroundColor: MidnightVelvetTokens.canvasBase,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

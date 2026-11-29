@@ -13,7 +13,7 @@ import '../../../../shared/models/track.dart';
 import '../../../artwork/presentation/miee_artwork_image.dart';
 import '../../../library/presentation/artist_detail_page.dart';
 import '../../../library/providers/library_providers.dart';
-import '../../../notifications/presentation/widgets/notification_sheet.dart';
+import '../widgets/studio_audio_output_modal.dart';
 import '../../../media/domain/models.dart';
 import '../../../media/providers/media_providers.dart';
 import '../../../onboarding/domain/artist_model.dart';
@@ -38,6 +38,7 @@ class DesktopDashboardView extends ConsumerStatefulWidget {
   final VoidCallback? onSeeAllContinue;
   final VoidCallback? onSeeAllArtists;
   final VoidCallback? onSeeAllMixes;
+  final VoidCallback? onProfileTap;
   final void Function(ArtistModel artist)? onArtistTap;
 
   const DesktopDashboardView({
@@ -46,6 +47,7 @@ class DesktopDashboardView extends ConsumerStatefulWidget {
     this.onSeeAllContinue,
     this.onSeeAllArtists,
     this.onSeeAllMixes,
+    this.onProfileTap,
     this.onArtistTap,
   });
 
@@ -1226,65 +1228,45 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
 
         const SizedBox(width: 14),
 
-        // Notification Bell with Amber Dot
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.notifications_none_rounded),
-              iconSize: 18,
-              color: const Color(0xFFA8A29E),
-              onPressed: () => NotificationSheet.show(context),
-              tooltip: 'Notifications',
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
-            ),
-            Positioned(
-              top: 7,
-              right: 7,
-              child: Container(
-                width: 5,
-                height: 5,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE5A96A),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x50E5A96A),
-                      blurRadius: 4,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        // Audio Output & Studio Status Modal
+        IconButton(
+          icon: const Icon(Icons.notifications_none_rounded),
+          iconSize: 18,
+          color: const Color(0xFFA8A29E),
+          onPressed: () => StudioAudioOutputModal.show(context),
+          tooltip: 'Audio Output & Status',
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          padding: EdgeInsets.zero,
         ),
 
         const SizedBox(width: 8),
 
-        // Circular User Profile Avatar
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF282330),
-            border: Border.all(
-              color: const Color(0x26FFEBF0),
-              width: 1.0,
+        // Circular User Profile Avatar -> Settings
+        InkWell(
+          onTap: widget.onProfileTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF282330),
+              border: Border.all(
+                color: const Color(0x26FFEBF0),
+                width: 1.0,
+              ),
             ),
-          ),
-          child: ClipOval(
-            child: (userProfile?.avatarUrl != null &&
-                    userProfile!.avatarUrl!.isNotEmpty)
-                ? Image.network(
-                    userProfile.avatarUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        _buildAvatarInitial(userProfile),
-                  )
-                : _buildAvatarInitial(userProfile),
+            child: ClipOval(
+              child: (userProfile?.avatarUrl != null &&
+                      userProfile!.avatarUrl!.isNotEmpty)
+                  ? Image.network(
+                      userProfile.avatarUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          _buildAvatarInitial(userProfile),
+                    )
+                  : _buildAvatarInitial(userProfile),
+            ),
           ),
         ),
       ],

@@ -125,14 +125,40 @@ class ArtworkResolver {
       rawTitle: DisplayTitleNormalizer.normalize(query.title),
       rawChannel: query.artist,
     );
-    if (cleaned.title == query.title && cleaned.artist == query.artist) {
+    var title = cleaned.title
+        .replaceAll(
+          RegExp(
+            r'\s*(\(|\[)?\b(tamil|telugu|hindi|malayalam|kannada)?\s*(lyric(al)?|video|audio|song|full\s*video|official)\b(\s*(lyric(al)?|video|audio|tamil|telugu|hindi))?(\)|\])?',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+    var album = query.album;
+    if (title.contains(' - ')) {
+      final parts = title.split(' - ');
+      if (parts.length == 2 && parts[1].trim().length >= 3) {
+        album ??= parts[0].trim();
+        title = parts[1].trim();
+      }
+    }
+    var artist = cleaned.artist;
+    if (RegExp(
+      r'(sonymusic|tseries|t-series|think\s*music|aditya\s*music|saregama|zee\s*music|lahari|sun\s*music|muzik247)',
+      caseSensitive: false,
+    ).hasMatch(artist.replaceAll(' ', ''))) {
+      artist = '';
+    }
+    if (title.isEmpty) title = cleaned.title;
+    if (title == query.title && artist == query.artist && album == query.album) {
       return query;
     }
     return ArtworkQuery(
       id: query.id,
-      title: cleaned.title,
-      artist: cleaned.artist,
-      album: query.album,
+      title: title,
+      artist: artist,
+      album: album,
       albumArtworkUrl: query.albumArtworkUrl,
       isrc: query.isrc,
       durationMs: query.durationMs,

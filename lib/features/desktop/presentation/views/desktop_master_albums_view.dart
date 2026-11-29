@@ -21,7 +21,7 @@ class DesktopMasterAlbumsView extends ConsumerWidget {
     return Scaffold(
       backgroundColor: MidnightVelvetTokens.canvasBase,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,8 +85,8 @@ class DesktopMasterAlbumsView extends ConsumerWidget {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 5,
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 210,
                   crossAxisSpacing: 20,
                   mainAxisSpacing: 24,
                   childAspectRatio: 0.76,

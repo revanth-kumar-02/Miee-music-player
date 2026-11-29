@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
+import '../../../../core/audio/playback_state.dart' show isSameTrackId;
 import '../../../../core/audio/providers.dart';
 import '../../../artwork/presentation/miee_artwork_image.dart';
 import '../../../library/providers/library_providers.dart';
@@ -22,7 +23,7 @@ class DesktopSessionHistoryView extends ConsumerWidget {
     return Scaffold(
       backgroundColor: MidnightVelvetTokens.canvasBase,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,7 +91,7 @@ class DesktopSessionHistoryView extends ConsumerWidget {
                 itemBuilder: (context, index) {
                   final entry = history[index];
                   final track = entry.track.toTrack();
-                  final isCurrent = currentTrack?.id == track.id;
+                  final isCurrent = isSameTrackId(currentTrack?.id, track.id);
 
                   return InkWell(
                     onTap: () {
@@ -188,9 +189,11 @@ class DesktopSessionHistoryView extends ConsumerWidget {
                             ),
                           ),
                           SizedBox(
-                            width: 60,
+                            width: 52,
                             child: Text(
-                              entry.track.duration,
+                              entry.track.duration.isNotEmpty
+                                  ? entry.track.duration
+                                  : '--:--',
                               style: MidnightVelvetTokens.fontMonoTimecode
                                   .copyWith(
                                 fontSize: 11,
@@ -198,6 +201,22 @@ class DesktopSessionHistoryView extends ConsumerWidget {
                               ),
                               textAlign: TextAlign.right,
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Add to Queue',
+                            icon: const Icon(
+                              Icons.playlist_add_rounded,
+                              size: 18,
+                              color: MidnightVelvetTokens.textMuted,
+                            ),
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            padding: EdgeInsets.zero,
+                            onPressed: () {
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .addTrackToQueue(track);
+                            },
                           ),
                         ],
                       ),

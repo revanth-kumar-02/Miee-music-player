@@ -126,12 +126,23 @@ class _DesktopLocalLibraryViewState
               ),
               onPressed: () async {
                 final input = folderController.text.trim();
-                if (input.isNotEmpty) {
-                  Navigator.of(ctx).pop();
-                  await ref
-                      .read(mediaLibraryServiceProvider.notifier)
-                      .includeFolder(input);
+                if (input.isEmpty) return;
+                if (!Directory(input).existsSync()) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text('Folder does not exist: $input'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  return;
                 }
+                Navigator.of(ctx).pop();
+                await ref
+                    .read(mediaLibraryServiceProvider.notifier)
+                    .includeFolder(input);
               },
               child: Text(
                 'ADD & SCAN',
@@ -520,10 +531,10 @@ class _DesktopLocalLibraryViewState
         Expanded(
           child: ListView.builder(
             itemCount: songs.length,
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.fromLTRB(0, 4, 0, 120),
             itemBuilder: (context, index) {
               final song = songs[index];
-              final isActive = currentTrack?.id == song.id;
+              final isActive = isSameTrackId(currentTrack?.id?.toString(), song.id);
               final isHovered = _hoveredIndex == index;
 
               return MouseRegion(
@@ -829,48 +840,58 @@ class _DesktopLocalLibraryViewState
       itemCount: artists.length,
       itemBuilder: (context, index) {
         final artist = artists[index];
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: MidnightVelvetTokens.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: MidnightVelvetTokens.hairlineRim),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: MidnightVelvetTokens.canvasBase,
-                child: Text(
-                  artist.name.isNotEmpty ? artist.name[0].toUpperCase() : 'A',
-                  style: MidnightVelvetTokens.fontDisplayMedium.copyWith(
-                    fontSize: 22,
-                    color: MidnightVelvetTokens.amberChampagne,
+        return InkWell(
+          onTap: () {
+            setState(() {
+              _activeTab = CatalogTab.tracks;
+              _filterController.text = artist.name;
+            });
+          },
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: MidnightVelvetTokens.surfaceCardHover,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: MidnightVelvetTokens.surfaceCard,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: MidnightVelvetTokens.hairlineRim),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: MidnightVelvetTokens.canvasBase,
+                  child: Text(
+                    artist.name.isNotEmpty ? artist.name[0].toUpperCase() : 'A',
+                    style: MidnightVelvetTokens.fontDisplayMedium.copyWith(
+                      fontSize: 22,
+                      color: MidnightVelvetTokens.amberChampagne,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                artist.name,
-                style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: MidnightVelvetTokens.textDisplay,
-                  fontSize: 12,
+                const SizedBox(height: 10),
+                Text(
+                  artist.name,
+                  style: MidnightVelvetTokens.fontBodyMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: MidnightVelvetTokens.textDisplay,
+                    fontSize: 12,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${artist.trackCount} Tracks',
-                style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                  fontSize: 10,
-                  color: MidnightVelvetTokens.textMuted,
+                const SizedBox(height: 2),
+                Text(
+                  '${artist.trackCount} Tracks',
+                  style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                    fontSize: 10,
+                    color: MidnightVelvetTokens.textMuted,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
