@@ -90,13 +90,20 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
     final playbackState = ref.watch(playerControllerProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final currentTrack = playbackState.currentTrack;
+    final isLoading = playbackState.status == PlaybackStatus.loading ||
+        playbackState.status == PlaybackStatus.buffering;
     final isPlaying = playbackState.status == PlaybackStatus.playing;
-    final position = playbackState.position;
-    final duration = playbackState.duration;
+    final position = isLoading ? Duration.zero : playbackState.position;
+    final duration = isLoading ? Duration.zero : playbackState.duration;
+    final hasKnownDuration =
+        currentTrack != null && !isLoading && duration.inMilliseconds > 0;
 
     final activeColor = _resolveActiveColor(currentTrack);
-    final totalMs = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
-    final progress = (position.inMilliseconds / totalMs).clamp(0.0, 1.0);
+    final totalMs =
+        hasKnownDuration ? duration.inMilliseconds.toDouble() : 0.0;
+    final progress = hasKnownDuration
+        ? (position.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
 
     return Scaffold(
       backgroundColor: MidnightVelvetTokens.canvasBase,
@@ -257,7 +264,9 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                     child: Row(
                       children: [
                         Text(
-                          _formatDuration(position),
+                          currentTrack == null && !isLoading
+                              ? '--:--'
+                              : _formatDuration(position),
                           style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                             fontSize: 11,
                             color: MidnightVelvetTokens.textSecondary,
@@ -266,6 +275,15 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: DiscreteWaveformScrubber(
+                            key: ValueKey(currentTrack?.id ?? 'idle'),
+                            trackKey: currentTrack?.id ?? 'idle',
+                            customRatios: currentTrack != null
+                                ? DiscreteWaveformScrubber.ratiosForTrack(
+                                    currentTrack.id,
+                                    title: currentTrack.title,
+                                    artist: currentTrack.artist,
+                                  )
+                                : null,
                             progress: progress,
                             isPlaying: isPlaying,
                             height: 30.0,
@@ -274,7 +292,7 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                             playedColor: activeColor,
                             unplayedColor: MidnightVelvetTokens.hairlineRimHighlight,
                             onSeek: (fraction) {
-                              if (duration.inMilliseconds > 0) {
+                              if (hasKnownDuration) {
                                 final targetMs = (fraction * duration.inMilliseconds).toInt();
                                 controller.seek(Duration(milliseconds: targetMs));
                               }
@@ -283,7 +301,9 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          _formatDuration(duration),
+                          hasKnownDuration
+                              ? _formatDuration(duration)
+                              : '--:--',
                           style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                             fontSize: 11,
                             color: MidnightVelvetTokens.textSecondary,
@@ -341,11 +361,22 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                               ),
                             ],
                           ),
-                          child: Icon(
-                            isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 30,
-                          ),
+                          child: isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -757,19 +788,37 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '32-bit Float Internal Processing Bus',
-                      style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                        fontSize: 10,
-                        color: MidnightVelvetTokens.textDisplay,
-                      ),
-                    ),
-                    Text(
-                      'Headroom Guard: -0.1 dB Active',
-                      style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                        fontSize: 10,
-                        color: MidnightVelvetTokens.textMuted,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final st = ref.watch(playerControllerProvider);
+                        final track = st.currentTrack;
+                        final pipelineLabel = track == null
+                            ? 'Pipeline Standby • No Active Stream'
+                            : track.isYoutube
+                                ? 'Online Audio Stream Decoder'
+                                : 'Local File Decoder';
+                        final statusLabel =
+                            'State: ${st.status.name.toUpperCase()} • Volume ${(st.volume * 100).round()}%';
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              pipelineLabel,
+                              style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                                fontSize: 10,
+                                color: MidnightVelvetTokens.textDisplay,
+                              ),
+                            ),
+                            Text(
+                              statusLabel,
+                              style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                                fontSize: 10,
+                                color: MidnightVelvetTokens.textMuted,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),

@@ -18,7 +18,7 @@ void main() {
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('miee_isolation_test_');
     Hive.init(tempDir.path);
-    await Hive.openBox(HiveBoxes.preferences);
+    await Hive.openBox<dynamic>(HiveBoxes.preferences);
   });
 
   tearDownAll(() async {

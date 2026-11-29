@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
-import 'package:Miee/features/auth/providers/auth_providers.dart';
+import 'package:Miee/features/artwork/data/artwork_resolver_impl.dart';
+import 'package:Miee/features/artwork/domain/artwork_query.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
-import 'package:Miee/features/desktop/presentation/widgets/master_transport_deck.dart';
 import 'package:Miee/features/desktop/presentation/widgets/session_queue_view.dart';
 import 'package:Miee/features/desktop/presentation/widgets/studio_audio_output_modal.dart';
 import 'package:Miee/features/desktop/presentation/widgets/top_telemetry_header.dart';
@@ -17,6 +19,18 @@ import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/profile/providers/profile_providers.dart';
 import 'package:Miee/shared/models/music_item.dart';
 import 'package:Miee/shared/models/track.dart';
+
+class _FakeArtworkResolver implements ArtworkResolver {
+  @override
+  Future<ResolvedArtwork> resolve(
+    ArtworkQuery query, {
+    bool forceRefresh = false,
+  }) async =>
+      ResolvedArtwork.neutralFallback();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FakeItem implements MusicItem {
   @override
@@ -38,11 +52,10 @@ class _FakeItem implements MusicItem {
     required this.id,
     required this.title,
     required this.filePath,
-    this.artist = 'Studio Artist',
-    this.imageUrl = '',
-    this.duration = '03:45',
     this.isYoutube = false,
-  });
+  })  : artist = 'Studio Artist',
+        imageUrl = '',
+        duration = '03:45';
 
   @override
   String? get album => null;
@@ -260,6 +273,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArtworkResolver()),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),
             currentUserProfileProvider.overrideWithValue(null),
@@ -296,6 +310,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArtworkResolver()),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),
             currentUserProfileProvider.overrideWithValue(null),

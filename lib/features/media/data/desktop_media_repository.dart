@@ -44,7 +44,7 @@ class DesktopMediaRepository implements MediaRepository {
   @override
   Future<LibraryFolderPreferences> getFolderPreferences() async {
     try {
-      final box = Hive.box(HiveBoxes.preferences);
+      final box = Hive.box<dynamic>(HiveBoxes.preferences);
       final raw = box.get(_kFolderPrefsKey);
       if (raw is Map) {
         return LibraryFolderPreferences.fromJson(raw);
@@ -56,7 +56,7 @@ class DesktopMediaRepository implements MediaRepository {
   @override
   Future<void> saveFolderPreferences(
       LibraryFolderPreferences preferences) async {
-    final box = Hive.box(HiveBoxes.preferences);
+    final box = Hive.box<dynamic>(HiveBoxes.preferences);
     await box.put(_kFolderPrefsKey, preferences.toJson());
     _invalidateCache();
   }
@@ -110,7 +110,7 @@ class DesktopMediaRepository implements MediaRepository {
     }
 
     final prefs = await getFolderPreferences();
-    final box = Hive.box(HiveBoxes.preferences);
+    final box = Hive.box<dynamic>(HiveBoxes.preferences);
 
     // Check disk cache first unless forceRefresh is true
     if (!forceRefresh) {
@@ -230,8 +230,8 @@ class DesktopMediaRepository implements MediaRepository {
       title: title.isEmpty ? fileName : title,
       artist: artist,
       album: album.isEmpty ? 'Local Audio' : album,
-      duration: '3:30', // Default estimated formatted duration
-      durationMs: 210000,
+      duration: '--:--',
+      durationMs: 0,
       filePath: filePath,
       artworkPath: artworkPath,
     );

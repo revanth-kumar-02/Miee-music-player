@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
-import 'package:Miee/core/audio/queue_manager.dart';
 import 'package:Miee/features/artwork/data/artwork_resolver_impl.dart';
 import 'package:Miee/features/artwork/domain/artwork_query.dart';
 import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
@@ -119,7 +118,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
 
       final fakeRepo = FakeTestMediaRepository();
-      final song1 = const MediaSong(
+      const song1 = MediaSong(
         id: 'desktop_1',
         title: 'Nallaru Po',
         artist: 'Sai Abhyankkar',
@@ -129,7 +128,7 @@ void main() {
         filePath: 'C:/Music/Nallaru Po.flac',
         artworkPath: '',
       );
-      final song2 = const MediaSong(
+      const song2 = MediaSong(
         id: 'desktop_2',
         title: 'Veezha Veera',
         artist: 'Sai Abhyankkar, Dhanush',

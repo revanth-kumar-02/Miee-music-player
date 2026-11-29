@@ -16,9 +16,7 @@ import 'package:Miee/features/desktop/presentation/widgets/desktop_sidebar.dart'
 import 'package:Miee/features/desktop/presentation/widgets/desktop_floating_player.dart';
 import 'package:Miee/features/desktop/presentation/widgets/left_console_rail.dart';
 import 'package:Miee/features/desktop/presentation/widgets/top_telemetry_header.dart';
-import 'package:Miee/features/desktop/presentation/widgets/master_transport_deck.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
-import 'package:Miee/features/profile/domain/user_profile.dart';
 import 'package:Miee/features/profile/providers/profile_providers.dart';
 import 'package:Miee/shared/models/track.dart';
 

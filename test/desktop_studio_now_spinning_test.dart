@@ -6,11 +6,14 @@ import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/core/storage/adapters/playlist_hive_model.dart';
+import 'package:Miee/features/artwork/data/artwork_resolver_impl.dart';
+import 'package:Miee/features/artwork/domain/artwork_query.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_dashboard_view.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_local_library_view.dart';
 import 'package:Miee/features/desktop/presentation/views/studio_now_spinning_view.dart';
-import 'package:Miee/features/desktop/presentation/widgets/left_console_rail.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_model.dart';
 import 'package:Miee/features/lyrics/providers/lyrics_providers.dart';
@@ -19,6 +22,18 @@ import 'package:Miee/shared/models/music_item.dart';
 import 'package:Miee/shared/models/track.dart';
 import 'package:Miee/shared/widgets/desktop_waveform_scrubber.dart';
 
+class _FakeArt implements ArtworkResolver {
+  @override
+  Future<ResolvedArtwork> resolve(
+    ArtworkQuery query, {
+    bool forceRefresh = false,
+  }) async =>
+      ResolvedArtwork.neutralFallback();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeItem implements MusicItem {
   @override
   final String id;
@@ -26,24 +41,21 @@ class _FakeItem implements MusicItem {
   final String title;
   @override
   final String artist;
-  @override
-  final String imageUrl;
-  @override
-  final String duration;
-  @override
-  final String filePath;
-  @override
-  final bool isYoutube;
 
   const _FakeItem({
     required this.id,
     required this.title,
     required this.artist,
-    this.filePath = '',
-    this.imageUrl = '',
-    this.duration = '03:45',
-    this.isYoutube = false,
   });
+
+  @override
+  String get imageUrl => '';
+  @override
+  String get duration => '03:45';
+  @override
+  String get filePath => '';
+  @override
+  bool get isYoutube => false;
 
   @override
   String? get album => 'Neon Noir';
@@ -113,6 +125,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArt()),
             currentUserProfileProvider.overrideWithValue(null),
             playerControllerProvider.overrideWith(
               (ref) => FakePlayerController(const PlaybackState(
@@ -148,6 +161,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArt()),
             currentUserProfileProvider.overrideWithValue(null),
             playerControllerProvider.overrideWith(
               (ref) => FakePlayerController(const PlaybackState(
@@ -186,6 +200,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArt()),
             currentUserProfileProvider.overrideWithValue(null),
             playerControllerProvider.overrideWith((ref) => fakeController),
             lyricsProvider(testTrack).overrideWith((ref) async => const LyricsData(
@@ -231,6 +246,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArt()),
             currentUserProfileProvider.overrideWithValue(null),
             playerControllerProvider.overrideWith(
               (ref) => FakePlayerController(const PlaybackState(
@@ -276,6 +292,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(_FakeArt()),
             currentUserProfileProvider.overrideWithValue(null),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),

@@ -363,7 +363,7 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                 SizedBox(
                   width: 38,
                   child: Text(
-                    track.duration.isNotEmpty ? track.duration : '3:30',
+                    track.duration.isNotEmpty ? track.duration : '--:--',
                     style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                       fontSize: 11,
                       color: MidnightVelvetTokens.textSecondary,

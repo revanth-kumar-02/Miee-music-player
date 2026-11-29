@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Miee/core/audio/playback_state.dart' as pb;
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
-import 'package:Miee/core/audio/queue_manager.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/playlists/domain/playlist_model.dart';
 import 'package:Miee/features/playlists/providers/playlist_providers.dart';
@@ -123,7 +122,7 @@ class FakePlayerController extends StateNotifier<pb.PlaybackState>
 }
 
 void main() {
-  final testTrackA = Track(
+  const testTrackA = Track(
     id: 'track_a',
     title: 'Song Title Alpha',
     artist: 'Artist Alpha',
@@ -131,7 +130,7 @@ void main() {
     duration: '3:30',
   );
 
-  final testTrackB = Track(
+  const testTrackB = Track(
     id: 'track_b',
     title: 'Song Title Beta',
     artist: 'Artist Beta',

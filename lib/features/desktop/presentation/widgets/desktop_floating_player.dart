@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../../core/audio/playback_state.dart';
 import '../../../../core/audio/providers.dart';
+import '../../../../shared/models/music_item.dart';
+import '../../../../shared/widgets/desktop_waveform_scrubber.dart';
 import '../../../artwork/presentation/miee_artwork_image.dart';
 
 /// The floating, pill-shaped music player positioned near the bottom centre
@@ -39,12 +41,19 @@ class DesktopFloatingPlayer extends ConsumerWidget {
     final playbackState = ref.watch(playerControllerProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final currentTrack = playbackState.currentTrack;
+    final isLoading = playbackState.status == PlaybackStatus.loading ||
+        playbackState.status == PlaybackStatus.buffering;
     final isPlaying = playbackState.status == PlaybackStatus.playing;
-    final position = playbackState.position;
-    final duration = playbackState.duration;
+    final position = isLoading ? Duration.zero : playbackState.position;
+    final duration = isLoading ? Duration.zero : playbackState.duration;
+    final hasKnownDuration =
+        currentTrack != null && !isLoading && duration.inMilliseconds > 0;
 
-    final totalMs = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
-    final progress = (position.inMilliseconds / totalMs).clamp(0.0, 1.0);
+    final totalMs =
+        hasKnownDuration ? duration.inMilliseconds.toDouble() : 0.0;
+    final progress = hasKnownDuration
+        ? (position.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 785),
@@ -128,7 +137,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          currentTrack?.displayTitle ?? 'Mieeemile',
+                          currentTrack?.displayTitle ?? 'No Track Loaded',
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -140,7 +149,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          currentTrack?.artist ?? 'Rose·Smber',
+                          currentTrack?.artist ?? 'Select a track to play',
                           style: GoogleFonts.inter(
                             fontSize: 11,
                             fontWeight: FontWeight.w400,
@@ -182,9 +191,16 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                               return GestureDetector(
                                 behavior: HitTestBehavior.opaque,
                                 onTapDown: (details) {
-                                  final ratio = (details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                                  if (!hasKnownDuration ||
+                                      constraints.maxWidth <= 0) {
+                                    return;
+                                  }
+                                  final ratio = (details.localPosition.dx /
+                                          constraints.maxWidth)
+                                      .clamp(0.0, 1.0);
                                   final targetMs = (ratio * totalMs).round();
-                                  controller.seek(Duration(milliseconds: targetMs));
+                                  controller
+                                      .seek(Duration(milliseconds: targetMs));
                                 },
                                 child: Container(
                                   height: 36,
@@ -201,7 +217,14 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                                       stops: const [0.0, 0.55, 1.0],
                                     ),
                                   ),
-                                  child: _buildGradientWaveform(progress, isPlaying),
+                                  child: KeyedSubtree(
+                                    key: ValueKey(currentTrack?.id ?? 'idle'),
+                                    child: _buildGradientWaveform(
+                                      progress: progress,
+                                      hasKnownDuration: hasKnownDuration,
+                                      track: currentTrack,
+                                    ),
+                                  ),
                                 ),
                               );
                             },
@@ -213,14 +236,18 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                _formatDuration(position),
+                                currentTrack == null && !isLoading
+                                    ? '--:--'
+                                    : _formatDuration(position),
                                 style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                                   fontSize: 10,
                                   color: const Color(0xFF78716C),
                                 ),
                               ),
                               Text(
-                                duration.inSeconds > 0 ? _formatDuration(duration) : '4:38',
+                                hasKnownDuration
+                                    ? _formatDuration(duration)
+                                    : '--:--',
                                 style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                                   fontSize: 10,
                                   color: const Color(0xFF78716C),
@@ -280,11 +307,22 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                               ],
                             ),
                             child: Center(
-                              child: Icon(
-                                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                size: 24,
-                                color: const Color(0xFFECE7E2),
-                              ),
+                              child: isLoading
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.0,
+                                        color: Color(0xFFECE7E2),
+                                      ),
+                                    )
+                                  : Icon(
+                                      isPlaying
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      size: 24,
+                                      color: const Color(0xFFECE7E2),
+                                    ),
                             ),
                           ),
                         ),
@@ -359,10 +397,13 @@ class DesktopFloatingPlayer extends ConsumerWidget {
     );
   }
 
-  Widget _buildGradientWaveform(double progress, bool isPlaying) {
+  Widget _buildGradientWaveform({
+    required double progress,
+    required bool hasKnownDuration,
+    required MusicItem? track,
+  }) {
     const barCount = 52;
-    // Exact 52-bar spectrum heights reverse-engineered directly from reference pixels
-    const heights = [
+    const defaultHeights = [
       0.05, 0.08, 0.18, 0.24, 0.33, 0.48, 0.63, 0.78, 0.89, 0.85,
       0.78, 0.67, 0.70, 0.70, 0.70, 0.74, 0.81, 0.74, 0.59, 0.52,
       0.59, 0.67, 0.70, 0.85, 0.96, 1.00, 0.93, 0.93, 0.89, 0.78,
@@ -380,9 +421,15 @@ class DesktopFloatingPlayer extends ConsumerWidget {
           math.max(12, (totalWidth / 5.5).floor()),
         );
         final barWidth = (totalWidth / effectiveBarCount * 0.52).clamp(1.6, 3.6);
-
-        // At 0:00 or start, illuminate the entire waveform with radiant reference colors
-        final effectiveProgress = progress <= 0.02 ? 1.0 : progress;
+        final heights = track != null
+            ? DiscreteWaveformScrubber.ratiosForTrack(
+                track.id,
+                title: track.title,
+                artist: track.artist,
+                count: effectiveBarCount,
+              )
+            : defaultHeights;
+        final effectiveProgress = hasKnownDuration ? progress.clamp(0.0, 1.0) : 0.0;
 
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -390,7 +437,8 @@ class DesktopFloatingPlayer extends ConsumerWidget {
           children: List.generate(effectiveBarCount, (i) {
             final t = effectiveBarCount > 1 ? i / (effectiveBarCount - 1) : 0.0;
             final barProgress = i / effectiveBarCount;
-            final isPlayed = barProgress <= effectiveProgress;
+            final isPlayed =
+                effectiveProgress > 0.0 && barProgress <= effectiveProgress;
             final normalizedHeight = heights[i % heights.length];
             final barHeight = math.max(3.5, 3.5 + (normalizedHeight * 31.0));
 
@@ -423,15 +471,17 @@ class DesktopFloatingPlayer extends ConsumerWidget {
               width: barWidth,
               height: barHeight,
               decoration: BoxDecoration(
-                color: isPlayed ? color : color.withValues(alpha: 0.65),
+                color: isPlayed ? color : color.withValues(alpha: 0.28),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(1.2)),
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: isPlayed ? 0.35 : 0.16),
-                    blurRadius: 4,
-                    spreadRadius: 0,
-                  ),
-                ],
+                boxShadow: isPlayed
+                    ? [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.35),
+                          blurRadius: 4,
+                          spreadRadius: 0,
+                        ),
+                      ]
+                    : null,
               ),
             );
           }),

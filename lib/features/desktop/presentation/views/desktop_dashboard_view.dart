@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
+import '../../../../core/audio/playback_state.dart' show isSameTrackId;
 import '../../../../core/audio/providers.dart';
 import '../../../../core/storage/adapters/history_entry.dart';
 import '../../../../shared/models/music_item.dart';
@@ -66,50 +67,43 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     'New Releases',
   ];
 
-  static const List<
-          ({String id, String name, String imageUrl, String listeners})>
+  static const List<({String id, String name, String imageUrl})>
       _curatedPopularArtists = [
     (
       id: '223843195',
       name: 'Sai Abhyankkar',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/234646e93d6ab2923f3bdc363f53d330/500x500-000000-80-0-0.jpg',
-      listeners: '3.2M monthly',
     ),
     (
       id: '491',
       name: 'A. R. Rahman',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/bd34315ef977a62a9e28c1ab19bb8ac4/500x500-000000-80-0-0.jpg',
-      listeners: '14.8M monthly',
     ),
     (
       id: '1516162',
       name: 'Anirudh Ravichander',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/9da0a547b39e99bc35c6a9724aef91bf/500x500-000000-80-0-0.jpg',
-      listeners: '18.4M monthly',
     ),
     (
       id: '362663',
       name: 'Harris Jayaraj',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/b10caf45eae518a2b16997874ded7143/500x500-000000-80-0-0.jpg',
-      listeners: '8.6M monthly',
     ),
     (
       id: '3847661',
       name: 'Yuvan Shankar Raja',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/1dbf7d81a2e964d9c707e53478407974/500x500-000000-80-0-0.jpg',
-      listeners: '9.1M monthly',
     ),
     (
       id: '4325950',
       name: 'Santhosh Narayanan',
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/74004fed94dddf9ae2d7c83084eaf1ad/500x500-000000-80-0-0.jpg',
-      listeners: '5.7M monthly',
     ),
   ];
 
@@ -130,7 +124,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
   }
 
   String _formatDurationMs(int? ms) {
-    if (ms == null || ms <= 0) return '03:45';
+    if (ms == null || ms <= 0) return '--:--';
     final d = Duration(milliseconds: ms);
     final m = d.inMinutes;
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -188,7 +182,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     } else {
       final artistDef = _curatedPopularArtists.firstWhere(
         (a) => a.name.toLowerCase() == cleanName,
-        orElse: () => (id: '0', name: artistName, imageUrl: '', listeners: ''),
+        orElse: () => (id: '0', name: artistName, imageUrl: ''),
       );
       _onArtistSelected(artistDef.id, artistDef.name, artistDef.imageUrl);
     }
@@ -1173,28 +1167,6 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       }
     }
 
-    if (result.length < 6) {
-      final studioFallbacks = [
-        (title: 'Vaazhanum Baththa', artist: 'Sai Abhyankkar & Karthik Netha'),
-        (title: 'Magale', artist: 'Sai Abhyankkar'),
-        (title: 'Vizhi Veekura', artist: 'Sai Abhyankkar'),
-        (title: 'Sithira Puthiri', artist: 'Sai Abhyankkar'),
-        (title: 'Kannukulla', artist: 'Sai Abhyankkar'),
-        (title: 'Veera Veera Lyrical', artist: 'Sai Abhyankkar'),
-      ];
-
-      for (var i = result.length; i < 6; i++) {
-        final fb = studioFallbacks[i % studioFallbacks.length];
-        result.add(Track(
-          id: 'miee_studio_ref_$i',
-          title: fb.title,
-          artist: fb.artist,
-          imageUrl: '',
-          duration: '03:45',
-        ));
-      }
-    }
-
     return result;
   }
 
@@ -1580,12 +1552,12 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final mixes = List<DailyMix>.from(existing);
 
     final curatedDefinitions = [
-      (title: 'Daily Mix 1', subtitle: 'Rloe amite • Rose-Ember'),
-      (title: 'Daily Mix 2', subtitle: 'Aimarotoo • Champagne Gold'),
-      (title: 'Daily Mix 3', subtitle: 'My Rene • Rose-Ember'),
-      (title: 'Daily Mix 4', subtitle: 'Miee Brand • Champagne Gold'),
-      (title: 'Daily Mix 5', subtitle: 'Jotn Reon • Rose-Ember'),
-      (title: 'Daily Mix 6', subtitle: 'My Sffort • Champagne Gold'),
+      (title: 'Daily Mix 1', subtitle: 'Warm Acoustic Rotation'),
+      (title: 'Daily Mix 2', subtitle: 'Late Night Session'),
+      (title: 'Daily Mix 3', subtitle: 'Modern Score Picks'),
+      (title: 'Daily Mix 4', subtitle: 'Miee Studio Rotation'),
+      (title: 'Daily Mix 5', subtitle: 'Rhythmic Flow Mix'),
+      (title: 'Daily Mix 6', subtitle: 'Evening Focus & Chill'),
     ];
 
     while (mixes.length < 6) {
@@ -1608,10 +1580,14 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         }
       }
 
+      final derivedSubtitle = sampleTracks.isNotEmpty
+          ? sampleTracks.map((t) => t.artist).toSet().take(2).join(' • ')
+          : def.subtitle;
+
       mixes.add(DailyMix(
         id: 'curated_mix_${index + 1}',
         title: def.title,
-        subtitle: def.subtitle,
+        subtitle: derivedSubtitle,
         tracks: sampleTracks,
         coverImageUrl: null,
       ));
