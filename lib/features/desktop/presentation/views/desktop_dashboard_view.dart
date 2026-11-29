@@ -22,6 +22,7 @@ import '../../../profile/providers/profile_providers.dart';
 import '../../../recommendations/domain/daily_mix.dart';
 import '../../../recommendations/presentation/daily_mix_playback_helper.dart';
 import '../../../recommendations/providers/daily_mix_providers.dart';
+import '../../../recommendations/providers/recommendation_providers.dart';
 
 /// The Desktop Primary Dashboard View strictly reproducing the
 /// Midnight Velvet & Warm Studio design language.
@@ -230,6 +231,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final localSongs = ref.watch(songsProvider);
     final favorites = ref.watch(favoritesProvider);
     final dailyMixAsync = ref.watch(dailyMixSnapshotProvider);
+    final recs = ref.watch(recommendationSectionsProvider).valueOrNull;
     final userProfile = ref.watch(currentUserProfileProvider);
 
     // Filter-aware dashboard section visibility and ordering
@@ -237,6 +239,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         _selectedFilter == 'All' || _selectedFilter == 'New Releases';
     final showContinue = _selectedFilter == 'All' ||
         _selectedFilter == 'On Repeat' ||
+        _selectedFilter == 'Made For You' ||
         _selectedFilter == 'New Releases';
     final showArtists = _selectedFilter == 'All' ||
         _selectedFilter == 'On Repeat' ||
@@ -253,6 +256,14 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         ...favorites.take(6),
         ...baseContinueItems.where((item) => !favIds.contains(item.id)),
       ].take(6).toList();
+    } else if (_selectedFilter == 'New Releases' &&
+        recs != null &&
+        recs.recentReleases.isNotEmpty) {
+      continueItems = recs.recentReleases.take(6).toList();
+    } else if (_selectedFilter == 'Made For You' &&
+        recs != null &&
+        recs.fromYourArtists.isNotEmpty) {
+      continueItems = recs.fromYourArtists.take(6).toList();
     } else {
       continueItems = baseContinueItems;
     }
@@ -1602,7 +1613,19 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       onTap: () {
         if (mix.tracks.isNotEmpty) {
           ref.read(playerControllerProvider.notifier).playDailyMix(mix);
+          return;
         }
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Play a few tracks or scan local folders to populate "${mix.title}".',
+              ),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
       },
       borderRadius: BorderRadius.circular(14),
       child: Container(
