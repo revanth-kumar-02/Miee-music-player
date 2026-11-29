@@ -46,10 +46,11 @@ class DesktopFloatingPlayer extends ConsumerWidget {
     final totalMs = duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
     final progress = (position.inMilliseconds / totalMs).clamp(0.0, 1.0);
 
-    return Container(
-      width: 785,
-      height: 82,
-      decoration: BoxDecoration(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 785),
+      child: Container(
+        height: 82,
+        decoration: BoxDecoration(
         color: const Color(0xD916141B), // Softer smoked dark velvet glass
         borderRadius: BorderRadius.circular(18), // Sized up rounded rectangle container
         border: Border.all(
@@ -118,46 +119,49 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                 const SizedBox(width: 12),
 
                 // Track Title & Artist + Shuffle underneath
-                SizedBox(
-                  width: 125,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentTrack?.displayTitle ?? 'Mieeemile',
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFFECE7E2),
-                          letterSpacing: -0.1,
+                Flexible(
+                  flex: 2,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 76, maxWidth: 135),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          currentTrack?.displayTitle ?? 'Mieeemile',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFFECE7E2),
+                            letterSpacing: -0.1,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        currentTrack?.artist ?? 'Rose·Smber',
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: const Color(0xFF9E9793),
+                        const SizedBox(height: 1),
+                        Text(
+                          currentTrack?.artist ?? 'Rose·Smber',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            color: const Color(0xFF9E9793),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      GestureDetector(
-                        onTap: () => controller.toggleShuffle(),
-                        child: Icon(
-                          Icons.shuffle_rounded,
-                          size: 13,
-                          color: playbackState.isShuffleEnabled
-                              ? MidnightVelvetTokens.primaryEmber
-                              : const Color(0xFF6B656F),
+                        const SizedBox(height: 2),
+                        GestureDetector(
+                          onTap: () => controller.toggleShuffle(),
+                          child: Icon(
+                            Icons.shuffle_rounded,
+                            size: 13,
+                            color: playbackState.isShuffleEnabled
+                                ? MidnightVelvetTokens.primaryEmber
+                                : const Color(0xFF6B656F),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
 
@@ -165,9 +169,10 @@ class DesktopFloatingPlayer extends ConsumerWidget {
 
                 // ── 2. Central Waveform & Dual Timecodes (Center) ───────
                 Expanded(
+                  flex: 4,
                   child: Center(
-                    child: SizedBox(
-                      width: 350,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 350),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -231,88 +236,98 @@ class DesktopFloatingPlayer extends ConsumerWidget {
 
                 const SizedBox(width: 12),
 
-                // ── 3. Transport Controls (Right) ───────────────────────
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Skip Previous
-                    IconButton(
-                      icon: const Icon(Icons.skip_previous_rounded),
-                      iconSize: 22,
-                      color: const Color(0xFFECE7E2),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      onPressed: () => controller.previous(),
-                    ),
-
-                    const SizedBox(width: 6),
-
-                    // Circular Play/Pause Button
-                    InkWell(
-                      onTap: () => controller.togglePlayPause(),
-                      borderRadius: BorderRadius.circular(22),
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF28222E),
-                          border: Border.all(
-                            color: const Color(0x26FFEBF0),
-                            width: 1.0,
+                    // ── 3. Transport Controls (Right) ───────────────────────
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Skip Previous
+                        IconButton(
+                          icon: const Icon(Icons.skip_previous_rounded),
+                          iconSize: 22,
+                          color: const Color(0xFFECE7E2),
+                          style: IconButton.styleFrom(
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(30, 30),
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isPlaying
-                                  ? MidnightVelvetTokens.glowEmberLow
-                                  : Colors.transparent,
-                              blurRadius: 10,
-                              spreadRadius: 1,
+                          onPressed: () => controller.previous(),
+                        ),
+
+                        const SizedBox(width: 6),
+
+                        // Circular Play/Pause Button
+                        InkWell(
+                          onTap: () => controller.togglePlayPause(),
+                          borderRadius: BorderRadius.circular(22),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF28222E),
+                              border: Border.all(
+                                color: const Color(0x26FFEBF0),
+                                width: 1.0,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: isPlaying
+                                      ? MidnightVelvetTokens.glowEmberLow
+                                      : Colors.transparent,
+                                  blurRadius: 10,
+                                  spreadRadius: 1,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Icon(
-                            isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            size: 24,
-                            color: const Color(0xFFECE7E2),
+                            child: Center(
+                              child: Icon(
+                                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                size: 24,
+                                color: const Color(0xFFECE7E2),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+
+                        const SizedBox(width: 6),
+
+                        // Skip Next
+                        IconButton(
+                          icon: const Icon(Icons.skip_next_rounded),
+                          iconSize: 22,
+                          color: const Color(0xFFECE7E2),
+                          style: IconButton.styleFrom(
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(30, 30),
+                          ),
+                          onPressed: () => controller.next(),
+                        ),
+
+                        if (onToggleQueue != null) ...[
+                          const SizedBox(width: 2),
+                          IconButton(
+                            icon: const Icon(Icons.queue_music_rounded),
+                            iconSize: 15,
+                            color: const Color(0xFF5A5460),
+                            tooltip: 'Session Queue',
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(26, 26),
+                            ),
+                            onPressed: onToggleQueue,
+                          ),
+                        ],
+                      ],
                     ),
-
-                    const SizedBox(width: 6),
-
-                    // Skip Next
-                    IconButton(
-                      icon: const Icon(Icons.skip_next_rounded),
-                      iconSize: 22,
-                      color: const Color(0xFFECE7E2),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      onPressed: () => controller.next(),
-                    ),
-
-                    if (onToggleQueue != null) ...[
-                      const SizedBox(width: 2),
-                      IconButton(
-                        icon: const Icon(Icons.queue_music_rounded),
-                        iconSize: 15,
-                        color: const Color(0xFF5A5460),
-                        tooltip: 'Session Queue',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                        onPressed: onToggleQueue,
-                      ),
-                    ],
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildDefaultDiscArt() {
@@ -363,7 +378,12 @@ class DesktopFloatingPlayer extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final totalWidth = constraints.maxWidth;
-        final barWidth = math.max(2.6, (totalWidth / barCount) - 3.4);
+        if (totalWidth <= 8) return const SizedBox.shrink();
+        final effectiveBarCount = math.min(
+          barCount,
+          math.max(12, (totalWidth / 5.5).floor()),
+        );
+        final barWidth = (totalWidth / effectiveBarCount * 0.52).clamp(1.6, 3.6);
 
         // At 0:00 or start, illuminate the entire waveform with radiant reference colors
         final effectiveProgress = progress <= 0.02 ? 1.0 : progress;
@@ -371,9 +391,9 @@ class DesktopFloatingPlayer extends ConsumerWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.end, // Bottom-aligned baseline matching reference
-          children: List.generate(barCount, (i) {
-            final t = i / (barCount - 1);
-            final barProgress = i / barCount;
+          children: List.generate(effectiveBarCount, (i) {
+            final t = effectiveBarCount > 1 ? i / (effectiveBarCount - 1) : 0.0;
+            final barProgress = i / effectiveBarCount;
             final isPlayed = barProgress <= effectiveProgress;
             final normalizedHeight = heights[i % heights.length];
             final barHeight = math.max(3.5, 3.5 + (normalizedHeight * 31.0));

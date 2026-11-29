@@ -31,27 +31,32 @@ class DesktopCratesView extends ConsumerWidget {
           children: [
             // ── Studio Header ─────────────────────────────────────────
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'CRATES & MIXES',
-                      style: MidnightVelvetTokens.fontDisplayLarge.copyWith(
-                        fontSize: 26,
-                        letterSpacing: -0.5,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CRATES & MIXES',
+                        style: MidnightVelvetTokens.fontDisplayLarge.copyWith(
+                          fontSize: 26,
+                          letterSpacing: -0.5,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Personalized daily rotations and curated vinyl record crates',
-                      style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-                        color: MidnightVelvetTokens.textSecondary,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Personalized daily rotations and curated vinyl record crates',
+                        style: MidnightVelvetTokens.fontBodyMedium.copyWith(
+                          color: MidnightVelvetTokens.textSecondary,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 16),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -64,6 +69,7 @@ class DesktopCratesView extends ConsumerWidget {
                     ),
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
                         Icons.auto_awesome_rounded,

@@ -201,16 +201,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // On mobile, show the search input bar. On desktop, the search bar is in the top header.
-            if (!isDesktop) ...[
-              AppSearchBar(
-                controller: _searchController,
-                focusNode: _searchFocusNode,
-                placeholder: 'Search songs, artists, albums...',
-                onSubmitted: _handleSearchSubmit,
-              ),
-              const SizedBox(height: 14),
-            ],
+            AppSearchBar(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              placeholder: 'Search songs, artists, albums...',
+              onSubmitted: _handleSearchSubmit,
+            ),
+            const SizedBox(height: 14),
 
             // 1. Live Music Suggestions while typing
             if (showLiveSuggestions) ...[

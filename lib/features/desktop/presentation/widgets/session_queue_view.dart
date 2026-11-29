@@ -268,7 +268,7 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
               children: [
                 // 1. Index / Active Equalizer
                 SizedBox(
-                  width: 32,
+                  width: 26,
                   child: isActive && isPlaying
                       ? const Icon(
                           Icons.graphic_eq_rounded,
@@ -301,11 +301,10 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                   ),
                 ),
 
-                const SizedBox(width: 14),
+                const SizedBox(width: 10),
 
                 // 3. Track Title & Artist
                 Expanded(
-                  flex: 5,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -336,9 +335,11 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                   ),
                 ),
 
+                const SizedBox(width: 6),
+
                 // 4. Quality Telemetry Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                   decoration: BoxDecoration(
                     color: MidnightVelvetTokens.canvasBase,
                     borderRadius: BorderRadius.circular(4),
@@ -356,11 +357,11 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                   ),
                 ),
 
-                const SizedBox(width: 16),
+                const SizedBox(width: 8),
 
                 // 5. Monospace Duration
                 SizedBox(
-                  width: 45,
+                  width: 38,
                   child: Text(
                     track.duration.isNotEmpty ? track.duration : '3:30',
                     style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
@@ -371,7 +372,7 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
 
                 // 6. Action Controls: Play / Remove
                 Row(
@@ -395,11 +396,14 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                           controller.skipToQueueItem(index);
                         }
                       },
-                      splashRadius: 16,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      splashRadius: 14,
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(24, 24),
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 2),
                     IconButton(
                       icon: const Icon(
                         Icons.remove_circle_outline_rounded,
@@ -408,20 +412,23 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
                       ),
                       tooltip: 'Remove from Queue',
                       onPressed: () => controller.removeTrackAt(index),
-                      splashRadius: 16,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      splashRadius: 14,
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(24, 24),
+                      ),
                     ),
                   ],
                 ),
 
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
 
                 // 7. Drag Reorder Handle
                 ReorderableDragStartListener(
                   index: index,
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    padding: EdgeInsets.symmetric(horizontal: 2),
                     child: Icon(
                       Icons.drag_indicator_rounded,
                       size: 18,

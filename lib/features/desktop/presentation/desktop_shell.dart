@@ -5,13 +5,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/providers.dart';
-import '../../search/presentation/search_page.dart';
 import '../../settings/presentation/settings_page.dart';
 import 'views/desktop_crates_view.dart';
 import 'views/desktop_dashboard_view.dart';
 import 'views/desktop_heavy_rotation_view.dart';
 import 'views/desktop_local_library_view.dart';
 import 'views/desktop_master_albums_view.dart';
+import 'views/desktop_search_view.dart';
 import 'views/desktop_session_history_view.dart';
 import 'views/studio_now_spinning_view.dart';
 import 'widgets/desktop_floating_player.dart';
@@ -37,10 +37,14 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   // Default to Dashboard strictly reproducing the First Reference Image
   DesktopNavSection _activeSection = DesktopNavSection.dashboard;
   bool _isQueuePanelOpen = false;
+  int _searchFocusRequest = 0;
 
   void _handleSectionChanged(DesktopNavSection section) {
     setState(() {
       _activeSection = section;
+      if (section == DesktopNavSection.search) {
+        _searchFocusRequest++;
+      }
     });
     final path = widget.currentPath;
     if (path != null && path != '/home' && path != '/') {
@@ -94,10 +98,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           ref.read(playerControllerProvider.notifier).seek(clamped);
         },
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
-          setState(() => _activeSection = DesktopNavSection.search);
+          _handleSectionChanged(DesktopNavSection.search);
         },
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
-          setState(() => _activeSection = DesktopNavSection.search);
+          _handleSectionChanged(DesktopNavSection.search);
         },
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (_isQueuePanelOpen) {
@@ -148,8 +152,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               // 2. Single Persistent Floating Pill Player (Bottom Centre)
               // Detached, floating over the dashboard with soft blur and shadow
               Positioned(
-                left: DesktopSidebar.sidebarWidth,
-                right: _isQueuePanelOpen ? 396 : 0,
+                left: DesktopSidebar.sidebarWidth + 16,
+                right: (_isQueuePanelOpen ? 396 : 0) + 16,
                 bottom: 22,
                 child: Center(
                   child: DesktopFloatingPlayer(
@@ -192,7 +196,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     switch (_activeSection) {
       case DesktopNavSection.dashboard:
         return DesktopDashboardView(
-          onSearchTap: () => setState(() => _activeSection = DesktopNavSection.search),
+          onSearchTap: () => _handleSectionChanged(DesktopNavSection.search),
           onSeeAllContinue: () => setState(() => _activeSection = DesktopNavSection.sessionHistory),
           onSeeAllMixes: () => setState(() => _activeSection = DesktopNavSection.cratesAndMixes),
         );
@@ -201,7 +205,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       case DesktopNavSection.nowSpinning:
         return const StudioNowSpinningView();
       case DesktopNavSection.search:
-        return const SearchPage();
+        return DesktopSearchView(focusRequestVersion: _searchFocusRequest);
       case DesktopNavSection.heavyRotation:
         return const DesktopHeavyRotationView();
       case DesktopNavSection.sessionHistory:

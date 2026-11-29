@@ -519,7 +519,9 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                           const SizedBox(height: 12),
 
                           // Actions Row
-                          Row(
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
                             children: [
                               // Primary Play Button
                               InkWell(
@@ -566,8 +568,6 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                   ),
                                 ),
                               ),
-
-                              const SizedBox(width: 10),
 
                               // Secondary Save Button
                               InkWell(
