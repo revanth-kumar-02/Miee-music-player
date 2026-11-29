@@ -12,6 +12,7 @@ import '../../../core/audio/providers.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../shared/models/track.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../desktop/presentation/views/desktop_artist_profile_view.dart';
 import '../../media/domain/models.dart';
 import '../../media/providers/media_providers.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
@@ -413,7 +414,41 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
           context.go('/home');
         }
       },
-      child: Scaffold(
+      child: isDesktopWidth
+          ? DesktopArtistProfileView(
+              data: data,
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/home');
+                }
+              },
+              onPlayAll: () {
+                playerController.setQueue(
+                  tracks,
+                  startIndex: 0,
+                  playingFrom: 'Artist: ${artist.name}',
+                );
+              },
+              onShuffle: () {
+                final list = List<Track>.from(tracks)..shuffle();
+                playerController.setQueue(
+                  list,
+                  startIndex: 0,
+                  playingFrom: 'Artist: ${artist.name}',
+                );
+              },
+              onLoadMore: _loadMoreTracks,
+              onSelectTrack: (track) {
+                playerController.selectTrack(
+                  track,
+                  tracks,
+                  playingFrom: 'Artist: ${artist.name}',
+                );
+              },
+            )
+          : Scaffold(
         backgroundColor: bgColor,
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
