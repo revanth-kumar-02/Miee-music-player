@@ -39,13 +39,18 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText =
+        isDark ? const Color(0xFFECE7E2) : AppColors.onSurface;
+    final mutedText =
+        isDark ? const Color(0xFF9E9793) : AppColors.onSurfaceVariant;
     final titleStyle = isUppercase
         ? AppTypography.labelMedium.copyWith(
-            color: AppColors.onSurfaceVariant,
+            color: mutedText,
             letterSpacing: 1.5,
           )
         : AppTypography.headlineMedium.copyWith(
-            color: AppColors.onSurface,
+            color: primaryText,
           );
 
     final cleanTitle = isUppercase ? title.toUpperCase() : title;

@@ -80,6 +80,13 @@ class SongTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary =
+        isDark ? const Color(0xFFECE7E2) : AppColors.onSurface;
+    final textMuted =
+        isDark ? const Color(0xFF9E9793) : AppColors.onSurfaceVariant;
+    final accentColor =
+        isDark ? const Color(0xFFFF385C) : AppColors.primary;
     final effectiveMusicItem = musicItem;
     final rawUrl = imageUrl;
     final effectiveImageUrl = (rawUrl != null && rawUrl.isNotEmpty)
@@ -251,10 +258,10 @@ class SongTile extends StatelessWidget {
                       style: isHighlighted
                           ? AppTypography.bodyMedium.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                              color: accentColor,
                             )
                           : AppTypography.bodyMedium.copyWith(
-                              color: AppColors.onSurface,
+                              color: textPrimary,
                             ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -270,7 +277,7 @@ class SongTile extends StatelessWidget {
                           child: Text(
                             artist,
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                              color: textMuted,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -289,7 +296,7 @@ class SongTile extends StatelessWidget {
                 Text(
                   duration,
                   style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
+                    color: textMuted,
                   ),
                 ),
                 if (onMoreTap != null) ...[
@@ -297,7 +304,7 @@ class SongTile extends StatelessWidget {
                   IconButton(
                     icon: Icon(
                       trailingIcon ?? Icons.more_vert,
-                      color: AppColors.onSurfaceVariant,
+                      color: textMuted,
                       size: 20.0,
                     ),
                     onPressed: onMoreTap,

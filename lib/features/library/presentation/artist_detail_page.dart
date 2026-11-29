@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/providers.dart';
 import '../../../core/widgets/empty_state.dart';
@@ -339,45 +340,51 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor =
+        isDark ? MidnightVelvetTokens.canvasBase : AppColors.background;
+    final surfaceColor = isDark
+        ? MidnightVelvetTokens.surfaceCard
+        : AppColors.surfaceContainerHigh;
+    final textColor =
+        isDark ? MidnightVelvetTokens.textDisplay : AppColors.onSurface;
+    final mutedColor =
+        isDark ? MidnightVelvetTokens.textSecondary : AppColors.onSurfaceVariant;
+    final borderColor =
+        isDark ? MidnightVelvetTokens.hairlineRim : AppColors.outlineVariant;
+    final accentColor =
+        isDark ? MidnightVelvetTokens.primaryEmber : AppColors.primary;
+    final isDesktopWidth = MediaQuery.of(context).size.width >= 960;
+
     if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: MieeBrandHeader(
-          title: 'Artist',
-        ),
+      return Scaffold(
+        backgroundColor: bgColor,
+        appBar: isDark ? null : const MieeBrandHeader(title: 'Artist'),
         body: Center(
-          child: CircularProgressIndicator(
-            color: AppColors.primary,
-          ),
+          child: CircularProgressIndicator(color: accentColor),
         ),
       );
     }
 
     if (_error != null || _data == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: const MieeBrandHeader(
-          title: 'Artist',
-        ),
+        backgroundColor: bgColor,
+        appBar: isDark ? null : const MieeBrandHeader(title: 'Artist'),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.wifi_off_outlined,
-                  size: 64, color: AppColors.onSurfaceVariant),
+              Icon(Icons.wifi_off_outlined, size: 64, color: mutedColor),
               AppSpacing.heightMd,
               Text(
                 _error ?? 'Artist not found',
-                style: AppTypography.bodyMedium
-                    .copyWith(color: AppColors.onSurfaceVariant),
+                style: AppTypography.bodyMedium.copyWith(color: mutedColor),
               ),
               AppSpacing.heightLg,
               FilledButton.icon(
                 icon: const Icon(Icons.refresh),
                 label: const Text('Retry'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                ),
+                style: FilledButton.styleFrom(backgroundColor: accentColor),
                 onPressed: _loadArtistData,
               ),
             ],
@@ -407,7 +414,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: bgColor,
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -415,9 +422,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
             SliverAppBar(
               expandedHeight: 280.0,
               pinned: true,
-              backgroundColor: AppColors.background,
+              backgroundColor: bgColor,
               leading: IconButton(
-                icon: const Icon(Icons.arrow_back, color: AppColors.onSurface),
+                icon: Icon(Icons.arrow_back, color: textColor),
                 onPressed: () {
                   if (context.canPop()) {
                     context.pop();
@@ -439,16 +446,16 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                               cacheWidth: 600,
                               cacheHeight: 600,
                               errorBuilder: (_, __, ___) =>
-                                  _buildFallbackHeader(),
+                                  _buildFallbackHeader(surfaceColor, mutedColor),
                             )
                           : Image.file(
                               File(artist.imageUrl),
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) =>
-                                  _buildFallbackHeader(),
+                                  _buildFallbackHeader(surfaceColor, mutedColor),
                             )
                     else
-                      _buildFallbackHeader(),
+                      _buildFallbackHeader(surfaceColor, mutedColor),
                     // Subtle gradient shadow overlay for readable title
                     Container(
                       decoration: BoxDecoration(
@@ -458,7 +465,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                           colors: [
                             Colors.black.withValues(alpha: 0.2),
                             Colors.transparent,
-                            AppColors.background.withValues(alpha: 0.9),
+                            bgColor.withValues(alpha: 0.92),
                           ],
                           stops: const [0.0, 0.5, 1.0],
                         ),
@@ -483,7 +490,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                           child: Text(
                             artist.name,
                             style: AppTypography.headlineLargeMobile.copyWith(
-                              color: AppColors.onSurface,
+                              color: textColor,
                               fontWeight: FontWeight.bold,
                             ),
                             maxLines: 2,
@@ -491,9 +498,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Icon(
+                        Icon(
                           Icons.verified,
-                          color: AppColors.primary,
+                          color: accentColor,
                           size: 24.0,
                         ),
                       ],
@@ -504,7 +511,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                           ? '${_formatNumber(artist.fanCount)} fans · ${tracks.length} tracks available'
                           : '${tracks.length} tracks available',
                       style: AppTypography.labelMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: mutedColor,
                       ),
                     ),
                     AppSpacing.heightMd,
@@ -528,10 +535,12 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                                       startIndex: 0,
                                       playingFrom: 'Artist: ${artist.name}',
                                     );
-                                    context.push('/player');
+                                    if (!isDesktopWidth) {
+                                      context.push('/player');
+                                    }
                                   },
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
+                              backgroundColor: accentColor,
                               shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.radiusMd,
                               ),
@@ -545,7 +554,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                             label: Text(
                               'Shuffle',
                               style: AppTypography.labelMedium
-                                  .copyWith(color: AppColors.onSurface),
+                                  .copyWith(color: textColor),
                             ),
                             onPressed: tracks.isEmpty
                                 ? null
@@ -557,12 +566,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                                       startIndex: 0,
                                       playingFrom: 'Artist: ${artist.name}',
                                     );
-                                    context.push('/player');
+                                    if (!isDesktopWidth) {
+                                      context.push('/player');
+                                    }
                                   },
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.onSurface,
-                              side: const BorderSide(
-                                  color: AppColors.outlineVariant),
+                              foregroundColor: textColor,
+                              side: BorderSide(color: borderColor),
                               shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.radiusMd,
                               ),
@@ -615,8 +625,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                                                 Container(
                                               width: 120.0,
                                               height: 120.0,
-                                              color: AppColors
-                                                  .surfaceContainerHigh,
+                                              color: surfaceColor,
                                               child: const Icon(Icons.album,
                                                   size: 40),
                                             ),
@@ -630,8 +639,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                                                 Container(
                                               width: 120.0,
                                               height: 120.0,
-                                              color: AppColors
-                                                  .surfaceContainerHigh,
+                                              color: surfaceColor,
                                               child: const Icon(Icons.album,
                                                   size: 40),
                                             ),
@@ -644,14 +652,14 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTypography.labelSmall.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: AppColors.onSurface,
+                                      color: textColor,
                                     ),
                                   ),
                                   if (album.releaseDate.isNotEmpty)
                                     Text(
                                       album.releaseDate.split('-').first,
                                       style: AppTypography.labelSmall.copyWith(
-                                        color: AppColors.onSurfaceVariant,
+                                        color: mutedColor,
                                       ),
                                     ),
                                 ],
@@ -681,7 +689,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                           ? 'Loading...'
                           : (data.hasMoreTracks ? 'View All' : null),
                       onActionTap: data.isLoadingMore ? null : _loadMoreTracks,
-                      actionColor: AppColors.primary,
+                      actionColor: accentColor,
                     ),
                     AppSpacing.heightMd,
                   ],
@@ -709,7 +717,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
                       final track = tracks[index];
-                      final isPlaying = currentTrack?.id == track.id;
+                      final isPlaying = isSameTrackId(currentTrack?.id, track.id);
 
                       return Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -725,6 +733,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                               artist: track.artist,
                               duration: track.duration,
                               imageUrl: track.imageUrl,
+                              musicItem: track,
                               isPlaying: isPlaying,
                               isLoading: isTrackLoading,
                               onTap: isTrackLoading
@@ -755,21 +764,20 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                   ),
                   child: Center(
                     child: data.isLoadingMore
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 24,
                             height: 24,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              color: AppColors.primary,
+                              color: accentColor,
                             ),
                           )
                         : OutlinedButton.icon(
                             icon: const Icon(Icons.expand_more, size: 18),
                             label: const Text('Load More Songs'),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.onSurface,
-                              side: const BorderSide(
-                                  color: AppColors.outlineVariant),
+                              foregroundColor: textColor,
+                              side: BorderSide(color: borderColor),
                               shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.radiusMd,
                               ),
@@ -787,7 +795,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     child: Text(
                       'Showing all available tracks (${tracks.length})',
                       style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: mutedColor,
                       ),
                     ),
                   ),
@@ -803,14 +811,14 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     );
   }
 
-  Widget _buildFallbackHeader() {
+  Widget _buildFallbackHeader(Color surfaceColor, Color mutedColor) {
     return Container(
-      color: AppColors.surfaceContainerHigh,
+      color: surfaceColor,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.person,
         size: 96.0,
-        color: AppColors.onSurfaceVariant,
+        color: mutedColor,
       ),
     );
   }
