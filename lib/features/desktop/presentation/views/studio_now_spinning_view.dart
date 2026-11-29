@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -609,30 +608,25 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
   }
 
   Widget _buildStudioTunerDrawer(Color activeColor) {
-    return BackdropFilter(
-      filter: ImageFilter.blur(
-        sigmaX: MidnightVelvetTokens.glassBlurSigma,
-        sigmaY: MidnightVelvetTokens.glassBlurSigma,
-      ),
-      child: Container(
-        width: 320,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        decoration: BoxDecoration(
-          color: MidnightVelvetTokens.surfaceCard.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: MidnightVelvetTokens.hairlineRimHighlight,
-            width: 1.0,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black54,
-              blurRadius: 24.0,
-              offset: Offset(0, 10),
-            ),
-          ],
+    return Container(
+      width: 320,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      decoration: BoxDecoration(
+        color: MidnightVelvetTokens.surfaceElevated,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: MidnightVelvetTokens.hairlineRimHighlight,
+          width: 1.0,
         ),
-        child: SingleChildScrollView(
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black54,
+            blurRadius: 24.0,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -826,7 +820,6 @@ class _StudioNowSpinningViewState extends ConsumerState<StudioNowSpinningView> {
             ],
           ),
         ),
-      ),
     );
   }
 }

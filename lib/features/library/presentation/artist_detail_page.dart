@@ -81,11 +81,13 @@ class ArtistProfileData {
 class ArtistDetailPage extends ConsumerStatefulWidget {
   final String artistId;
   final Object? initialArtist;
+  final VoidCallback? onBackOverride;
 
   const ArtistDetailPage({
     super.key,
     required this.artistId,
     this.initialArtist,
+    this.onBackOverride,
   });
 
   @override
@@ -418,6 +420,10 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
           ? DesktopArtistProfileView(
               data: data,
               onBack: () {
+                if (widget.onBackOverride != null) {
+                  widget.onBackOverride!();
+                  return;
+                }
                 if (context.canPop()) {
                   context.pop();
                 } else {

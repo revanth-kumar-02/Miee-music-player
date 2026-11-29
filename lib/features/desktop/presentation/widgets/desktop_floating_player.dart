@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -60,7 +59,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
       child: Container(
         height: 82,
         decoration: BoxDecoration(
-        color: const Color(0xD916141B), // Softer smoked dark velvet glass
+        color: const Color(0xF516141B),
         borderRadius: BorderRadius.circular(18), // Sized up rounded rectangle container
         border: Border.all(
           color: const Color(0x1AFFEBF0),
@@ -82,12 +81,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: MidnightVelvetTokens.glassBlurSigma,
-            sigmaY: MidnightVelvetTokens.glassBlurSigma,
-          ),
-          child: Padding(
+        child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             child: Row(
               children: [
@@ -362,7 +356,6 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                   ],
                 ),
               ),
-            ),
           ),
         ),
       );

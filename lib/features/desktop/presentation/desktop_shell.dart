@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/providers.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../library/presentation/artist_detail_page.dart';
+import '../../onboarding/domain/artist_model.dart';
 import '../../search/providers/search_providers.dart';
 import 'views/desktop_crates_view.dart';
 import 'views/desktop_dashboard_view.dart';
@@ -40,10 +42,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   DesktopNavSection _activeSection = DesktopNavSection.dashboard;
   bool _isQueuePanelOpen = false;
   int _searchFocusRequest = 0;
+  ArtistModel? _selectedArtist;
 
   void _handleSectionChanged(DesktopNavSection section) {
     setState(() {
       _activeSection = section;
+      _selectedArtist = null;
       if (section == DesktopNavSection.search) {
         _searchFocusRequest++;
       }
@@ -219,7 +223,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   Widget _resolveStageWidget() {
-    final path = widget.currentPath;
+    String? path = widget.currentPath;
+    try {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        path = router.routerDelegate.currentConfiguration.uri.path;
+      }
+    } catch (_) {}
     // When mounted on the root dashboard ('/home' or '/'):
     if (path == '/home' || path == '/') {
       return _buildActiveSectionStage();
@@ -240,12 +250,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   Widget _buildActiveSectionStage() {
     switch (_activeSection) {
       case DesktopNavSection.dashboard:
+        if (_selectedArtist != null) {
+          final artist = _selectedArtist!;
+          return ArtistDetailPage(
+            key: ValueKey('desktop_artist_${artist.id}'),
+            artistId: artist.id,
+            initialArtist: artist,
+            onBackOverride: () => setState(() => _selectedArtist = null),
+          );
+        }
         return DesktopDashboardView(
           onSearchTap: () => _handleSectionChanged(DesktopNavSection.search),
           onSeeAllContinue: () => setState(() => _activeSection = DesktopNavSection.sessionHistory),
           onSeeAllArtists: () => setState(() => _activeSection = DesktopNavSection.studioCatalog),
           onSeeAllMixes: () => setState(() => _activeSection = DesktopNavSection.cratesAndMixes),
           onProfileTap: () => _handleSectionChanged(DesktopNavSection.settings),
+          onArtistTap: (artist) => setState(() => _selectedArtist = artist),
         );
       case DesktopNavSection.cratesAndMixes:
         return DesktopCratesView(

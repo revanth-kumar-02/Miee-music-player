@@ -1,9 +1,7 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../app/theme/midnight_velvet_tokens.dart';
 import 'left_console_rail.dart';
 
 /// The compact icon navigation sidebar strictly reproducing the
@@ -29,8 +27,7 @@ class DesktopSidebar extends ConsumerWidget {
       width: sidebarWidth,
       height: double.infinity,
       decoration: const BoxDecoration(
-        color:
-            Color(0xF02A272B), // Warmer graphite with subtle bronze undertone
+        color: Color(0xFF1A181D),
         border: Border(
           right: BorderSide(
             color: Color(0x1FFFFFFF), // Subtle 1px graphite separator
@@ -38,13 +35,7 @@ class DesktopSidebar extends ConsumerWidget {
           ),
         ),
       ),
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: MidnightVelvetTokens.glassBlurSigma,
-            sigmaY: MidnightVelvetTokens.glassBlurSigma,
-          ),
-          child: Column(
+      child: Column(
             children: [
               const SizedBox(height: 24),
 
@@ -140,8 +131,6 @@ class DesktopSidebar extends ConsumerWidget {
               const SizedBox(height: 24),
             ],
           ),
-        ),
-      ),
     );
   }
 

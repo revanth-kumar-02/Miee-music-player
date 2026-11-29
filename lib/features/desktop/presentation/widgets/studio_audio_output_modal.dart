@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -63,12 +62,7 @@ class _StudioAudioOutputModalState extends ConsumerState<StudioAudioOutputModal>
       audioPipelineDesc = 'Standard Compressed Audio • Direct Stream';
     }
 
-    return BackdropFilter(
-      filter: ImageFilter.blur(
-        sigmaX: MidnightVelvetTokens.glassBlurSigma,
-        sigmaY: MidnightVelvetTokens.glassBlurSigma,
-      ),
-      child: Dialog(
+    return Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
         child: Material(
@@ -77,7 +71,7 @@ class _StudioAudioOutputModalState extends ConsumerState<StudioAudioOutputModal>
             width: 540,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: MidnightVelvetTokens.surfaceCard,
+              color: MidnightVelvetTokens.surfaceElevated,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: MidnightVelvetTokens.hairlineRimHighlight,
@@ -391,8 +385,7 @@ class _StudioAudioOutputModalState extends ConsumerState<StudioAudioOutputModal>
         ),
       ),
     ),
-  ),
-);
+  );
   }
 }
 

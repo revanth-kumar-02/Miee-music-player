@@ -10,6 +10,7 @@ import 'package:Miee/app/theme/midnight_velvet_tokens.dart';
 import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
+import 'package:Miee/core/network/network_request_coordinator.dart';
 import 'package:Miee/core/storage/adapters/playlist_hive_model.dart';
 import 'package:Miee/core/storage/hive_boxes.dart';
 import 'package:Miee/features/artwork/data/artwork_resolver_impl.dart';
@@ -20,17 +21,24 @@ import 'package:Miee/features/auth/domain/auth_user.dart';
 import 'package:Miee/features/auth/presentation/auth_controller.dart';
 import 'package:Miee/features/auth/providers/auth_providers.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
+import 'package:Miee/features/desktop/presentation/views/desktop_artist_profile_view.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_crates_view.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_dashboard_view.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_settings_view.dart';
 import 'package:Miee/features/desktop/presentation/views/studio_now_spinning_view.dart';
 import 'package:Miee/features/desktop/presentation/widgets/desktop_floating_player.dart';
+import 'package:Miee/features/library/presentation/artist_detail_page.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_model.dart';
 import 'package:Miee/features/lyrics/providers/lyrics_providers.dart';
 import 'package:Miee/features/media/domain/models.dart';
 import 'package:Miee/features/media/providers/media_providers.dart';
+import 'package:Miee/features/onboarding/data/artist_discovery_repository.dart';
+import 'package:Miee/features/onboarding/providers/onboarding_providers.dart';
 import 'package:Miee/features/profile/providers/profile_providers.dart';
+import 'package:Miee/features/youtube/data/youtube_repository.dart';
+import 'package:Miee/features/youtube/domain/youtube_model.dart';
+import 'package:Miee/features/youtube/providers/youtube_providers.dart';
 import 'package:Miee/features/recommendations/data/recommendation_service.dart';
 import 'package:Miee/features/recommendations/domain/daily_mix.dart';
 import 'package:Miee/features/recommendations/providers/daily_mix_providers.dart';
@@ -192,6 +200,38 @@ class _RecordingAuthController extends StateNotifier<AuthState>
     signOutCalls++;
     state = const AuthState();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeYouTubeRepository implements YouTubeRepository {
+  @override
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<YouTubeVideo>> getArtistTracks(
+    String artistName, {
+    int page = 1,
+    int limit = 15,
+    List<String> preferredLanguages = const [],
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeArtistRepository implements ArtistRepository {
+  @override
+  Future<List<ArtistAlbum>> getArtistAlbums(String artistId) async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -557,6 +597,66 @@ void main() {
       expect(find.text('AUDIO ENGINE STATUS'), findsOneWidget);
       expect(find.text('32-bit Float Internal Processing Bus'), findsNothing);
       expect(find.text('Local File Decoder'), findsOneWidget);
+    });
+
+    testWidgets(
+        '7. Tapping an artist in DesktopShell Popular Artists opens DesktopArtistProfileView and Back returns',
+        (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerControllerProvider.overrideWith(
+              (ref) => _FakePlayerController(),
+            ),
+            favoritesProvider.overrideWith((ref) => _RecordingFavoritesNotifier()),
+            userPlaylistsProvider.overrideWith((ref) => _FakePlaylistsNotifier()),
+            searchNotifierProvider.overrideWith((ref) => _FakeSearchNotifier()),
+            artworkResolverProvider.overrideWithValue(_FakeArtworkResolver()),
+            dailyMixSnapshotProvider.overrideWith(() => _FakeDailyMixNotifier()),
+            recommendationSectionsProvider
+                .overrideWith((ref) async => const RecommendationSections()),
+            recentlyPlayedProvider.overrideWith((ref) => Stream.value(const [])),
+            currentUserProfileProvider.overrideWithValue(null),
+            currentAuthUserProvider.overrideWithValue(null),
+            songsProvider.overrideWithValue(const []),
+            playlistsProvider.overrideWithValue(const []),
+            albumsProvider.overrideWithValue(const []),
+            artistsProvider.overrideWithValue(const []),
+            foldersProvider.overrideWithValue(const []),
+            mediaLibraryServiceProvider
+                .overrideWith((ref) => _RecordingMediaLibraryService()),
+            authControllerProvider.overrideWith((ref) => _RecordingAuthController()),
+            guestModeProvider.overrideWith((ref) => false),
+            youtubeRepositoryProvider.overrideWithValue(_FakeYouTubeRepository()),
+            artistRepositoryProvider.overrideWithValue(_FakeArtistRepository()),
+          ],
+          child: const MaterialApp(
+            home: DesktopShell(currentPath: '/home'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(
+        find.byType(DesktopDashboardView),
+        const Offset(0, -450),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A. R. Rahman'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ArtistDetailPage), findsOneWidget);
+      expect(find.byType(DesktopArtistProfileView), findsOneWidget);
+      expect(find.text('POPULAR TRACKS'), findsOneWidget);
+
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopArtistProfileView), findsNothing);
+      expect(find.byType(DesktopDashboardView), findsOneWidget);
     });
   });
 }
