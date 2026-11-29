@@ -149,20 +149,17 @@ class DesktopCratesView extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
 
-            Row(
-              children: [
-                Expanded(
-                  child: _buildCrateTile(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final crates = [
+                  _buildCrateTile(
                     title: 'Late Night Velvet',
                     subtitle: 'Deep ambient, downtempo, and midnight focus',
                     trackCount: '24 Tracks',
                     color: const Color(0xFF8B5CF6),
                     icon: Icons.nightlife_rounded,
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _buildCrateTile(
+                  _buildCrateTile(
                     title: 'Studio Pure Direct',
                     subtitle:
                         'Bit-perfect lossless masters and acoustic recordings',
@@ -170,18 +167,37 @@ class DesktopCratesView extends ConsumerWidget {
                     color: MidnightVelvetTokens.amberChampagne,
                     icon: Icons.graphic_eq_rounded,
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _buildCrateTile(
+                  _buildCrateTile(
                     title: 'Deep Obsidian Focus',
                     subtitle: 'Minimal techno, synthwave, and rhythm flow',
                     trackCount: '18 Tracks',
                     color: MidnightVelvetTokens.primaryEmber,
                     icon: Icons.bolt_rounded,
                   ),
-                ),
-              ],
+                ];
+
+                if (constraints.maxWidth >= 740) {
+                  return Row(
+                    children: [
+                      Expanded(child: crates[0]),
+                      const SizedBox(width: 16),
+                      Expanded(child: crates[1]),
+                      const SizedBox(width: 16),
+                      Expanded(child: crates[2]),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    crates[0],
+                    const SizedBox(height: 12),
+                    crates[1],
+                    const SizedBox(height: 12),
+                    crates[2],
+                  ],
+                );
+              },
             ),
 
             const SizedBox(height: 40),

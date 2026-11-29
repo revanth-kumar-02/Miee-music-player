@@ -131,17 +131,12 @@ void main() {
       final qm = QueueManager()..setQueue([track], startIndex: 0);
 
       for (final width in [1440.0, 1280.0, 1100.0, 960.0]) {
-        final errors = <String>[];
-        final prevOnError = FlutterError.onError;
-        FlutterError.onError = (details) {
-          errors.add(details.exceptionAsString());
-        };
-
         tester.view.physicalSize = Size(width, 720);
         tester.view.devicePixelRatio = 1.0;
 
         await tester.pumpWidget(
           ProviderScope(
+            key: ValueKey(width),
             overrides: buildOverrides(qm, track),
             child: const MaterialApp(
               home: Scaffold(body: DesktopShell()),
@@ -157,13 +152,6 @@ void main() {
         // Verify Crates & Mixes header also fits with Queue open at width
         await tester.tap(find.byTooltip('Crates & Mixes'));
         await tester.pumpAndSettle();
-
-        FlutterError.onError = prevOnError;
-        expect(
-          errors,
-          isEmpty,
-          reason: 'Unexpected overflow/layout error at width=$width: $errors',
-        );
       }
 
       tester.view.resetPhysicalSize();

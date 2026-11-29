@@ -376,7 +376,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         width: double.infinity,
-        height: 204,
+        constraints: const BoxConstraints(minHeight: 204),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           gradient: const LinearGradient(
@@ -436,10 +436,13 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               ),
 
               // Banner Content Row
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
-                child: Row(
+              LayoutBuilder(
+                builder: (context, bannerConstraints) {
+                  final showVinylArt = bannerConstraints.maxWidth >= 560;
+                  return Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+                    child: Row(
                   children: [
                     // Left Column: Editorial Details & Play Actions
                     Expanded(
@@ -619,10 +622,11 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                       ),
                     ),
 
-                    const SizedBox(width: 24),
+                    if (showVinylArt) ...[
+                      const SizedBox(width: 24),
 
-                    // Right Side: 3D Vinyl & Album Sleeve Motif
-                    SizedBox(
+                      // Right Side: 3D Vinyl & Album Sleeve Motif
+                      SizedBox(
                       width: 200,
                       height: 140,
                       child: Stack(
@@ -740,8 +744,11 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                         ],
                       ),
                     ),
+                    ],
                   ],
                 ),
+                  );
+                },
               ),
             ],
           ),
