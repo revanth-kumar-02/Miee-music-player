@@ -44,11 +44,18 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
     }
   }
 
+  bool get _isMobilePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   void _enableImmersiveMode() {
+    if (!_isMobilePlatform) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   void _restoreNormalUi() {
+    if (!_isMobilePlatform) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 

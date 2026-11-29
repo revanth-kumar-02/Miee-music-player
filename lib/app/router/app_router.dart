@@ -36,7 +36,16 @@ import '../../features/rooms/presentation/active_room_page.dart';
 import '../../features/wrapped/presentation/wrapped_story_page.dart';
 import '../../features/wrapped/providers/wrapped_providers.dart';
 import '../../features/desktop/presentation/desktop_shell.dart';
+import '../../features/desktop/presentation/views/desktop_settings_view.dart';
 import '../../shared/widgets/main_app_shell.dart';
+
+bool _isDesktopShellTarget(BuildContext context) {
+  return (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.windows ||
+              defaultTargetPlatform == TargetPlatform.linux ||
+              defaultTargetPlatform == TargetPlatform.macOS)) ||
+      MediaQuery.of(context).size.width >= 960;
+}
 
 /// Listens to authentication and profile state to trigger router re-evaluation.
 class AppRouterNotifier extends ChangeNotifier {
@@ -187,7 +196,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
-          child: const SettingsPage(),
+          child: Builder(
+            builder: (ctx) => _isDesktopShellTarget(ctx)
+                ? DesktopShell(
+                    currentPath: '/settings',
+                    child: DesktopSettingsView(
+                      onOpenCatalog: () => ctx.go('/home'),
+                    ),
+                  )
+                : const SettingsPage(),
+          ),
           transitionDuration: const Duration(milliseconds: 350),
           reverseTransitionDuration: const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -227,12 +245,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         navigatorKey: shellNavigatorKey,
         builder: (context, state, child) {
-          final isDesktop = (!kIsWeb &&
-                  (defaultTargetPlatform == TargetPlatform.windows ||
-                      defaultTargetPlatform == TargetPlatform.linux ||
-                      defaultTargetPlatform == TargetPlatform.macOS)) ||
-              MediaQuery.of(context).size.width >= 960;
-          if (isDesktop) {
+          if (_isDesktopShellTarget(context)) {
             return DesktopShell(
               currentPath: state.matchedLocation,
               child: child,
