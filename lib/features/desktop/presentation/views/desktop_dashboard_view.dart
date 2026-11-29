@@ -781,25 +781,36 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Container(
+                              child: SizedBox(
                                 width: 130,
                                 height: 130,
-                                alignment: Alignment.center,
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Color(0xFF422129),
-                                      Color(0xFF20151C),
-                                    ],
+                                child: MieeArtworkImage(
+                                  musicItem:
+                                      _resolveFeaturedSpotlightTrack(localSongs),
+                                  width: 130,
+                                  height: 130,
+                                  fit: BoxFit.cover,
+                                  placeholder: Container(
+                                    width: 130,
+                                    height: 130,
+                                    alignment: Alignment.center,
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          Color(0xFF422129),
+                                          Color(0xFF20151C),
+                                        ],
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.album_rounded,
+                                      size: 52,
+                                      color: const Color(0xFFF2C79A)
+                                          .withValues(alpha: 0.78),
+                                    ),
                                   ),
-                                ),
-                                child: Icon(
-                                  Icons.album_rounded,
-                                  size: 52,
-                                  color: const Color(0xFFF2C79A)
-                                      .withValues(alpha: 0.78),
                                 ),
                               ),
                             ),
