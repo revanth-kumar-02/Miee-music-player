@@ -57,6 +57,11 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> _handleAuthenticatedUser(String userId) async {
     try {
+      // Yield past AuthController construction so syncManagerProvider can
+      // safely listen to authControllerProvider without circular dependency.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted) return;
+
       String? previousUserId;
       Box<dynamic>? prefsBox;
       if (Hive.isBoxOpen(HiveBoxes.preferences)) {
@@ -68,7 +73,7 @@ class AuthController extends StateNotifier<AuthState> {
         await HiveService.clearUserDataBoxes();
         _invalidateUserProviders();
       } else if (previousUserId == null) {
-        await _ref.read(syncManagerProvider).migrateGuestPlaylists(userId);
+        await _ref.container.read(syncManagerProvider).migrateGuestPlaylists(userId);
       }
 
       if (prefsBox != null) {
@@ -78,6 +83,10 @@ class AuthController extends StateNotifier<AuthState> {
       debugPrint('[AuthController] Account transition handling error: $e');
     }
   }
+
+  @visibleForTesting
+  Future<void> handleAuthenticatedUserForTesting(String userId) =>
+      _handleAuthenticatedUser(userId);
 
   void _invalidateUserProviders() {
     _ref.invalidate(userPlaylistsProvider);
@@ -217,7 +226,7 @@ class AuthController extends StateNotifier<AuthState> {
       // 3. Best-effort flush of pending offline sync operations before clearing local user data
       if (SupabaseConfig.hasActiveSupabase) {
         try {
-          await _ref.read(syncManagerProvider).triggerSync(force: true);
+          await _ref.container.read(syncManagerProvider).triggerSync(force: true);
         } catch (e) {
           debugPrint('[AuthController] Best-effort pre-signOut sync note: $e');
         }

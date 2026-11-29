@@ -194,16 +194,15 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     }
   }
 
-  void _playFeaturedSpotlight(List<MediaSong> localSongs) {
+  Track _resolveFeaturedSpotlightTrack(List<MediaSong> localSongs) {
     final match = localSongs
         .where((s) =>
             s.title.toLowerCase().contains('kannukulla') ||
             s.artist.toLowerCase().contains('abhyankkar'))
         .firstOrNull;
 
-    final Track trackToPlay;
     if (match != null) {
-      trackToPlay = Track(
+      return Track(
         id: match.id,
         title: _cleanTrackTitle(match.title),
         artist: match.artist,
@@ -211,16 +210,20 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         duration: _formatDurationMs(match.durationMs),
         filePath: match.filePath,
       );
-    } else {
-      trackToPlay = const Track(
-        id: 'featured_spotlight_kannukulla',
-        title: 'Kannukulla',
-        artist: 'Sai Abhyankkar',
-        imageUrl: '',
-        duration: '04:38',
-      );
     }
+    return const Track(
+      id: 'youtube_sdajTOjARNg',
+      title: 'Kannukulla',
+      artist: 'Sai Abhyankkar',
+      imageUrl: '',
+      duration: '04:38',
+      sourceProvider: 'youtube',
+      sourceId: 'sdajTOjARNg',
+    );
+  }
 
+  void _playFeaturedSpotlight(List<MediaSong> localSongs) {
+    final trackToPlay = _resolveFeaturedSpotlightTrack(localSongs);
     ref.read(playerControllerProvider.notifier).playTrack(trackToPlay);
   }
 
@@ -229,11 +232,34 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final historyAsync = ref.watch(recentlyPlayedProvider);
     final history = historyAsync.valueOrNull ?? const <HistoryEntry>[];
     final localSongs = ref.watch(songsProvider);
+    final favorites = ref.watch(favoritesProvider);
     final dailyMixAsync = ref.watch(dailyMixSnapshotProvider);
     final userProfile = ref.watch(currentUserProfileProvider);
 
-    // Resolve exactly 6 distinct, deduplicated Continue Listening items
-    final continueItems = _resolveContinueListeningItems(history, localSongs);
+    // Filter-aware dashboard section visibility and ordering
+    final showSpotlight =
+        _selectedFilter == 'All' || _selectedFilter == 'New Releases';
+    final showContinue = _selectedFilter == 'All' ||
+        _selectedFilter == 'On Repeat' ||
+        _selectedFilter == 'New Releases';
+    final showArtists = _selectedFilter == 'All' ||
+        _selectedFilter == 'On Repeat' ||
+        _selectedFilter == 'New Releases';
+    final showMixes = _selectedFilter == 'All' ||
+        _selectedFilter == 'Made For You' ||
+        _selectedFilter == 'Playlists';
+
+    final baseContinueItems = _resolveContinueListeningItems(history, localSongs);
+    final List<MusicItem> continueItems;
+    if (_selectedFilter == 'On Repeat' && favorites.isNotEmpty) {
+      final favIds = favorites.map((f) => f.id).toSet();
+      continueItems = [
+        ...favorites.take(6),
+        ...baseContinueItems.where((item) => !favIds.contains(item.id)),
+      ].take(6).toList();
+    } else {
+      continueItems = baseContinueItems;
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -324,41 +350,48 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
 
                 const SizedBox(height: 22),
 
-                // ── Editorial Hero Spotlight Banner (New Feature!) ────
-                _buildFeaturedHeaderBanner(context, localSongs),
+                if (showSpotlight) ...[
+                  // ── Editorial Hero Spotlight Banner ────
+                  _buildFeaturedHeaderBanner(context, localSongs),
+                  const SizedBox(height: 28),
+                ],
 
-                const SizedBox(height: 28),
+                if (showContinue) ...[
+                  // ── Section 1: Continue Listening ─────────────────────
+                  _buildSectionHeader(
+                    title: _selectedFilter == 'On Repeat'
+                        ? 'Heavy Rotation & Recent'
+                        : 'Continue Listening',
+                    actionLabel: 'See all >',
+                    onAction: widget.onSeeAllContinue,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildContinueListeningRow(context, continueItems),
+                  const SizedBox(height: 32),
+                ],
 
-                // ── Section 1: Continue Listening ─────────────────────
-                _buildSectionHeader(
-                  title: 'Continue Listening',
-                  actionLabel: 'See all >',
-                  onAction: widget.onSeeAllContinue,
-                ),
-                const SizedBox(height: 14),
-                _buildContinueListeningRow(context, continueItems),
+                if (showArtists) ...[
+                  // ── Section 2: Popular Artists ────────────────────────
+                  _buildSectionHeader(
+                    title: 'Popular Artists',
+                    actionLabel: 'See all >',
+                    onAction: widget.onSeeAllArtists,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildPopularArtistsRow(context, localSongs),
+                  const SizedBox(height: 32),
+                ],
 
-                const SizedBox(height: 32),
-
-                // ── Section 2: Popular Artists ────────────────────────
-                _buildSectionHeader(
-                  title: 'Popular Artists',
-                  actionLabel: 'See all >',
-                  onAction: widget.onSeeAllArtists,
-                ),
-                const SizedBox(height: 14),
-                _buildPopularArtistsRow(context, localSongs),
-
-                const SizedBox(height: 32),
-
-                // ── Section 3: Daily Mixes ────────────────────────────
-                _buildSectionHeader(
-                  title: 'Daily Mixes',
-                  actionLabel: 'See All >',
-                  onAction: widget.onSeeAllMixes,
-                ),
-                const SizedBox(height: 14),
-                _buildDailyMixesRow(context, dailyMixAsync, localSongs),
+                if (showMixes) ...[
+                  // ── Section 3: Daily Mixes ────────────────────────────
+                  _buildSectionHeader(
+                    title: 'Daily Mixes',
+                    actionLabel: 'See All >',
+                    onAction: widget.onSeeAllMixes,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildDailyMixesRow(context, dailyMixAsync, localSongs),
+                ],
               ],
             ),
           ),
@@ -573,48 +606,84 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                               ),
 
                               // Secondary Save Button
-                              InkWell(
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Added to Library'),
-                                      duration: Duration(seconds: 2),
-                                      behavior: SnackBarBehavior.floating,
+                              Builder(
+                                builder: (context) {
+                                  final spotlightTrack =
+                                      _resolveFeaturedSpotlightTrack(
+                                          localSongs);
+                                  final isSaved = ref
+                                      .watch(favoritesProvider)
+                                      .any((t) =>
+                                          isSameTrackId(t.id, spotlightTrack.id));
+                                  return InkWell(
+                                    onTap: () async {
+                                      final favNotifier = ref
+                                          .read(favoritesProvider.notifier);
+                                      if (isSaved) {
+                                        await favNotifier
+                                            .removeFavorite(spotlightTrack.id);
+                                      } else {
+                                        await favNotifier
+                                            .addFavorite(spotlightTrack);
+                                      }
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              isSaved
+                                                  ? 'Removed "${spotlightTrack.title}" from Favorites'
+                                                  : 'Saved "${spotlightTrack.title}" to Favorites',
+                                            ),
+                                            duration:
+                                                const Duration(seconds: 2),
+                                            behavior: SnackBarBehavior.floating,
+                                          ),
+                                        );
+                                    },
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x33282330),
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: isSaved
+                                              ? const Color(0x66F2C79A)
+                                              : const Color(0x22FFEBF0),
+                                          width: 1.0,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isSaved
+                                                ? Icons.bookmark_added_rounded
+                                                : Icons.bookmark_add_outlined,
+                                            size: 15,
+                                            color: isSaved
+                                                ? const Color(0xFFF2C79A)
+                                                : const Color(0xFFECE7E2),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            isSaved ? 'Saved' : 'Save Track',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: isSaved
+                                                  ? const Color(0xFFF2C79A)
+                                                  : const Color(0xFFECE7E2),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   );
                                 },
-                                borderRadius: BorderRadius.circular(16),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0x33282330),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: const Color(0x22FFEBF0),
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.bookmark_add_outlined,
-                                        size: 15,
-                                        color: Color(0xFFECE7E2),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Save Track',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: const Color(0xFFECE7E2),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ),
                             ],
                           ),
@@ -718,26 +787,26 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                children: [
-                                  Image.asset(
-                                    'assets/images/continue_cover_5.png',
-                                    fit: BoxFit.cover,
-                                    width: 130,
-                                    height: 130,
-                                    errorBuilder: (_, __, ___) => const Center(
-                                      child: Text(
-                                        'DUDE',
-                                        style: TextStyle(
-                                          color: Color(0xFFF2C79A),
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.2,
-                                        ),
-                                      ),
-                                    ),
+                              child: Container(
+                                width: 130,
+                                height: 130,
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFF422129),
+                                      Color(0xFF20151C),
+                                    ],
                                   ),
-                                ],
+                                ),
+                                child: Icon(
+                                  Icons.album_rounded,
+                                  size: 52,
+                                  color: const Color(0xFFF2C79A)
+                                      .withValues(alpha: 0.78),
+                                ),
                               ),
                             ),
                           ),
@@ -1334,10 +1403,6 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     int index,
     double cardWidth,
   ) {
-    final hasValidArtwork = item.effectiveArtworkUrl.isNotEmpty &&
-        !item.effectiveArtworkUrl.contains('default_') &&
-        !item.effectiveArtworkUrl.contains('empty');
-
     return InkWell(
       onTap: () {
         ref.read(playerControllerProvider.notifier).setQueue(
@@ -1372,14 +1437,12 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: hasValidArtwork
-                    ? MieeArtworkImage(
-                        explicitUrl: item.effectiveArtworkUrl,
-                        fit: BoxFit.cover,
-                        placeholder: _buildDarkAbstractPlaceholder(index),
-                        errorWidget: _buildDarkAbstractPlaceholder(index),
-                      )
-                    : _buildDarkAbstractPlaceholder(index),
+                child: MieeArtworkImage(
+                  musicItem: item,
+                  fit: BoxFit.cover,
+                  placeholder: _buildDarkAbstractPlaceholder(index),
+                  errorWidget: _buildDarkAbstractPlaceholder(index),
+                ),
               ),
             ),
 
@@ -1419,24 +1482,19 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
 
   /// Authentic Midnight Velvet studio sleeve artwork placeholder
   Widget _buildDarkAbstractPlaceholder(int index) {
-    final assetIndex = (index % 6) + 1;
-    return Image.asset(
-      'assets/images/continue_cover_$assetIndex.png',
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF2C2433), Color(0xFF18151D)],
-          ),
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2C2433), Color(0xFF18151D)],
         ),
-        child: const Center(
-          child: Icon(
-            Icons.album_rounded,
-            size: 26,
-            color: Color(0x60E5A96A),
-          ),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.album_rounded,
+          size: 26,
+          color: Color(0x60E5A96A),
         ),
       ),
     );
@@ -1604,12 +1662,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               height: artworkHeight,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  'assets/images/mix_cover_${(index % 6) + 1}.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) =>
-                      _buildAbstractMixPlaceholder(index),
-                ),
+                child: _buildDailyMixArtwork(mix, index),
               ),
             ),
 
@@ -1647,6 +1700,27 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     );
   }
 
+  Widget _buildDailyMixArtwork(DailyMix mix, int index) {
+    final coverUrl = mix.coverImageUrl;
+    if (coverUrl != null && coverUrl.isNotEmpty) {
+      return MieeArtworkImage(
+        explicitUrl: coverUrl,
+        fit: BoxFit.cover,
+        placeholder: _buildAbstractMixPlaceholder(index),
+        errorWidget: _buildAbstractMixPlaceholder(index),
+      );
+    }
+    if (mix.tracks.isNotEmpty) {
+      return MieeArtworkImage(
+        musicItem: mix.tracks.first,
+        fit: BoxFit.cover,
+        placeholder: _buildAbstractMixPlaceholder(index),
+        errorWidget: _buildAbstractMixPlaceholder(index),
+      );
+    }
+    return _buildAbstractMixPlaceholder(index);
+  }
+
   /// Authentic Midnight Velvet editorial mix artwork sleeve placeholder
   Widget _buildAbstractMixPlaceholder(int index) {
     return Container(
@@ -1663,15 +1737,16 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
           children: [
             Icon(
               Icons.album_rounded,
-              size: 26,
-              color: const Color(0xFFE5A96A).withValues(alpha: 0.70),
+              size: 28,
+              color: const Color(0xFFE5A96A).withValues(alpha: 0.72),
             ),
             const SizedBox(height: 4),
             Text(
-              'Daily Mix ${(index % 6) + 1}',
+              'MIX 0${(index % 6) + 1}',
               style: GoogleFonts.inter(
                 fontSize: 9.5,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.0,
                 color: const Color(0xFFC7A280),
               ),
             ),

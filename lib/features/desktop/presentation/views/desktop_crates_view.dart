@@ -14,7 +14,14 @@ import '../../../recommendations/providers/daily_mix_providers.dart';
 /// Styled strictly to Midnight Velvet standards with vinyl record motifs,
 /// dark card surfaces (#1A181E), and Ember/Champagne accents.
 class DesktopCratesView extends ConsumerWidget {
-  const DesktopCratesView({super.key});
+  final VoidCallback? onOpenCatalog;
+  final void Function(String query)? onSearchQuery;
+
+  const DesktopCratesView({
+    super.key,
+    this.onOpenCatalog,
+    this.onSearchQuery,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,24 +162,27 @@ class DesktopCratesView extends ConsumerWidget {
                   _buildCrateTile(
                     title: 'Late Night Velvet',
                     subtitle: 'Deep ambient, downtempo, and midnight focus',
-                    trackCount: '24 Tracks',
+                    actionLabel: 'Open Mix',
                     color: const Color(0xFF8B5CF6),
                     icon: Icons.nightlife_rounded,
+                    onTap: () => onSearchQuery?.call('late night chill ambient'),
                   ),
                   _buildCrateTile(
                     title: 'Studio Pure Direct',
                     subtitle:
                         'Bit-perfect lossless masters and acoustic recordings',
-                    trackCount: '32 Tracks',
+                    actionLabel: 'Catalog',
                     color: MidnightVelvetTokens.amberChampagne,
                     icon: Icons.graphic_eq_rounded,
+                    onTap: onOpenCatalog,
                   ),
                   _buildCrateTile(
                     title: 'Deep Obsidian Focus',
                     subtitle: 'Minimal techno, synthwave, and rhythm flow',
-                    trackCount: '18 Tracks',
+                    actionLabel: 'Open Mix',
                     color: MidnightVelvetTokens.primaryEmber,
                     icon: Icons.bolt_rounded,
+                    onTap: () => onSearchQuery?.call('instrumental focus synth'),
                   ),
                 ];
 
@@ -339,69 +349,74 @@ class DesktopCratesView extends ConsumerWidget {
   Widget _buildCrateTile({
     required String title,
     required String subtitle,
-    required String trackCount,
+    required String actionLabel,
     required Color color,
     required IconData icon,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: MidnightVelvetTokens.surfaceCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: MidnightVelvetTokens.hairlineRim,
-          width: 1.0,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: MidnightVelvetTokens.surfaceCard,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: MidnightVelvetTokens.hairlineRim,
+            width: 1.0,
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: color.withValues(alpha: 0.3),
-                width: 1.0,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: color.withValues(alpha: 0.3),
+                  width: 1.0,
+                ),
+              ),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.inter(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: MidnightVelvetTokens.textDisplay,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: MidnightVelvetTokens.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
             ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.inter(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: MidnightVelvetTokens.textDisplay,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: MidnightVelvetTokens.textSecondary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            const SizedBox(width: 12),
+            Text(
+              actionLabel,
+              style: MidnightVelvetTokens.fontMonoTelemetry.copyWith(
+                fontSize: 11,
+                color: color,
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            trackCount,
-            style: MidnightVelvetTokens.fontMonoTelemetry.copyWith(
-              fontSize: 11,
-              color: color,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -7,6 +7,10 @@ import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/core/storage/adapters/playlist_hive_model.dart';
+import 'package:Miee/features/artwork/data/artwork_resolver_impl.dart';
+import 'package:Miee/features/artwork/domain/artwork_query.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
 import 'package:Miee/features/desktop/presentation/widgets/desktop_sidebar.dart';
 import 'package:Miee/features/desktop/presentation/widgets/desktop_floating_player.dart';
@@ -17,6 +21,18 @@ import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/profile/domain/user_profile.dart';
 import 'package:Miee/features/profile/providers/profile_providers.dart';
 import 'package:Miee/shared/models/track.dart';
+
+class FakeArtworkResolver implements ArtworkResolver {
+  @override
+  Future<ResolvedArtwork> resolve(
+    ArtworkQuery query, {
+    bool forceRefresh = false,
+  }) async =>
+      ResolvedArtwork.neutralFallback();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class FakePlayerController extends StateNotifier<PlaybackState> implements PlayerController {
   FakePlayerController([PlaybackState? state])
@@ -61,6 +77,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(FakeArtworkResolver()),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),
           ],
@@ -116,6 +133,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(FakeArtworkResolver()),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),
             currentUserProfileProvider.overrideWithValue(null),
@@ -145,6 +163,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            artworkResolverProvider.overrideWithValue(FakeArtworkResolver()),
             favoritesProvider.overrideWith((ref) => FakeFavoritesNotifier()),
             userPlaylistsProvider.overrideWith((ref) => FakePlaylistsNotifier()),
             currentUserProfileProvider.overrideWithValue(null),

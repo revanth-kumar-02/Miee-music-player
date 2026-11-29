@@ -139,7 +139,7 @@ class DesktopSessionHistoryView extends ConsumerWidget {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(6),
                             child: MieeArtworkImage(
-                              explicitUrl: entry.track.imageUrl,
+                              musicItem: track,
                               width: 36,
                               height: 36,
                               fit: BoxFit.cover,

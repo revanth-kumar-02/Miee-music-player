@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/providers.dart';
-import '../../settings/presentation/settings_page.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../../search/providers/search_providers.dart';
 import 'views/desktop_crates_view.dart';
 import 'views/desktop_dashboard_view.dart';
 import 'views/desktop_heavy_rotation_view.dart';
@@ -13,6 +14,7 @@ import 'views/desktop_local_library_view.dart';
 import 'views/desktop_master_albums_view.dart';
 import 'views/desktop_search_view.dart';
 import 'views/desktop_session_history_view.dart';
+import 'views/desktop_settings_view.dart';
 import 'views/studio_now_spinning_view.dart';
 import 'widgets/desktop_floating_player.dart';
 import 'widgets/desktop_sidebar.dart';
@@ -58,6 +60,48 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     setState(() {
       _isQueuePanelOpen = !_isQueuePanelOpen;
     });
+  }
+
+  Future<void> _handleDisconnectSession() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: MidnightVelvetTokens.surfaceElevated,
+        title: const Text('Disconnect Session'),
+        content: const Text(
+          'Sign out of this session and return to the login screen?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: MidnightVelvetTokens.primaryEmber,
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(playerControllerProvider.notifier).stop();
+    } catch (_) {}
+    try {
+      await ref.read(authControllerProvider.notifier).signOut();
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      context.go('/login');
+    } catch (_) {}
+  }
+
+  void _openSearchWithQuery(String query) {
+    ref.read(searchNotifierProvider.notifier).searchNow(query);
+    _handleSectionChanged(DesktopNavSection.search);
   }
 
   @override
@@ -121,6 +165,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   DesktopSidebar(
                     activeSection: _activeSection,
                     onSectionChanged: _handleSectionChanged,
+                    onLogout: _handleDisconnectSession,
                   ),
 
                   // Main Content Stage Area + Optional Right Queue Drawer
@@ -201,9 +246,16 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           onSeeAllMixes: () => setState(() => _activeSection = DesktopNavSection.cratesAndMixes),
         );
       case DesktopNavSection.cratesAndMixes:
-        return const DesktopCratesView();
+        return DesktopCratesView(
+          onOpenCatalog: () =>
+              _handleSectionChanged(DesktopNavSection.studioCatalog),
+          onSearchQuery: _openSearchWithQuery,
+        );
       case DesktopNavSection.nowSpinning:
-        return const StudioNowSpinningView();
+        return StudioNowSpinningView(
+          onOpenCatalog: () =>
+              _handleSectionChanged(DesktopNavSection.studioCatalog),
+        );
       case DesktopNavSection.search:
         return DesktopSearchView(focusRequestVersion: _searchFocusRequest);
       case DesktopNavSection.heavyRotation:
@@ -215,7 +267,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       case DesktopNavSection.masterAlbums:
         return const DesktopMasterAlbumsView();
       case DesktopNavSection.settings:
-        return const SettingsPage();
+        return DesktopSettingsView(
+          onOpenCatalog: () =>
+              _handleSectionChanged(DesktopNavSection.studioCatalog),
+        );
     }
   }
 }

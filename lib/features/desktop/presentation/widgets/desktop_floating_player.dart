@@ -104,9 +104,9 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(11),
-                      child: (currentTrack != null && currentTrack.effectiveArtworkUrl.isNotEmpty)
+                      child: currentTrack != null
                           ? MieeArtworkImage(
-                              explicitUrl: currentTrack.effectiveArtworkUrl,
+                              musicItem: currentTrack,
                               fit: BoxFit.cover,
                               placeholder: _buildDefaultDiscArt(),
                               errorWidget: _buildDefaultDiscArt(),
@@ -331,31 +331,27 @@ class DesktopFloatingPlayer extends ConsumerWidget {
   }
 
   Widget _buildDefaultDiscArt() {
-    return Image.asset(
-      'assets/images/player_cover_disc.png',
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF5A2A32), Color(0xFF2C1418), Color(0xFF140A0D)],
-          ),
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF5A2A32), Color(0xFF2C1418), Color(0xFF140A0D)],
         ),
-        child: Center(
-          child: Container(
-            width: 16,
-            height: 16,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE5A96A),
-              shape: BoxShape.circle,
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.music_note_rounded,
-                size: 10,
-                color: Colors.black,
-              ),
+      ),
+      child: Center(
+        child: Container(
+          width: 16,
+          height: 16,
+          decoration: const BoxDecoration(
+            color: Color(0xFFE5A96A),
+            shape: BoxShape.circle,
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.music_note_rounded,
+              size: 10,
+              color: Colors.black,
             ),
           ),
         ),

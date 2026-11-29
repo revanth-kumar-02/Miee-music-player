@@ -46,14 +46,7 @@ class MieeArtworkImage extends ConsumerWidget {
     final effectiveQuery = query ??
         (musicItem != null
             ? ArtworkQuery.fromMusicItem(musicItem!, explicitUrl: explicitUrl)
-            : (explicitUrl != null && explicitUrl!.isNotEmpty
-                ? ArtworkQuery(
-                    id: explicitUrl!,
-                    title: '',
-                    artist: '',
-                    fallbackThumbnailUrl: explicitUrl,
-                  )
-                : null));
+            : null);
 
     // If no query could be formed, try direct explicit URL or neutral fallback
     if (effectiveQuery == null) {

@@ -237,7 +237,7 @@ class DesktopHeavyRotationView extends ConsumerWidget {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(6),
                             child: MieeArtworkImage(
-                              explicitUrl: track.effectiveArtworkUrl,
+                              musicItem: track,
                               width: 36,
                               height: 36,
                               fit: BoxFit.cover,
