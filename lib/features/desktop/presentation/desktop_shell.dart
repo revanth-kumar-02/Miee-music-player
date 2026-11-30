@@ -108,58 +108,83 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     _handleSectionChanged(DesktopNavSection.search);
   }
 
+  bool _hasEditableFocus() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    if (ctx.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return true;
+    }
+    var hasDescendantEditable = false;
+    void visitor(Element element) {
+      if (hasDescendantEditable) return;
+      if (element.widget is EditableText) {
+        hasDescendantEditable = true;
+        return;
+      }
+      element.visitChildren(visitor);
+    }
+    ctx.visitChildElements(visitor);
+    return hasDescendantEditable;
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final hardware = HardwareKeyboard.instance;
+
+    if (event is KeyDownEvent &&
+        key == LogicalKeyboardKey.keyK &&
+        (hardware.isControlPressed || hardware.isMetaPressed)) {
+      _handleSectionChanged(DesktopNavSection.search);
+      return KeyEventResult.handled;
+    }
+
+    if (event is KeyDownEvent && key == LogicalKeyboardKey.escape) {
+      if (_isQueuePanelOpen) {
+        setState(() => _isQueuePanelOpen = false);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    // Never intercept Space or Arrow keys while typing in a text field.
+    if (_hasEditableFocus()) {
+      return KeyEventResult.ignored;
+    }
+
+    if (event is KeyDownEvent && key == LogicalKeyboardKey.space) {
+      ref.read(playerControllerProvider.notifier).togglePlayPause();
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      final state = ref.read(playerControllerProvider);
+      final newPos = state.position - const Duration(seconds: 5);
+      final clamped = newPos < Duration.zero ? Duration.zero : newPos;
+      ref.read(playerControllerProvider.notifier).seek(clamped);
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowRight) {
+      final state = ref.read(playerControllerProvider);
+      final newPos = state.position + const Duration(seconds: 5);
+      final clamped = newPos > state.duration ? state.duration : newPos;
+      ref.read(playerControllerProvider.notifier).seek(clamped);
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.space): () {
-          final focus = FocusManager.instance.primaryFocus;
-          if (focus != null && focus.context != null) {
-            final isEditable =
-                focus.context!.findAncestorWidgetOfExactType<EditableText>() != null;
-            if (isEditable) return;
-          }
-          ref.read(playerControllerProvider.notifier).togglePlayPause();
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
-          final focus = FocusManager.instance.primaryFocus;
-          if (focus != null && focus.context != null) {
-            final isEditable =
-                focus.context!.findAncestorWidgetOfExactType<EditableText>() != null;
-            if (isEditable) return;
-          }
-          final state = ref.read(playerControllerProvider);
-          final newPos = state.position - const Duration(seconds: 5);
-          final clamped = newPos < Duration.zero ? Duration.zero : newPos;
-          ref.read(playerControllerProvider.notifier).seek(clamped);
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-          final focus = FocusManager.instance.primaryFocus;
-          if (focus != null && focus.context != null) {
-            final isEditable =
-                focus.context!.findAncestorWidgetOfExactType<EditableText>() != null;
-            if (isEditable) return;
-          }
-          final state = ref.read(playerControllerProvider);
-          final newPos = state.position + const Duration(seconds: 5);
-          final clamped = newPos > state.duration ? state.duration : newPos;
-          ref.read(playerControllerProvider.notifier).seek(clamped);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
-          _handleSectionChanged(DesktopNavSection.search);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
-          _handleSectionChanged(DesktopNavSection.search);
-        },
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_isQueuePanelOpen) {
-            setState(() => _isQueuePanelOpen = false);
-          }
-        },
-      },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
           backgroundColor: MidnightVelvetTokens.desktopCanvas,
           body: Column(
             children: [
@@ -210,7 +235,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
             ],
           ),
         ),
-      ),
     );
   }
 

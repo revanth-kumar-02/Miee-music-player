@@ -109,6 +109,30 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       imageUrl:
           'https://cdn-images.dzcdn.net/images/artist/74004fed94dddf9ae2d7c83084eaf1ad/500x500-000000-80-0-0.jpg',
     ),
+    (
+      id: '101677',
+      name: 'Ilaiyaraaja',
+      imageUrl:
+          'https://cdn-images.dzcdn.net/images/artist/aeeca2a4b9f808c8e8f5d281b1fb48d0/500x500-000000-80-0-0.jpg',
+    ),
+    (
+      id: '1216625',
+      name: 'Sid Sriram',
+      imageUrl:
+          'https://cdn-images.dzcdn.net/images/artist/fbe3e1d17fc6958e047f011f74233f82/500x500-000000-80-0-0.jpg',
+    ),
+    (
+      id: '6346288',
+      name: 'Hiphop Tamizha',
+      imageUrl:
+          'https://cdn-images.dzcdn.net/images/artist/bc28fc5d771e2702dab60c447225fcaf/500x500-000000-80-0-0.jpg',
+    ),
+    (
+      id: '4102526',
+      name: 'G. V. Prakash Kumar',
+      imageUrl:
+          'https://cdn-images.dzcdn.net/images/artist/4305ff5feb2f773006e9ab559a22063a/500x500-000000-80-0-0.jpg',
+    ),
   ];
 
   String _cleanTrackTitle(String title) {
@@ -263,17 +287,17 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     if (_selectedFilter == 'On Repeat' && favorites.isNotEmpty) {
       final favIds = favorites.map((f) => f.id).toSet();
       continueItems = [
-        ...favorites.take(6),
+        ...favorites.take(10),
         ...baseContinueItems.where((item) => !favIds.contains(item.id)),
-      ].take(6).toList();
+      ].take(10).toList();
     } else if (_selectedFilter == 'New Releases' &&
         recs != null &&
         recs.recentReleases.isNotEmpty) {
-      continueItems = recs.recentReleases.take(6).toList();
+      continueItems = recs.recentReleases.take(10).toList();
     } else if (_selectedFilter == 'Made For You' &&
         recs != null &&
         recs.fromYourArtists.isNotEmpty) {
-      continueItems = recs.fromYourArtists.take(6).toList();
+      continueItems = recs.fromYourArtists.take(10).toList();
     } else {
       continueItems = baseContinueItems;
     }
@@ -888,7 +912,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final seenTitles = <String>{};
 
     for (final entry in history) {
-      if (result.length >= 6) break;
+      if (result.length >= 10) break;
       try {
         final rawTrack = entry.track.toTrack();
         final normId = rawTrack.id.replaceFirst('youtube_', '').trim();
@@ -926,9 +950,9 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       } catch (_) {}
     }
 
-    if (result.length < 6 && localSongs.isNotEmpty) {
+    if (result.length < 10 && localSongs.isNotEmpty) {
       for (final song in localSongs) {
-        if (result.length >= 6) break;
+        if (result.length >= 10) break;
         final normId = song.id.trim();
         final normTitle = _cleanTrackTitle(song.title).toLowerCase();
         if (seenIds.contains(normId) || seenTitles.contains(normTitle)) {

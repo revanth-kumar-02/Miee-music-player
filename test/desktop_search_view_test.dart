@@ -270,5 +270,48 @@ void main() {
         expect(playerController.selectedTrack?.title, 'Munbe Vaa');
       },
     );
+
+    testWidgets(
+      '3. Space key in DesktopShell does not intercept typing spaces in Search TextField',
+      (tester) async {
+        tester.view.physicalSize = const Size(1400, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final searchNotifier = _FakeSearchNotifier();
+        final playerController = _FakePlayerController();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: buildTestOverrides(
+              searchNotifier: searchNotifier,
+              playerController: playerController,
+            ),
+            child: const MaterialApp(
+              home: DesktopShell(currentPath: '/home'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open Search Studio
+        await tester.tap(find.byTooltip('Search Studio'));
+        await tester.pumpAndSettle();
+
+        // Tap search input and type query with space
+        await tester.tap(find.byType(TextField));
+        await tester.pump();
+        await tester.enterText(find.byType(TextField), 'scenekku scene');
+        await tester.pump();
+        final result = await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+
+        expect(result, isFalse);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          'scenekku scene',
+        );
+      },
+    );
   });
 }
