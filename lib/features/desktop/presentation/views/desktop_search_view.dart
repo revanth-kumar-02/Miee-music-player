@@ -603,19 +603,24 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
   Widget _buildSectionTitle(String title, int count) {
     return Row(
       children: [
-        Text(title, style: MidnightVelvetTokens.fontSectionTitle),
+        Text(
+          title,
+          style: MidnightVelvetTokens.fontSectionTitle.copyWith(
+            color: MidnightVelvetTokens.desktopTextPrimary,
+          ),
+        ),
         const SizedBox(width: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: MidnightVelvetTokens.surfaceElevated,
+            color: MidnightVelvetTokens.desktopSurfaceElevated,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
             '$count',
             style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
               fontSize: 10.5,
-              color: MidnightVelvetTokens.textSecondary,
+              color: MidnightVelvetTokens.desktopTextSecondary,
             ),
           ),
         ),

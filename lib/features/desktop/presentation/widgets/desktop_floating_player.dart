@@ -141,63 +141,71 @@ class DesktopFloatingPlayer extends ConsumerWidget {
 
           const SizedBox(width: 24),
 
-          // ── 2. Center: Waveform Scrubber & Timecodes ───────────────
+          // ── 2. Center: Inline Timecodes + Centered Pill Waveform ─────
           Expanded(
             flex: 5,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (details) {
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      currentTrack == null && !isLoading
+                          ? '--:--'
+                          : _formatDuration(position),
+                      style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                        fontSize: 11,
+                        color: MidnightVelvetTokens.desktopTextSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        void seekAt(double dx) {
                           if (!hasKnownDuration || constraints.maxWidth <= 0) {
                             return;
                           }
-                          final ratio = (details.localPosition.dx /
-                                  constraints.maxWidth)
-                              .clamp(0.0, 1.0);
+                          final ratio =
+                              (dx / constraints.maxWidth).clamp(0.0, 1.0);
                           final targetMs = (ratio * totalMs).round();
                           controller.seek(Duration(milliseconds: targetMs));
-                        },
-                        child: SizedBox(
-                          height: 30,
-                          child: KeyedSubtree(
-                            key: ValueKey(currentTrack?.id ?? 'idle'),
-                            child: _buildWaveform(
-                              progress: progress,
-                              hasKnownDuration: hasKnownDuration,
-                              track: currentTrack,
+                        }
+
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) => seekAt(d.localPosition.dx),
+                          onHorizontalDragUpdate: (d) =>
+                              seekAt(d.localPosition.dx),
+                          child: SizedBox(
+                            height: 34,
+                            child: KeyedSubtree(
+                              key: ValueKey(currentTrack?.id ?? 'idle'),
+                              child: _buildWaveform(
+                                progress: progress,
+                                hasKnownDuration: hasKnownDuration,
+                                track: currentTrack,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        currentTrack == null && !isLoading
-                            ? '--:--'
-                            : _formatDuration(position),
-                        style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                          fontSize: 10.5,
-                          color: MidnightVelvetTokens.desktopTextMuted,
-                        ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      hasKnownDuration ? _formatDuration(duration) : '--:--',
+                      textAlign: TextAlign.right,
+                      style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                        fontSize: 11,
+                        color: MidnightVelvetTokens.desktopTextSecondary,
                       ),
-                      Text(
-                        hasKnownDuration ? _formatDuration(duration) : '--:--',
-                        style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                          fontSize: 10.5,
-                          color: MidnightVelvetTokens.desktopTextMuted,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -337,10 +345,10 @@ class DesktopFloatingPlayer extends ConsumerWidget {
         if (totalWidth <= 8) return const SizedBox.shrink();
         final effectiveBarCount = math.min(
           barCount,
-          math.max(16, (totalWidth / 6.0).floor()),
+          math.max(18, (totalWidth / 5.5).floor()),
         );
-        final barWidth = (totalWidth / effectiveBarCount * 0.52).clamp(1.8, 3.4);
-        final heights = track != null
+        final barWidth = (totalWidth / effectiveBarCount * 0.56).clamp(2.0, 3.0);
+        final rawHeights = track != null
             ? DiscreteWaveformScrubber.ratiosForTrack(
                 track.id,
                 title: track.title,
@@ -350,29 +358,55 @@ class DesktopFloatingPlayer extends ConsumerWidget {
             : defaultHeights;
         final effectiveProgress = hasKnownDuration ? progress.clamp(0.0, 1.0) : 0.0;
 
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: List.generate(effectiveBarCount, (i) {
-            final barProgress = i / effectiveBarCount;
-            final isPlayed =
-                effectiveProgress > 0.0 && barProgress <= effectiveProgress;
-            final normalizedHeight = heights[i % heights.length];
-            final barHeight = math.max(3.0, 3.0 + (normalizedHeight * 25.0));
+        // Smooth 3-tap average + gentle floor so bars never spike erratically.
+        final smoothHeights = List<double>.generate(effectiveBarCount, (i) {
+          final prev = rawHeights[(i - 1).clamp(0, rawHeights.length - 1)];
+          final curr = rawHeights[i % rawHeights.length];
+          final next = rawHeights[(i + 1).clamp(0, rawHeights.length - 1)];
+          final avg = (prev + curr * 2 + next) / 4.0;
+          return (0.26 + avg * 0.62).clamp(0.26, 0.92);
+        });
 
-            return Container(
-              width: barWidth,
-              height: barHeight,
-              decoration: BoxDecoration(
-                color: isPlayed
-                    ? MidnightVelvetTokens.desktopChampagne
-                    : MidnightVelvetTokens.desktopBorderStrong,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(1.2),
+        return Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: List.generate(effectiveBarCount, (i) {
+                final barProgress = i / effectiveBarCount;
+                final isPlayed =
+                    effectiveProgress > 0.0 && barProgress <= effectiveProgress;
+                final barHeight = 4.0 + (smoothHeights[i] * 24.0);
+
+                return Container(
+                  width: barWidth,
+                  height: barHeight,
+                  decoration: BoxDecoration(
+                    color: isPlayed
+                        ? MidnightVelvetTokens.desktopChampagne
+                        : const Color(0xFFD1D5DB),
+                    borderRadius: BorderRadius.circular(2.0),
+                  ),
+                );
+              }),
+            ),
+            if (hasKnownDuration)
+              Positioned(
+                left: (effectiveProgress * (totalWidth - 2.0)).clamp(
+                  0.0,
+                  math.max(0.0, totalWidth - 2.0),
+                ),
+                child: Container(
+                  width: 2.0,
+                  height: 30.0,
+                  decoration: BoxDecoration(
+                    color: MidnightVelvetTokens.desktopTextPrimary,
+                    borderRadius: BorderRadius.circular(1.0),
+                  ),
                 ),
               ),
-            );
-          }),
+          ],
         );
       },
     );
