@@ -22,6 +22,7 @@ import '../../../search/domain/search_state.dart';
 import '../../../search/providers/search_providers.dart';
 import '../../../youtube/domain/music_result_classifier.dart';
 import '../../../youtube/domain/youtube_model.dart';
+import '../widgets/desktop_components.dart';
 
 /// Midnight Velvet desktop search workspace wired directly to [searchNotifierProvider].
 class DesktopSearchView extends ConsumerStatefulWidget {
@@ -200,7 +201,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
     final hasQuery = activeQuery.trim().isNotEmpty;
 
     return Container(
-      color: MidnightVelvetTokens.canvasBase,
+      color: MidnightVelvetTokens.desktopCanvas,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -208,12 +209,12 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
           if (searchState.isLoading)
             const LinearProgressIndicator(
               minHeight: 2,
-              backgroundColor: Colors.transparent,
-              color: MidnightVelvetTokens.amberChampagne,
+              backgroundColor: MidnightVelvetTokens.desktopBorder,
+              color: MidnightVelvetTokens.desktopChampagne,
             ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(32, 20, 32, 120),
+              padding: const EdgeInsets.fromLTRB(32, 22, 32, 32),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,143 +242,51 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
 
   Widget _buildSearchHeader(SearchState searchState, String activeQuery) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 16),
+      padding: const EdgeInsets.fromLTRB(32, 24, 32, 18),
       decoration: const BoxDecoration(
-        color: MidnightVelvetTokens.surfaceLayer1,
+        color: MidnightVelvetTokens.desktopSidebar,
         border: Border(
-          bottom: BorderSide(color: MidnightVelvetTokens.hairlineRim),
+          bottom: BorderSide(color: MidnightVelvetTokens.desktopBorder),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'SEARCH STUDIO',
-                      style: MidnightVelvetTokens.fontLabelSmall.copyWith(
-                        letterSpacing: 1.4,
-                        color: MidnightVelvetTokens.amberChampagne,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Find Songs, Artists & Local Cuts',
-                      style: MidnightVelvetTokens.fontDisplayMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
+          DesktopPageHeader(
+            title: 'Search Studio',
+            subtitle: 'Find songs, artists, albums, and playlists',
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: MidnightVelvetTokens.desktopSurface,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: MidnightVelvetTokens.desktopBorder),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: MidnightVelvetTokens.surfaceCard,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: MidnightVelvetTokens.hairlineRim),
-                ),
-                child: Text(
-                  'Ctrl + K',
-                  style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
-                    fontSize: 11,
-                    color: MidnightVelvetTokens.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            height: 46,
-            decoration: BoxDecoration(
-              color: MidnightVelvetTokens.canvasBase,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _searchFocusNode.hasFocus
-                    ? MidnightVelvetTokens.amberChampagne.withValues(alpha: 0.7)
-                    : MidnightVelvetTokens.hairlineRimHighlight,
-              ),
-            ),
-            child: TextField(
-              controller: _searchController,
-              focusNode: _searchFocusNode,
-              autofocus: true,
-              style: GoogleFonts.inter(
-                fontSize: 14,
-                color: MidnightVelvetTokens.textDisplay,
-              ),
-              cursorColor: MidnightVelvetTokens.amberChampagne,
-              textInputAction: TextInputAction.search,
-              onChanged: _onQueryChanged,
-              onSubmitted: _submitSearch,
-              decoration: InputDecoration(
-                hintText: 'Search tracks, artists, albums, playlists...',
-                hintStyle: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  color: MidnightVelvetTokens.textMuted,
-                ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  size: 20,
+              child: Text(
+                'Ctrl + K',
+                style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
+                  fontSize: 11,
                   color: MidnightVelvetTokens.textSecondary,
                 ),
-                suffixIcon: activeQuery.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: _clearQuery,
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: MidnightVelvetTokens.textSecondary,
-                        ),
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          DesktopSearchField(
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            hintText: 'Search tracks, artists, albums, playlists...',
+            onChanged: _onQueryChanged,
+            onSubmitted: _submitSearch,
+            showClear: activeQuery.isNotEmpty,
+            onClear: _clearQuery,
+          ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _filters.map((filter) {
-              final selected = searchState.activeFilter == filter;
-              return InkWell(
-                onTap: () => ref.read(searchNotifierProvider.notifier).setFilter(filter),
-                borderRadius: BorderRadius.circular(16),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? MidnightVelvetTokens.amberChampagne.withValues(alpha: 0.20)
-                        : MidnightVelvetTokens.surfaceCard,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: selected
-                          ? MidnightVelvetTokens.amberChampagne
-                          : MidnightVelvetTokens.hairlineRim,
-                    ),
-                  ),
-                  child: Text(
-                    filter,
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
-                          ? MidnightVelvetTokens.amberChampagne
-                          : MidnightVelvetTokens.textSecondary,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
+          DesktopFilterBar(
+            filters: _filters,
+            selected: searchState.activeFilter,
+            onSelected: (filter) =>
+                ref.read(searchNotifierProvider.notifier).setFilter(filter),
           ),
         ],
       ),
@@ -526,109 +435,102 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
             ],
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: recent.map((query) {
-              return Container(
-                decoration: BoxDecoration(
-                  color: MidnightVelvetTokens.surfaceCard,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: MidnightVelvetTokens.hairlineRim),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    InkWell(
-                      onTap: () => _applyQuery(query),
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: recent.map((query) {
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: MidnightVelvetTokens.desktopSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: MidnightVelvetTokens.desktopBorder,
+                        ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 7, 6, 7),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.history_rounded,
-                              size: 14,
-                              color: MidnightVelvetTokens.textMuted,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            onTap: () => _applyQuery(query),
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(8),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              query,
-                              style: GoogleFonts.inter(
-                                fontSize: 12.5,
-                                color: MidnightVelvetTokens.textDisplay,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.history_rounded,
+                                    size: 14,
+                                    color: MidnightVelvetTokens.textMuted,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    query,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12.5,
+                                      color: MidnightVelvetTokens.textDisplay,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          InkWell(
+                            onTap: () => ref
+                                .read(searchNotifierProvider.notifier)
+                                .removeHistory(query),
+                            borderRadius: const BorderRadius.horizontal(
+                              right: Radius.circular(8),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.fromLTRB(4, 6, 8, 6),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: MidnightVelvetTokens.textMuted,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    InkWell(
-                      onTap: () => ref
-                          .read(searchNotifierProvider.notifier)
-                          .removeHistory(query),
-                      borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(18),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.fromLTRB(4, 7, 10, 7),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 14,
-                          color: MidnightVelvetTokens.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 28),
-        ] else ...[
-          Container(
-            padding: const EdgeInsets.all(20),
-            margin: const EdgeInsets.only(bottom: 24),
-            decoration: MidnightVelvetTokens.glassPanel(radius: 14),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.manage_search_rounded,
-                  size: 28,
-                  color: MidnightVelvetTokens.amberChampagne,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Search Local & Streaming Catalogs',
-                        style: MidnightVelvetTokens.fontSectionTitle.copyWith(fontSize: 15),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Type a song title, composer, album, or playlist above and press Enter.',
-                        style: MidnightVelvetTokens.fontBodyMedium.copyWith(fontSize: 12.5),
-                      ),
-                    ],
-                  ),
+                    );
+                  }).toList(),
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 24),
+        ] else ...[
+          const DesktopStateBox(
+            icon: Icons.manage_search_rounded,
+            title: 'Search Local & Streaming Catalogs',
+            subtitle:
+                'Type a song title, composer, album, or playlist above and press Enter.',
+          ),
+          const SizedBox(height: 24),
         ],
         if (recommended.isNotEmpty) ...[
-          Text('Trending Tracks', style: MidnightVelvetTokens.fontSectionTitle),
+          const DesktopSectionHeader(title: 'Trending Tracks'),
           const SizedBox(height: 12),
           _buildSongList(
             recommended.take(10).toList(),
             favorites,
             pbState,
             'Trending Search',
+          ),
+        ] else if (recent.isNotEmpty) ...[
+          const DesktopStateBox(
+            icon: Icons.library_music_outlined,
+            title: 'Ready to search',
+            subtitle:
+                'Select a recent query above or enter a track, artist, or album.',
           ),
         ],
       ],
@@ -649,29 +551,10 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
     final songs = <MusicItem>[...state.localSongs, ...state.youtubeResults];
 
     if (!state.isLoading && state.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(32),
-        decoration: MidnightVelvetTokens.glassPanel(radius: 14),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.search_off_rounded,
-              size: 42,
-              color: MidnightVelvetTokens.textMuted,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'No results for "${state.query}"',
-              style: MidnightVelvetTokens.fontSectionTitle,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Try checking spelling or searching with artist or film name.',
-              style: MidnightVelvetTokens.fontBodyMedium.copyWith(fontSize: 13),
-            ),
-          ],
-        ),
+      return DesktopStateBox(
+        icon: Icons.search_off_rounded,
+        title: 'No results for "${state.query}"',
+        subtitle: 'Try checking spelling or searching with artist or film name.',
       );
     }
 

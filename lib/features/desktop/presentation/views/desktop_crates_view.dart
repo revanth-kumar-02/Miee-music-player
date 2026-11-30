@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../../core/audio/providers.dart';
@@ -10,10 +9,10 @@ import '../../../playlists/providers/playlist_providers.dart';
 import '../../../recommendations/domain/daily_mix.dart';
 import '../../../recommendations/presentation/daily_mix_playback_helper.dart';
 import '../../../recommendations/providers/daily_mix_providers.dart';
+import '../widgets/desktop_components.dart';
 
-/// The Desktop "Crates & Mixes" studio catalog view.
-/// Styled strictly to Midnight Velvet standards with vinyl record motifs,
-/// dark card surfaces (#1A181E), and Ember/Champagne accents.
+/// Redesigned Desktop Mixes & Playlists screen using solid Midnight Velvet
+/// surfaces, responsive multi-column grids, and square artwork geometry.
 class DesktopCratesView extends ConsumerWidget {
   final VoidCallback? onOpenCatalog;
   final void Function(String query)? onSearchQuery;
@@ -30,328 +29,182 @@ class DesktopCratesView extends ConsumerWidget {
     final playlists = ref.watch(allPlaylistsProvider);
 
     return Scaffold(
-      backgroundColor: MidnightVelvetTokens.canvasBase,
+      backgroundColor: MidnightVelvetTokens.desktopCanvas,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Header ────────────────────────────────────────────────
-            Text(
-              'Mixes & Playlists',
-              style: MidnightVelvetTokens.fontDisplayLarge.copyWith(
-                fontSize: 24,
-                letterSpacing: -0.4,
-              ),
+            const DesktopPageHeader(
+              title: 'Mixes & Playlists',
+              subtitle: 'Daily mixes from your listening and saved playlists',
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Daily mixes from your listening and saved playlists',
-              style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-                color: MidnightVelvetTokens.textSecondary,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-
             const SizedBox(height: 28),
 
-            // ── Section 1: Daily Mixes ────────────────────────────────
-            Text(
-              'DAILY MIXES',
-              style: MidnightVelvetTokens.fontSectionTitle.copyWith(
-                fontSize: 13,
-                letterSpacing: 1.1,
-                color: MidnightVelvetTokens.textMuted,
-              ),
-            ),
+            // ── 1. Daily Mixes Responsive Grid ─────────────────────────
+            const DesktopSectionHeader(title: 'Daily Mixes'),
             const SizedBox(height: 14),
-
             dailyMixAsync.when(
               data: (snapshot) {
                 final mixes = snapshot.mixes;
                 if (mixes.isEmpty) {
-                  return _buildEmptyState(
-                      'No daily mixes yet. Play a few tracks to generate them.');
-                }
-                return SizedBox(
-                  height: 224,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: mixes.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 16),
-                    itemBuilder: (context, index) {
-                      final mix = mixes[index];
-                      return _buildDailyMixCard(context, ref, mix, index);
-                    },
-                  ),
-                );
-              },
-              loading: () => const SizedBox(
-                height: 224,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: MidnightVelvetTokens.primaryEmber,
-                  ),
-                ),
-              ),
-              error: (err, _) =>
-                  _buildEmptyState('Daily mixes currently unavailable.'),
-            ),
-
-            const SizedBox(height: 36),
-
-            // ── Section 2: Quick Explore ──────────────────────────────
-            Text(
-              'QUICK EXPLORE',
-              style: MidnightVelvetTokens.fontSectionTitle.copyWith(
-                fontSize: 13,
-                letterSpacing: 1.1,
-                color: MidnightVelvetTokens.textMuted,
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final crates = [
-                  _buildCrateTile(
-                    title: 'Late Night Velvet',
-                    subtitle: 'Search ambient & downtempo tracks',
-                    actionLabel: 'Search',
-                    color: const Color(0xFF8B5CF6),
-                    icon: Icons.nightlife_rounded,
-                    onTap: () => onSearchQuery?.call('late night chill ambient'),
-                  ),
-                  _buildCrateTile(
-                    title: 'Studio Pure Direct',
-                    subtitle: 'Browse local audio files on this PC',
-                    actionLabel: 'Catalog',
-                    color: MidnightVelvetTokens.amberChampagne,
-                    icon: Icons.folder_outlined,
-                    onTap: onOpenCatalog,
-                  ),
-                  _buildCrateTile(
-                    title: 'Deep Obsidian Focus',
-                    subtitle: 'Search instrumental & synth tracks',
-                    actionLabel: 'Search',
-                    color: MidnightVelvetTokens.primaryEmber,
-                    icon: Icons.bolt_rounded,
-                    onTap: () => onSearchQuery?.call('instrumental focus synth'),
-                  ),
-                ];
-
-                if (constraints.maxWidth >= 740) {
-                  return Row(
-                    children: [
-                      Expanded(child: crates[0]),
-                      const SizedBox(width: 14),
-                      Expanded(child: crates[1]),
-                      const SizedBox(width: 14),
-                      Expanded(child: crates[2]),
-                    ],
+                  return const DesktopStateBox(
+                    icon: Icons.album_outlined,
+                    title: 'No daily mixes yet',
+                    subtitle: 'Play a few tracks to generate personalized mixes.',
                   );
                 }
-
-                return Column(
-                  children: [
-                    crates[0],
-                    const SizedBox(height: 10),
-                    crates[1],
-                    const SizedBox(height: 10),
-                    crates[2],
-                  ],
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 215,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio: 0.77,
+                  ),
+                  itemCount: mixes.length,
+                  itemBuilder: (context, index) =>
+                      _buildDailyMixCard(ref, mixes[index]),
                 );
               },
+              loading: () => const DesktopStateBox(
+                isLoading: true,
+                title: 'Loading daily mixes...',
+              ),
+              error: (_, __) => const DesktopStateBox(
+                icon: Icons.error_outline_rounded,
+                title: 'Daily mixes currently unavailable',
+              ),
             ),
 
-            const SizedBox(height: 36),
+            const SizedBox(height: 32),
 
-            // ── Section 3: User Playlists ─────────────────────────────
-            if (playlists.isNotEmpty) ...[
-              Text(
-                'YOUR PLAYLISTS',
-                style: MidnightVelvetTokens.fontSectionTitle.copyWith(
-                  fontSize: 13,
-                  letterSpacing: 1.1,
-                  color: MidnightVelvetTokens.textMuted,
-                ),
+            // ── 2. Quick Explore Responsive Grid ───────────────────────
+            const DesktopSectionHeader(title: 'Quick Explore'),
+            const SizedBox(height: 14),
+            GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 380,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                mainAxisExtent: 74,
               ),
-              const SizedBox(height: 14),
+              children: [
+                _buildExploreCard(
+                  title: 'Late Night Velvet',
+                  subtitle: 'Search ambient & downtempo tracks',
+                  actionLabel: 'Search',
+                  icon: Icons.nightlife_rounded,
+                  onTap: () => onSearchQuery?.call('late night chill ambient'),
+                ),
+                _buildExploreCard(
+                  title: 'Studio Pure Direct',
+                  subtitle: 'Browse local audio files on this PC',
+                  actionLabel: 'Catalog',
+                  icon: Icons.folder_outlined,
+                  onTap: onOpenCatalog,
+                ),
+                _buildExploreCard(
+                  title: 'Deep Obsidian Focus',
+                  subtitle: 'Search instrumental & synth tracks',
+                  actionLabel: 'Search',
+                  icon: Icons.bolt_rounded,
+                  onTap: () => onSearchQuery?.call('instrumental focus synth'),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── 3. Your Playlists ──────────────────────────────────────
+            const DesktopSectionHeader(title: 'Your Playlists'),
+            const SizedBox(height: 14),
+            if (playlists.isEmpty)
+              const DesktopStateBox(
+                icon: Icons.queue_music_rounded,
+                title: 'No playlists yet',
+                subtitle: 'Save tracks or create a playlist to see it here.',
+              )
+            else
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 280,
+                  maxCrossAxisExtent: 300,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 14,
-                  mainAxisExtent: 78,
+                  mainAxisExtent: 74,
                 ),
                 itemCount: playlists.length,
-                itemBuilder: (context, index) {
-                  final playlist = playlists[index];
-                  return _buildPlaylistCard(context, ref, playlist);
-                },
+                itemBuilder: (context, index) =>
+                    _buildPlaylistCard(context, ref, playlists[index]),
               ),
-              const SizedBox(height: 24),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildDailyMixCard(
-    BuildContext context,
-    WidgetRef ref,
-    DailyMix mix,
-    int index,
-  ) {
+  Widget _buildDailyMixCard(WidgetRef ref, DailyMix mix) {
     final leadTrack = mix.tracks.isNotEmpty ? mix.tracks.first : null;
     final artistLine = mix.tracks.isNotEmpty
-        ? mix.tracks.map((t) => t.artist).where((a) => a.isNotEmpty).toSet().take(2).join(', ')
+        ? mix.tracks
+            .map((t) => t.artist)
+            .where((a) => a.isNotEmpty)
+            .toSet()
+            .take(2)
+            .join(', ')
         : mix.subtitle;
 
-    return InkWell(
+    return DesktopArtworkCard(
+      title: mix.title,
+      subtitle:
+          '${mix.tracks.length} tracks${artistLine.isNotEmpty ? ' • $artistLine' : ''}',
       onTap: () =>
           ref.read(playerControllerProvider.notifier).playDailyMix(mix),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 172,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: MidnightVelvetTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: MidnightVelvetTokens.hairlineRim,
-            width: 1.0,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: leadTrack != null
-                      ? MieeArtworkImage(
-                          musicItem: leadTrack,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          color: MidnightVelvetTokens.surfaceElevated,
-                          child: const Center(
-                            child: Icon(
-                              Icons.album_rounded,
-                              size: 36,
-                              color: MidnightVelvetTokens.textMuted,
-                            ),
-                          ),
-                        ),
+      artwork: leadTrack != null
+          ? MieeArtworkImage(musicItem: leadTrack, fit: BoxFit.cover)
+          : Container(
+              color: MidnightVelvetTokens.desktopSurfaceElevated,
+              child: const Center(
+                child: Icon(
+                  Icons.album_rounded,
+                  size: 36,
+                  color: MidnightVelvetTokens.textMuted,
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              mix.title,
-              style: GoogleFonts.inter(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: MidnightVelvetTokens.textDisplay,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${mix.tracks.length} tracks${artistLine.isNotEmpty ? ' • $artistLine' : ''}',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: MidnightVelvetTokens.textMuted,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _buildCrateTile({
+  Widget _buildExploreCard({
     required String title,
     required String subtitle,
     required String actionLabel,
-    required Color color,
     required IconData icon,
     VoidCallback? onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: MidnightVelvetTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: MidnightVelvetTokens.hairlineRim,
-            width: 1.0,
-          ),
+    return DesktopPlaylistCard(
+      leading: Container(
+        color: MidnightVelvetTokens.desktopSurfaceElevated,
+        child: Icon(
+          icon,
+          color: MidnightVelvetTokens.desktopChampagne,
+          size: 22,
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: color.withValues(alpha: 0.3),
-                  width: 1.0,
-                ),
-              ),
-              child: Icon(icon, color: color, size: 24),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: MidnightVelvetTokens.textDisplay,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: MidnightVelvetTokens.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              actionLabel,
-              style: MidnightVelvetTokens.fontMonoTelemetry.copyWith(
-                fontSize: 11,
-                color: color,
-              ),
-            ),
-          ],
+      ),
+      title: title,
+      subtitle: subtitle,
+      onTap: onTap,
+      trailing: Text(
+        actionLabel,
+        style: MidnightVelvetTokens.fontMonoTelemetry.copyWith(
+          fontSize: 11,
+          color: MidnightVelvetTokens.desktopChampagne,
         ),
       ),
     );
@@ -363,7 +216,19 @@ class DesktopCratesView extends ConsumerWidget {
     PlaylistModel playlist,
   ) {
     final leadTrack = playlist.tracks.isNotEmpty ? playlist.tracks.first : null;
-    return InkWell(
+    return DesktopPlaylistCard(
+      leading: leadTrack != null
+          ? MieeArtworkImage(musicItem: leadTrack, fit: BoxFit.cover)
+          : Container(
+              color: MidnightVelvetTokens.desktopSurfaceElevated,
+              child: const Icon(
+                Icons.queue_music_rounded,
+                color: MidnightVelvetTokens.desktopChampagne,
+                size: 22,
+              ),
+            ),
+      title: playlist.name,
+      subtitle: '${playlist.tracks.length} tracks',
       onTap: () {
         if (playlist.tracks.isNotEmpty) {
           ref.read(playerControllerProvider.notifier).setQueue(
@@ -383,95 +248,13 @@ class DesktopCratesView extends ConsumerWidget {
             ),
           );
       },
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: MidnightVelvetTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: MidnightVelvetTokens.hairlineRim,
-            width: 1.0,
-          ),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: leadTrack != null
-                    ? MieeArtworkImage(musicItem: leadTrack, fit: BoxFit.cover)
-                    : Container(
-                        color: MidnightVelvetTokens.surfaceElevated,
-                        child: const Icon(
-                          Icons.queue_music_rounded,
-                          color: MidnightVelvetTokens.amberChampagne,
-                          size: 22,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    playlist.name,
-                    style: GoogleFonts.inter(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: MidnightVelvetTokens.textDisplay,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${playlist.tracks.length} tracks',
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      color: MidnightVelvetTokens.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (playlist.tracks.isNotEmpty)
-              const Icon(
-                Icons.play_arrow_rounded,
-                size: 18,
-                color: MidnightVelvetTokens.textMuted,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(String message) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: MidnightVelvetTokens.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: MidnightVelvetTokens.hairlineRim,
-          width: 1.0,
-        ),
-      ),
-      child: Center(
-        child: Text(
-          message,
-          style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-            color: MidnightVelvetTokens.textMuted,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ),
+      trailing: playlist.tracks.isNotEmpty
+          ? const Icon(
+              Icons.play_arrow_rounded,
+              size: 18,
+              color: MidnightVelvetTokens.textSecondary,
+            )
+          : null,
     );
   }
 }

@@ -14,6 +14,19 @@ class MidnightVelvetTokens {
   static const Color surfaceElevated = Color(0xBF282330);  // rgba(40, 35, 48, 0.75)
   static const Color surfaceOverlay = Color(0x990C0B0E);   // rgba(12, 11, 14, 0.60)
 
+  // --- Solid Opaque Desktop Surfaces (Zero Glassmorphism) ---
+  static const Color desktopCanvas = Color(0xFF111014);
+  static const Color desktopSidebar = Color(0xFF16151A);
+  static const Color desktopSurface = Color(0xFF1A181F);
+  static const Color desktopSurfaceHover = Color(0xFF23212A);
+  static const Color desktopSurfaceElevated = Color(0xFF26232D);
+  static const Color desktopDockBar = Color(0xFF16151B);
+  static const Color desktopBorder = Color(0xFF2B2832);
+  static const Color desktopBorderStrong = Color(0xFF3A3644);
+  static const Color desktopChampagne = Color(0xFFE5C29F);
+  static const Color desktopChampagneMuted = Color(0xFFBA9B7B);
+  static const Color desktopAmber = Color(0xFFD59B52);
+
   // --- Physical Rim & Borders ---
   static const Color hairlineRim = Color(0x14FFEBF0);          // rgba(255, 235, 240, 0.08)
   static const Color hairlineRimHighlight = Color(0x2EFFEBF0); // rgba(255, 235, 240, 0.18)

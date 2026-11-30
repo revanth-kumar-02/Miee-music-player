@@ -160,60 +160,52 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          backgroundColor: MidnightVelvetTokens.canvasBase,
-          body: Stack(
+          backgroundColor: MidnightVelvetTokens.desktopCanvas,
+          body: Column(
             children: [
-              // 1. Primary Split Layout: Narrow Sidebar (64px) on left, Stage on right
-              Row(
-                children: [
-                  DesktopSidebar(
-                    activeSection: _activeSection,
-                    onSectionChanged: _handleSectionChanged,
-                    onLogout: _handleDisconnectSession,
-                  ),
+              // 1. Primary Split Layout: Solid Sidebar + Stage + Optional Queue
+              Expanded(
+                child: Row(
+                  children: [
+                    DesktopSidebar(
+                      activeSection: _activeSection,
+                      onSectionChanged: _handleSectionChanged,
+                      onLogout: _handleDisconnectSession,
+                    ),
 
-                  // Main Content Stage Area + Optional Right Queue Drawer
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _resolveStageWidget(),
-                        ),
-                        if (_isQueuePanelOpen) ...[
-                          Container(
-                            width: 380,
-                            margin: const EdgeInsets.only(
-                              right: 16,
-                              top: 16,
-                              bottom: 96,
-                            ),
-                            child: SessionQueueView(
-                              onClose: _toggleQueuePanel,
+                    // Main Content Stage Area
+                    Expanded(
+                      child: _resolveStageWidget(),
+                    ),
+
+                    // Optional Docked Right Queue Panel
+                    if (_isQueuePanelOpen)
+                      Container(
+                        width: 380,
+                        decoration: const BoxDecoration(
+                          color: MidnightVelvetTokens.desktopSidebar,
+                          border: Border(
+                            left: BorderSide(
+                              color: MidnightVelvetTokens.desktopBorder,
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                        ),
+                        child: SessionQueueView(
+                          onClose: _toggleQueuePanel,
+                        ),
+                      ),
+                  ],
+                ),
               ),
 
-              // 2. Single Persistent Floating Pill Player (Bottom Centre)
-              // Detached, floating over the dashboard with soft blur and shadow
-              Positioned(
-                left: DesktopSidebar.sidebarWidth + 16,
-                right: (_isQueuePanelOpen ? 396 : 0) + 16,
-                bottom: 22,
-                child: Center(
-                  child: DesktopFloatingPlayer(
-                    onOpenNowSpinning: () {
-                      setState(() {
-                        _activeSection = DesktopNavSection.nowSpinning;
-                      });
-                    },
-                    onToggleQueue: _toggleQueuePanel,
-                  ),
-                ),
+              // 2. Integrated Solid Bottom Playback Bar (Reserves its own height)
+              DesktopFloatingPlayer(
+                onOpenNowSpinning: () {
+                  setState(() {
+                    _activeSection = DesktopNavSection.nowSpinning;
+                  });
+                },
+                onToggleQueue: _toggleQueuePanel,
               ),
             ],
           ),

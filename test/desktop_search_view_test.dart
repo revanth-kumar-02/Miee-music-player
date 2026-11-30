@@ -209,11 +209,11 @@ void main() {
           find.descendant(
             of: find.byType(DesktopSearchView),
             matching: find.byWidgetPredicate(
-              (w) => w is Container && w.color == MidnightVelvetTokens.canvasBase,
+              (w) => w is Container && w.color == MidnightVelvetTokens.desktopCanvas,
             ),
           ).first,
         );
-        expect(container.color, MidnightVelvetTokens.canvasBase);
+        expect(container.color, MidnightVelvetTokens.desktopCanvas);
 
         // Recent search chip tap should trigger immediate search
         await tester.tap(find.text('Kannukulla'));

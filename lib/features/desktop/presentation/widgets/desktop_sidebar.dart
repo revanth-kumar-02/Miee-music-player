@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../app/theme/midnight_velvet_tokens.dart';
 import 'left_console_rail.dart';
 
-/// The compact icon navigation sidebar strictly reproducing the
-/// First Reference Design Image (Miee Desktop — Midnight Velvet & Warm Studio).
-/// Width: ~64-68px, icon-only layout, champagne amber active-state indicator pill.
+/// Solid, compact desktop navigation rail (`64px` wide) with restrained
+/// champagne active indicators and anchored utility/account actions.
 class DesktopSidebar extends ConsumerWidget {
   final DesktopNavSection activeSection;
   final ValueChanged<DesktopNavSection> onSectionChanged;
@@ -27,110 +27,121 @@ class DesktopSidebar extends ConsumerWidget {
       width: sidebarWidth,
       height: double.infinity,
       decoration: const BoxDecoration(
-        color: Color(0xFF1A181D),
+        color: MidnightVelvetTokens.desktopSidebar,
         border: Border(
           right: BorderSide(
-            color: Color(0x1FFFFFFF), // Subtle 1px graphite separator
+            color: MidnightVelvetTokens.desktopBorder,
             width: 1.0,
           ),
         ),
       ),
       child: Column(
-            children: [
-              const SizedBox(height: 24),
+        children: [
+          const SizedBox(height: 22),
 
-              // ── Top Brand Wordmark ─────────────────────────────────────
-              Text(
-                'Miee',
-                style: GoogleFonts.inter(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(
-                      0xFFBA9B7B), // Warm muted champagne beige gold (measured RGB 163, 136, 111)
-                  letterSpacing: -0.2,
-                ),
-              ),
-
-              const SizedBox(
-                  height:
-                      52), // Refined vertical gap matching reference header alignment
-
-              // ── Core Navigation Icons ──────────────────────────────────
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _buildNavItem(
-                      icon: Icons.home_outlined,
-                      activeIcon: Icons
-                          .home_outlined, // Delicate thin outline matching reference
-                      section: DesktopNavSection.dashboard,
-                      tooltip: 'Dashboard',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.grid_view_outlined,
-                      activeIcon: Icons.grid_view_outlined,
-                      section: DesktopNavSection.cratesAndMixes,
-                      tooltip: 'Crates & Mixes',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.bar_chart_rounded,
-                      activeIcon: Icons.bar_chart_rounded,
-                      section: DesktopNavSection.nowSpinning,
-                      tooltip: 'Studio Now Spinning',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.search_rounded,
-                      activeIcon: Icons.search_rounded,
-                      section: DesktopNavSection.search,
-                      tooltip: 'Search Studio',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.queue_music_rounded,
-                      activeIcon: Icons.queue_music_rounded,
-                      section: DesktopNavSection.heavyRotation,
-                      tooltip: 'Heavy Rotation',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.folder_outlined,
-                      activeIcon: Icons.folder_outlined,
-                      section: DesktopNavSection.studioCatalog,
-                      tooltip: 'Studio Catalog',
-                    ),
-                    const SizedBox(height: 12),
-                    _buildNavItem(
-                      icon: Icons.settings_outlined,
-                      activeIcon: Icons.settings_outlined,
-                      section: DesktopNavSection.settings,
-                      tooltip: 'Settings',
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── Bottom Utility Icons ───────────────────────────────────
-              _buildUtilityItem(
-                icon: Icons.info_outline_rounded,
-                tooltip: 'System Info & Diagnostics',
-                hasBadge: true,
-                onTap: () => onSectionChanged(DesktopNavSection.settings),
-              ),
-              const SizedBox(height: 12),
-              _buildUtilityItem(
-                icon: Icons.logout_rounded,
-                tooltip: 'Disconnect Session',
-                hasBadge: false,
-                onTap: onLogout ?? () {},
-              ),
-              const SizedBox(height: 24),
-            ],
+          // ── Brand Wordmark ─────────────────────────────────────────
+          Text(
+            'Miee',
+            style: GoogleFonts.inter(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: MidnightVelvetTokens.desktopChampagne,
+              letterSpacing: -0.3,
+            ),
           ),
+
+          const SizedBox(height: 36),
+
+          // ── Primary Discovery & Playback Navigation ────────────────
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _buildNavItem(
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  section: DesktopNavSection.dashboard,
+                  tooltip: 'Dashboard',
+                ),
+                const SizedBox(height: 8),
+                _buildNavItem(
+                  icon: Icons.grid_view_outlined,
+                  activeIcon: Icons.grid_view_rounded,
+                  section: DesktopNavSection.cratesAndMixes,
+                  tooltip: 'Crates & Mixes',
+                ),
+                const SizedBox(height: 8),
+                _buildNavItem(
+                  icon: Icons.bar_chart_rounded,
+                  activeIcon: Icons.bar_chart_rounded,
+                  section: DesktopNavSection.nowSpinning,
+                  tooltip: 'Studio Now Spinning',
+                ),
+                const SizedBox(height: 8),
+                _buildNavItem(
+                  icon: Icons.search_rounded,
+                  activeIcon: Icons.search_rounded,
+                  section: DesktopNavSection.search,
+                  tooltip: 'Search Studio',
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  child: Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: MidnightVelvetTokens.desktopBorder,
+                  ),
+                ),
+                _buildNavItem(
+                  icon: Icons.queue_music_rounded,
+                  activeIcon: Icons.queue_music_rounded,
+                  section: DesktopNavSection.heavyRotation,
+                  tooltip: 'Heavy Rotation',
+                ),
+                const SizedBox(height: 8),
+                _buildNavItem(
+                  icon: Icons.folder_outlined,
+                  activeIcon: Icons.folder_rounded,
+                  section: DesktopNavSection.studioCatalog,
+                  tooltip: 'Studio Catalog',
+                ),
+              ],
+            ),
+          ),
+
+          // ── Bottom Utility & Account Group ─────────────────────────
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: MidnightVelvetTokens.desktopBorder,
+            ),
+          ),
+          _buildNavItem(
+            icon: Icons.settings_outlined,
+            activeIcon: Icons.settings_rounded,
+            section: DesktopNavSection.settings,
+            tooltip: 'Settings',
+          ),
+          const SizedBox(height: 8),
+          _buildUtilityItem(
+            icon: Icons.info_outline_rounded,
+            tooltip: 'System Info & Diagnostics',
+            hasBadge: false,
+            onTap: () => onSectionChanged(DesktopNavSection.settings),
+          ),
+          const SizedBox(height: 8),
+          _buildUtilityItem(
+            icon: Icons.logout_rounded,
+            tooltip: 'Disconnect Session',
+            hasBadge: false,
+            onTap: onLogout ?? () {},
+          ),
+          const SizedBox(height: 18),
+        ],
+      ),
     );
   }
 
@@ -145,59 +156,45 @@ class DesktopSidebar extends ConsumerWidget {
     return Stack(
       alignment: Alignment.centerLeft,
       children: [
-        // Left active indicator pill
         if (isSelected)
           Positioned(
             left: 0,
             child: Container(
-              width: 2.5,
-              height: 18,
+              width: 3,
+              height: 20,
               decoration: const BoxDecoration(
-                color: Color(
-                    0xFFD5AD8A), // Refined warm champagne gold (RGB 213, 173, 138)
+                color: MidnightVelvetTokens.desktopChampagne,
                 borderRadius: BorderRadius.horizontal(
                   right: Radius.circular(2),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x33D5AD8A),
-                    blurRadius: 4,
-                    spreadRadius: 0.5,
-                  ),
-                ],
               ),
             ),
           ),
-
-        // Centered icon button
         Center(
           child: Tooltip(
             message: tooltip,
             waitDuration: const Duration(milliseconds: 400),
             child: InkWell(
               onTap: () => onSectionChanged(section),
-              borderRadius: BorderRadius.circular(9.5),
-              hoverColor: const Color(0x14FFFFFF),
+              borderRadius: BorderRadius.circular(8),
+              hoverColor: MidnightVelvetTokens.desktopSurfaceHover,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
-                width: 48,
-                height: 32,
+                width: 44,
+                height: 36,
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(
-                          0x385A3F2C) // Refined translucent warm bronze (measured RGB 75, 58, 48)
+                      ? MidnightVelvetTokens.desktopSurfaceElevated
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9.5),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Center(
                   child: Icon(
                     isSelected ? activeIcon : icon,
-                    size:
-                        16.5, // Delicate refined outline stroke matching reference
+                    size: 18,
                     color: isSelected
-                        ? const Color(
-                            0xFFE5C29F) // Champagne gold (never saturated orange)
-                        : const Color(0xFF78716C), // Muted graphite
+                        ? MidnightVelvetTokens.desktopChampagne
+                        : MidnightVelvetTokens.textMuted,
                   ),
                 ),
               ),

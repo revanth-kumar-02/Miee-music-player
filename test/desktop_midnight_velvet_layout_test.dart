@@ -178,7 +178,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('FEATURED SPOTLIGHT'), findsOneWidget);
+      expect(find.text('FEATURED RELEASE'), findsOneWidget);
       expect(find.text('Kannukulla'), findsAtLeast(1));
       expect(find.text('Play Now'), findsOneWidget);
       expect(find.text('Continue Listening'), findsOneWidget);

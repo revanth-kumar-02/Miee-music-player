@@ -23,6 +23,7 @@ import '../../../recommendations/domain/daily_mix.dart';
 import '../../../recommendations/presentation/daily_mix_playback_helper.dart';
 import '../../../recommendations/providers/daily_mix_providers.dart';
 import '../../../recommendations/providers/recommendation_providers.dart';
+import '../widgets/desktop_components.dart';
 
 /// The Desktop Primary Dashboard View strictly reproducing the
 /// Midnight Velvet & Warm Studio design language.
@@ -229,6 +230,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final historyAsync = ref.watch(recentlyPlayedProvider);
     final history = historyAsync.valueOrNull ?? const <HistoryEntry>[];
     final localSongs = ref.watch(songsProvider);
+    final localAlbums = ref.watch(albumsProvider);
     final favorites = ref.watch(favoritesProvider);
     final dailyMixAsync = ref.watch(dailyMixSnapshotProvider);
     final recs = ref.watch(recommendationSectionsProvider).valueOrNull;
@@ -244,6 +246,14 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     final showArtists = _selectedFilter == 'All' ||
         _selectedFilter == 'On Repeat' ||
         _selectedFilter == 'New Releases';
+    final showAlbums = (_selectedFilter == 'All' ||
+            _selectedFilter == 'On Repeat' ||
+            _selectedFilter == 'Playlists') &&
+        localAlbums.isNotEmpty;
+    final showNewReleases = (_selectedFilter == 'All' ||
+            _selectedFilter == 'New Releases') &&
+        recs != null &&
+        recs.recentReleases.isNotEmpty;
     final showMixes = _selectedFilter == 'All' ||
         _selectedFilter == 'Made For You' ||
         _selectedFilter == 'Playlists';
@@ -269,576 +279,394 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          // ── 1. Authentic Studio Ambient Lighting ──────────────────────
-          // A. Primary Half-Circle Ambient Dome (Top-Center Edge)
-          const Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.06, -1.0),
-                    radius: 0.78,
-                    colors: [
-                      Color(0xFFC89E78),
-                      Color(0xCCA87E5E),
-                      Color(0x756B4232),
-                      Color(0x243A201A),
-                      Colors.transparent,
-                    ],
-                    stops: [0.0, 0.30, 0.60, 0.85, 1.0],
-                  ),
-                ),
+      backgroundColor: MidnightVelvetTokens.desktopCanvas,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildTopHeader(context, userProfile),
+            const SizedBox(height: 18),
+            _buildFilterChipsRow(),
+            const SizedBox(height: 22),
+
+            // 1. Featured Music Spotlight
+            if (showSpotlight) ...[
+              _buildFeaturedHeaderBanner(context, localSongs),
+              const SizedBox(height: 28),
+            ],
+
+            // 2. Continue Listening
+            if (showContinue) ...[
+              DesktopSectionHeader(
+                title: _selectedFilter == 'On Repeat'
+                    ? 'Heavy Rotation & Recent'
+                    : 'Continue Listening',
+                actionLabel: 'See all >',
+                onAction: widget.onSeeAllContinue,
               ),
-            ),
-          ),
+              const SizedBox(height: 14),
+              _buildContinueListeningRow(context, continueItems),
+              const SizedBox(height: 30),
+            ],
 
-          // B. Co-anchored Baby Pink / Soft Rose Warmth (Top Edge, Right Half)
-          const Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.32, -1.0),
-                    radius: 0.72,
-                    colors: [
-                      Color(0x8CB25850),
-                      Color(0x55873E40),
-                      Color(0x20501E24),
-                      Colors.transparent,
-                    ],
-                    stops: [0.0, 0.35, 0.70, 1.0],
-                  ),
-                ),
+            // 3. Popular Artists
+            if (showArtists) ...[
+              DesktopSectionHeader(
+                title: 'Popular Artists',
+                actionLabel: 'See all >',
+                onAction: widget.onSeeAllArtists,
               ),
-            ),
-          ),
+              const SizedBox(height: 14),
+              _buildPopularArtistsRow(context, localSongs),
+              const SizedBox(height: 30),
+            ],
 
-          // C. Subtle Ambient Edge Vignette
-          const Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.5, 0.5),
-                    radius: 1.45,
-                    colors: [
-                      Colors.transparent,
-                      Color(0x300A080C),
-                    ],
-                    stops: [0.72, 1.0],
-                  ),
-                ),
+            // 4. Recommended Albums
+            if (showAlbums) ...[
+              DesktopSectionHeader(
+                title: 'Recommended Albums',
+                actionLabel: 'See all >',
+                onAction: widget.onSeeAllContinue,
               ),
-            ),
-          ),
+              const SizedBox(height: 14),
+              _buildRecommendedAlbumsRow(localAlbums, localSongs),
+              const SizedBox(height: 30),
+            ],
 
-          // ── 2. Scrollable Content Body ────────────────────────────────
-          SingleChildScrollView(
-            padding: const EdgeInsets.only(
-              left: 36,
-              right: 36,
-              top: 24,
-              bottom: 120, // Buffer for floating pill player
-            ),
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Top Header Row (Search Pill, Bell, Avatar) ────────
-                _buildTopHeader(context, userProfile),
+            // 5. New Releases
+            if (showNewReleases) ...[
+              DesktopSectionHeader(
+                title: 'New Releases',
+                actionLabel: 'See all >',
+                onAction: widget.onSearchTap,
+              ),
+              const SizedBox(height: 14),
+              _buildTrackStripRow(
+                recs.recentReleases.take(6).toList(),
+                'New Releases',
+              ),
+              const SizedBox(height: 30),
+            ],
 
-                const SizedBox(height: 18),
-
-                // ── Quick Filter Chips (Tactile Micro-Filter) ─────────
-                _buildFilterChipsRow(),
-
-                const SizedBox(height: 22),
-
-                if (showSpotlight) ...[
-                  // ── Editorial Hero Spotlight Banner ────
-                  _buildFeaturedHeaderBanner(context, localSongs),
-                  const SizedBox(height: 28),
-                ],
-
-                if (showContinue) ...[
-                  // ── Section 1: Continue Listening ─────────────────────
-                  _buildSectionHeader(
-                    title: _selectedFilter == 'On Repeat'
-                        ? 'Heavy Rotation & Recent'
-                        : 'Continue Listening',
-                    actionLabel: 'See all >',
-                    onAction: widget.onSeeAllContinue,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildContinueListeningRow(context, continueItems),
-                  const SizedBox(height: 32),
-                ],
-
-                if (showArtists) ...[
-                  // ── Section 2: Popular Artists ────────────────────────
-                  _buildSectionHeader(
-                    title: 'Popular Artists',
-                    actionLabel: 'See all >',
-                    onAction: widget.onSeeAllArtists,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildPopularArtistsRow(context, localSongs),
-                  const SizedBox(height: 32),
-                ],
-
-                if (showMixes) ...[
-                  // ── Section 3: Daily Mixes ────────────────────────────
-                  _buildSectionHeader(
-                    title: 'Daily Mixes',
-                    actionLabel: 'See All >',
-                    onAction: widget.onSeeAllMixes,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildDailyMixesRow(context, dailyMixAsync, localSongs),
-                ],
+            // 6. Personalized Recommendations (Daily Mixes)
+            if (showMixes) ...[
+              DesktopSectionHeader(
+                title: 'Daily Mixes',
+                actionLabel: 'See All >',
+                onAction: widget.onSeeAllMixes,
+              ),
+              const SizedBox(height: 14),
+              _buildDailyMixesRow(context, dailyMixAsync, localSongs),
+              if (recs != null && recs.fromYourArtists.isNotEmpty) ...[
+                const SizedBox(height: 30),
+                DesktopSectionHeader(
+                  title: 'Personalized Recommendations',
+                  actionLabel: 'See all >',
+                  onAction: widget.onSeeAllMixes,
+                ),
+                const SizedBox(height: 14),
+                _buildTrackStripRow(
+                  recs.fromYourArtists.take(6).toList(),
+                  'Made For You',
+                ),
               ],
-            ),
-          ),
-        ],
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  // ── Editorial Hero Spotlight Banner ───────────────────────────────────
+  Widget _buildRecommendedAlbumsRow(
+    List<MediaAlbum> albums,
+    List<MediaSong> localSongs,
+  ) {
+    final visible = albums.take(6).toList();
+    return SizedBox(
+      height: 222,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: visible.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 16),
+        itemBuilder: (context, index) {
+          final album = visible[index];
+          return DesktopArtworkCard(
+            width: 164,
+            title: album.title,
+            subtitle: '${album.artist} • ${album.trackCount} tracks',
+            onTap: () {
+              final albumTracks = localSongs
+                  .where((s) =>
+                      s.album.toLowerCase() == album.title.toLowerCase())
+                  .map((s) => Track(
+                        id: s.id,
+                        title: _cleanTrackTitle(s.title),
+                        artist: s.artist,
+                        imageUrl: s.artworkPath,
+                        duration: _formatDurationMs(s.durationMs),
+                        filePath: s.filePath,
+                        albumName: s.album,
+                      ))
+                  .toList();
+              if (albumTracks.isNotEmpty) {
+                ref.read(playerControllerProvider.notifier).setQueue(
+                      albumTracks,
+                      startIndex: 0,
+                      playingFrom: album.title,
+                    );
+              } else {
+                widget.onSeeAllContinue?.call();
+              }
+            },
+            artwork: MieeArtworkImage(
+              explicitUrl:
+                  album.artworkPath.isNotEmpty ? album.artworkPath : null,
+              fit: BoxFit.cover,
+              placeholder: _buildDarkAbstractPlaceholder(index),
+              errorWidget: _buildDarkAbstractPlaceholder(index),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildTrackStripRow(List<MusicItem> items, String sourceLabel) {
+    return SizedBox(
+      height: 222,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 16),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return DesktopArtworkCard(
+            width: 164,
+            title: item.displayTitle,
+            subtitle: item.artist,
+            onTap: () => ref.read(playerControllerProvider.notifier).selectTrack(
+                  item,
+                  items,
+                  playingFrom: sourceLabel,
+                ),
+            artwork: MieeArtworkImage(
+              musicItem: item,
+              fit: BoxFit.cover,
+              placeholder: _buildDarkAbstractPlaceholder(index),
+              errorWidget: _buildDarkAbstractPlaceholder(index),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ── Editorial Featured Spotlight ───────────────────────────────────────
   Widget _buildFeaturedHeaderBanner(
       BuildContext context, List<MediaSong> localSongs) {
+    final spotlightTrack = _resolveFeaturedSpotlightTrack(localSongs);
+    final isSaved = ref
+        .watch(favoritesProvider)
+        .any((t) => isSameTrackId(t.id, spotlightTrack.id));
+
     return MouseRegion(
       onEnter: (_) => setState(() => _isBannerHovered = true),
       onExit: (_) => setState(() => _isBannerHovered = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 120),
         width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 204),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xF02A1E2A),
-              Color(0xEE1E1824),
-              Color(0xF014111A),
-            ],
-          ),
+          color: MidnightVelvetTokens.desktopSurface,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: _isBannerHovered
-                ? const Color(0x35FFEBF0)
-                : const Color(0x18FFEBF0),
+                ? MidnightVelvetTokens.desktopBorderStrong
+                : MidnightVelvetTokens.desktopBorder,
             width: 1.0,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.50),
-              blurRadius: 22,
-              offset: const Offset(0, 8),
-            ),
-            if (_isBannerHovered)
-              BoxShadow(
-                color: const Color(0xFFE5A96A).withValues(alpha: 0.12),
-                blurRadius: 28,
-                offset: const Offset(0, 4),
-              ),
-          ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: [
-              // Ambient Right Warm Dome Glow
-              Positioned(
-                right: -40,
-                top: -30,
-                bottom: -30,
-                width: 380,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0.4, 0.0),
-                        radius: 0.85,
-                        colors: [
-                          const Color(0xFFE5A96A).withValues(alpha: 0.22),
-                          const Color(0xFFB25850).withValues(alpha: 0.12),
-                          Colors.transparent,
-                        ],
-                      ),
+        child: Row(
+          children: [
+            // Featured Artwork (Primary Visual Focus)
+            Container(
+              width: 132,
+              height: 132,
+              decoration: BoxDecoration(
+                color: MidnightVelvetTokens.desktopSurfaceElevated,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: MidnightVelvetTokens.desktopBorder,
+                  width: 1.0,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: MieeArtworkImage(
+                  musicItem: spotlightTrack,
+                  width: 132,
+                  height: 132,
+                  fit: BoxFit.cover,
+                  placeholder: const Center(
+                    child: Icon(
+                      Icons.album_rounded,
+                      size: 48,
+                      color: MidnightVelvetTokens.desktopChampagneMuted,
                     ),
                   ),
                 ),
               ),
+            ),
 
-              // Banner Content Row
-              LayoutBuilder(
-                builder: (context, bannerConstraints) {
-                  final showVinylArt = bannerConstraints.maxWidth >= 560;
-                  return Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
-                    child: Row(
-                  children: [
-                    // Left Column: Editorial Details & Play Actions
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Overline Badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 9, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE5A96A)
-                                  .withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFE5A96A)
-                                    .withValues(alpha: 0.35),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Text(
-                              'FEATURED SPOTLIGHT',
-                              style: GoogleFonts.inter(
-                                fontSize: 9.0,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFFF2C79A),
-                                letterSpacing: 0.6,
-                              ),
-                            ),
+            const SizedBox(width: 24),
+
+            // Track Metadata & Actions
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'FEATURED RELEASE',
+                    style: MidnightVelvetTokens.fontLabelSmall.copyWith(
+                      letterSpacing: 1.2,
+                      color: MidnightVelvetTokens.desktopChampagneMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    spotlightTrack.title,
+                    style: GoogleFonts.inter(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: MidnightVelvetTokens.textDisplay,
+                      letterSpacing: -0.4,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${spotlightTrack.artist} • Dude Original Motion Picture Soundtrack',
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: MidnightVelvetTokens.desktopChampagne,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      InkWell(
+                        onTap: () => _playFeaturedSpotlight(localSongs),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: MidnightVelvetTokens.desktopChampagne,
+                            borderRadius: BorderRadius.circular(8),
                           ),
-
-                          const SizedBox(height: 6),
-
-                          // Track Headline
-                          Text(
-                            'Kannukulla',
-                            style: GoogleFonts.inter(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              letterSpacing: -0.4,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-
-                          const SizedBox(height: 2),
-
-                          // Subtitle & Album Info
-                          Text(
-                            'Sai Abhyankkar • Dude Original Motion Picture Soundtrack',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: const Color(0xFFE5A96A),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-
-                          const SizedBox(height: 5),
-
-                          // Editorial Description
-                          Text(
-                            'Lush acoustic orchestration and infectious modern rhythms redefine contemporary Indian cinema music.',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w400,
-                              color: const Color(0xFFA8A29E),
-                              height: 1.25,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // Actions Row
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Primary Play Button
-                              InkWell(
-                                onTap: () => _playFeaturedSpotlight(localSongs),
-                                borderRadius: BorderRadius.circular(16),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFFF2C79A),
-                                        Color(0xFFE5A96A),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(16),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFFE5A96A)
-                                            .withValues(alpha: 0.30),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.play_arrow_rounded,
-                                        size: 17,
-                                        color: Color(0xFF16141B),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Play Now',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: const Color(0xFF16141B),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                                color: MidnightVelvetTokens.desktopCanvas,
                               ),
-
-                              // Secondary Save Button
-                              Builder(
-                                builder: (context) {
-                                  final spotlightTrack =
-                                      _resolveFeaturedSpotlightTrack(
-                                          localSongs);
-                                  final isSaved = ref
-                                      .watch(favoritesProvider)
-                                      .any((t) =>
-                                          isSameTrackId(t.id, spotlightTrack.id));
-                                  return InkWell(
-                                    onTap: () async {
-                                      final favNotifier = ref
-                                          .read(favoritesProvider.notifier);
-                                      if (isSaved) {
-                                        await favNotifier
-                                            .removeFavorite(spotlightTrack.id);
-                                      } else {
-                                        await favNotifier
-                                            .addFavorite(spotlightTrack);
-                                      }
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              isSaved
-                                                  ? 'Removed "${spotlightTrack.title}" from Favorites'
-                                                  : 'Saved "${spotlightTrack.title}" to Favorites',
-                                            ),
-                                            duration:
-                                                const Duration(seconds: 2),
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                    },
-                                    borderRadius: BorderRadius.circular(16),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 7),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0x33282330),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: isSaved
-                                              ? const Color(0x66F2C79A)
-                                              : const Color(0x22FFEBF0),
-                                          width: 1.0,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            isSaved
-                                                ? Icons.bookmark_added_rounded
-                                                : Icons.bookmark_add_outlined,
-                                            size: 15,
-                                            color: isSaved
-                                                ? const Color(0xFFF2C79A)
-                                                : const Color(0xFFECE7E2),
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            isSaved ? 'Saved' : 'Save Track',
-                                            style: GoogleFonts.inter(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w500,
-                                              color: isSaved
-                                                  ? const Color(0xFFF2C79A)
-                                                  : const Color(0xFFECE7E2),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
+                              const SizedBox(width: 6),
+                              Text(
+                                'Play Now',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: MidnightVelvetTokens.desktopCanvas,
+                                ),
                               ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-
-                    if (showVinylArt) ...[
-                      const SizedBox(width: 24),
-
-                      // Right Side: 3D Vinyl & Album Sleeve Motif
-                      SizedBox(
-                      width: 200,
-                      height: 140,
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          // Sliding Vinyl Record (Right)
-                          Positioned(
-                            right: 0,
-                            child: AnimatedSlide(
-                              offset: _isBannerHovered
-                                  ? const Offset(0.06, 0)
-                                  : Offset.zero,
-                              duration: const Duration(milliseconds: 200),
-                              child: Container(
-                                width: 120,
-                                height: 120,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const RadialGradient(
-                                    colors: [
-                                      Color(0xFFE5A96A),
-                                      Color(0xFF1E1A22),
-                                      Color(0xFF0F0E12),
-                                    ],
-                                    stops: [0.15, 0.6, 1.0],
-                                  ),
-                                  border: Border.all(
-                                    color: const Color(0x30E5A96A),
-                                    width: 1.0,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.60),
-                                      blurRadius: 14,
-                                      offset: const Offset(4, 4),
-                                    ),
-                                  ],
+                      InkWell(
+                        onTap: () async {
+                          final favNotifier =
+                              ref.read(favoritesProvider.notifier);
+                          if (isSaved) {
+                            await favNotifier.removeFavorite(spotlightTrack.id);
+                          } else {
+                            await favNotifier.addFavorite(spotlightTrack);
+                          }
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isSaved
+                                      ? 'Removed "${spotlightTrack.title}" from Favorites'
+                                      : 'Saved "${spotlightTrack.title}" to Favorites',
                                 ),
-                                child: Center(
-                                  child: Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Color(0xFFE5A96A),
-                                    ),
-                                    child: Center(
-                                      child: Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: const BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Color(0xFF121114),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
                               ),
+                            );
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: MidnightVelvetTokens.desktopSurfaceElevated,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isSaved
+                                  ? MidnightVelvetTokens.desktopChampagne
+                                  : MidnightVelvetTokens.desktopBorderStrong,
+                              width: 1.0,
                             ),
                           ),
-
-                          // Front Album Cover Sleeve
-                          Container(
-                            width: 130,
-                            height: 130,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFFB43830),
-                                  Color(0xFF5A1D20),
-                                ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isSaved
+                                    ? Icons.bookmark_added_rounded
+                                    : Icons.bookmark_add_outlined,
+                                size: 16,
+                                color: isSaved
+                                    ? MidnightVelvetTokens.desktopChampagne
+                                    : MidnightVelvetTokens.textDisplay,
                               ),
-                              border: Border.all(
-                                color: const Color(0x30FFEBF0),
-                                width: 1.0,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.55),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: SizedBox(
-                                width: 130,
-                                height: 130,
-                                child: MieeArtworkImage(
-                                  musicItem:
-                                      _resolveFeaturedSpotlightTrack(localSongs),
-                                  width: 130,
-                                  height: 130,
-                                  fit: BoxFit.cover,
-                                  placeholder: Container(
-                                    width: 130,
-                                    height: 130,
-                                    alignment: Alignment.center,
-                                    decoration: const BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          Color(0xFF422129),
-                                          Color(0xFF20151C),
-                                        ],
-                                      ),
-                                    ),
-                                    child: Icon(
-                                      Icons.album_rounded,
-                                      size: 52,
-                                      color: const Color(0xFFF2C79A)
-                                          .withValues(alpha: 0.78),
-                                    ),
-                                  ),
+                              const SizedBox(width: 6),
+                              Text(
+                                isSaved ? 'Saved' : 'Save Track',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: isSaved
+                                      ? MidnightVelvetTokens.desktopChampagne
+                                      : MidnightVelvetTokens.textDisplay,
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
                     ],
-                  ],
-                ),
-                  );
-                },
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -846,61 +674,10 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
 
   // ── Quick Filter Chips Row ────────────────────────────────────────────
   Widget _buildFilterChipsRow() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
-        children: _filters.map((filter) {
-          final isSelected = _selectedFilter == filter;
-          return Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: InkWell(
-              onTap: () {
-                setState(() => _selectedFilter = filter);
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? const Color(0x38E5A96A)
-                      : const Color(0x661A1720),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSelected
-                        ? const Color(0x80E5A96A)
-                        : const Color(0x14FFEBF0),
-                    width: 1.0,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color:
-                                const Color(0xFFE5A96A).withValues(alpha: 0.15),
-                            blurRadius: 10,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Text(
-                  filter,
-                  style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: isSelected
-                        ? const Color(0xFFF2C79A)
-                        : const Color(0xFF9E9793),
-                    letterSpacing: -0.1,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+    return DesktopFilterBar(
+      filters: _filters,
+      selected: _selectedFilter,
+      onSelected: (filter) => setState(() => _selectedFilter = filter),
     );
   }
 
@@ -1200,19 +977,19 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
       children: [
         const Spacer(),
 
-        // Search Pill
+        // Search Field Trigger
         InkWell(
           onTap: widget.onSearchTap,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
-            width: 180,
-            height: 32,
+            width: 220,
+            height: 34,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: const Color(0x661E1A22),
-              borderRadius: BorderRadius.circular(16),
+              color: MidnightVelvetTokens.desktopSurface,
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: const Color(0x14FFEBF0),
+                color: MidnightVelvetTokens.desktopBorder,
                 width: 1.0,
               ),
             ),
@@ -1220,16 +997,16 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               children: [
                 const Icon(
                   Icons.search_rounded,
-                  size: 15,
-                  color: Color(0xFF78716C),
+                  size: 16,
+                  color: MidnightVelvetTokens.textMuted,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Text(
                   'Search',
                   style: GoogleFonts.inter(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w400,
-                    color: const Color(0xFF78716C),
+                    color: MidnightVelvetTokens.textMuted,
                   ),
                 ),
               ],
@@ -1297,44 +1074,6 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
           color: const Color(0xFFECE7E2),
         ),
       ),
-    );
-  }
-
-  // ── Section Header ────────────────────────────────────────────────────
-  Widget _buildSectionHeader({
-    required String title,
-    required String actionLabel,
-    VoidCallback? onAction,
-  }) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          title,
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFFECE7E2),
-            letterSpacing: -0.2,
-          ),
-        ),
-        InkWell(
-          onTap: onAction,
-          borderRadius: BorderRadius.circular(4),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(
-              actionLabel,
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF78716C),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
