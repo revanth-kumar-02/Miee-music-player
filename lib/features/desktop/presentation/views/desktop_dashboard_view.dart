@@ -946,6 +946,9 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
           imageUrl: resolvedArtwork,
           duration: rawTrack.duration,
           filePath: rawTrack.filePath,
+          albumName: rawTrack.albumName,
+          sourceProvider: rawTrack.sourceProvider,
+          sourceId: rawTrack.sourceId,
         ));
       } catch (_) {}
     }
