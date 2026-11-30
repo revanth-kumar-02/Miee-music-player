@@ -229,8 +229,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     // If an explicit child was provided (e.g. test harness or subroute):
     if (widget.child != null) {
       return Theme(
-        data: ThemeData.dark().copyWith(
-          scaffoldBackgroundColor: MidnightVelvetTokens.canvasBase,
+        data: Theme.of(context).copyWith(
+          scaffoldBackgroundColor: MidnightVelvetTokens.desktopCanvas,
         ),
         child: widget.child!,
       );

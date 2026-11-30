@@ -317,7 +317,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
               message,
               style: MidnightVelvetTokens.fontBodyMedium.copyWith(
                 fontSize: 12.5,
-                color: MidnightVelvetTokens.textDisplay,
+                color: MidnightVelvetTokens.desktopTextPrimary,
               ),
             ),
           ),
@@ -326,7 +326,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
             child: Text(
               'Retry',
               style: GoogleFonts.inter(
-                color: MidnightVelvetTokens.amberChampagne,
+                color: MidnightVelvetTokens.desktopChampagne,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -340,9 +340,9 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
-        color: MidnightVelvetTokens.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: MidnightVelvetTokens.hairlineRim),
+        color: MidnightVelvetTokens.desktopSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: MidnightVelvetTokens.desktopBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,7 +351,9 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
             child: Text(
               'LIVE SUGGESTIONS',
-              style: MidnightVelvetTokens.fontLabelSmall,
+              style: MidnightVelvetTokens.fontLabelSmall.copyWith(
+                color: MidnightVelvetTokens.desktopTextMuted,
+              ),
             ),
           ),
           ...suggestions.take(6).map((s) {
@@ -365,14 +367,14 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                   _ => Icons.search_rounded,
                 },
                 size: 18,
-                color: MidnightVelvetTokens.amberChampagne,
+                color: MidnightVelvetTokens.desktopChampagne,
               ),
               title: Text(
                 s.title,
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: MidnightVelvetTokens.textDisplay,
+                  color: MidnightVelvetTokens.desktopTextPrimary,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -381,7 +383,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                 s.typeLabel,
                 style: GoogleFonts.inter(
                   fontSize: 11,
-                  color: MidnightVelvetTokens.textSecondary,
+                  color: MidnightVelvetTokens.desktopTextSecondary,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -468,14 +470,14 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                                   const Icon(
                                     Icons.history_rounded,
                                     size: 14,
-                                    color: MidnightVelvetTokens.textMuted,
+                                    color: MidnightVelvetTokens.desktopTextMuted,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     query,
                                     style: GoogleFonts.inter(
                                       fontSize: 12.5,
-                                      color: MidnightVelvetTokens.textDisplay,
+                                      color: MidnightVelvetTokens.desktopTextPrimary,
                                     ),
                                   ),
                                 ],
@@ -494,7 +496,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                               child: Icon(
                                 Icons.close_rounded,
                                 size: 14,
-                                color: MidnightVelvetTokens.textMuted,
+                                color: MidnightVelvetTokens.desktopTextMuted,
                               ),
                             ),
                           ),
@@ -651,15 +653,15 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: isActive
-                    ? MidnightVelvetTokens.primaryEmber.withValues(alpha: 0.12)
+                    ? MidnightVelvetTokens.desktopSurfaceElevated
                     : isHovered
-                        ? MidnightVelvetTokens.surfaceCardHover
-                        : MidnightVelvetTokens.surfaceCard,
+                        ? MidnightVelvetTokens.desktopSurfaceHover
+                        : MidnightVelvetTokens.desktopSurface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: isActive
-                      ? MidnightVelvetTokens.primaryEmber.withValues(alpha: 0.35)
-                      : MidnightVelvetTokens.hairlineRim,
+                      ? MidnightVelvetTokens.desktopChampagne
+                      : MidnightVelvetTokens.desktopBorder,
                 ),
               ),
               child: Row(
@@ -672,7 +674,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                             height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: MidnightVelvetTokens.amberChampagne,
+                              color: MidnightVelvetTokens.desktopChampagne,
                             ),
                           )
                         : Text(
@@ -680,8 +682,8 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                             style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                               fontSize: 11,
                               color: isActive
-                                  ? MidnightVelvetTokens.amberChampagne
-                                  : MidnightVelvetTokens.textMuted,
+                                  ? MidnightVelvetTokens.desktopChampagne
+                                  : MidnightVelvetTokens.desktopTextMuted,
                             ),
                           ),
                   ),
@@ -707,8 +709,8 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                             color: isActive
-                                ? MidnightVelvetTokens.amberChampagne
-                                : MidnightVelvetTokens.textDisplay,
+                                ? MidnightVelvetTokens.desktopChampagne
+                                : MidnightVelvetTokens.desktopTextPrimary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -718,7 +720,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                           item.artist,
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
-                            color: MidnightVelvetTokens.textSecondary,
+                            color: MidnightVelvetTokens.desktopTextSecondary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -730,16 +732,16 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
-                      color: MidnightVelvetTokens.canvasBase,
+                      color: MidnightVelvetTokens.desktopCanvas,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: MidnightVelvetTokens.hairlineRim),
+                      border: Border.all(color: MidnightVelvetTokens.desktopBorder),
                     ),
                     child: Text(
                       item.isYoutube ? 'STREAM' : 'LOCAL',
                       style: MidnightVelvetTokens.fontMonoTelemetry.copyWith(
                         fontSize: 9.5,
                         color: item.isYoutube
-                            ? MidnightVelvetTokens.amberChampagne
+                            ? MidnightVelvetTokens.desktopChampagne
                             : MidnightVelvetTokens.emeraldStream,
                       ),
                     ),
@@ -751,7 +753,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                       item.duration.isNotEmpty ? item.duration : '--:--',
                       style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                         fontSize: 11.5,
-                        color: MidnightVelvetTokens.textMuted,
+                        color: MidnightVelvetTokens.desktopTextMuted,
                       ),
                       textAlign: TextAlign.right,
                     ),
@@ -763,8 +765,8 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                       isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                       size: 18,
                       color: isFav
-                          ? MidnightVelvetTokens.primaryEmber
-                          : MidnightVelvetTokens.textMuted,
+                          ? MidnightVelvetTokens.desktopChampagne
+                          : MidnightVelvetTokens.desktopTextMuted,
                     ),
                     onPressed: () {
                       final favNotifier = ref.read(favoritesProvider.notifier);
@@ -780,7 +782,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
                     icon: const Icon(
                       Icons.playlist_add_rounded,
                       size: 19,
-                      color: MidnightVelvetTokens.textSecondary,
+                      color: MidnightVelvetTokens.desktopTextSecondary,
                     ),
                     onPressed: () {
                       ref.read(playerControllerProvider.notifier).addTrackToQueue(trackObj);
@@ -907,9 +909,9 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
         width: 154,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: MidnightVelvetTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: MidnightVelvetTokens.hairlineRim),
+          color: MidnightVelvetTokens.desktopSurface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: MidnightVelvetTokens.desktopBorder),
         ),
         child: Column(
           crossAxisAlignment: isCircular ? CrossAxisAlignment.center : CrossAxisAlignment.start,
@@ -924,7 +926,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
               style: GoogleFonts.inter(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: MidnightVelvetTokens.textDisplay,
+                color: MidnightVelvetTokens.desktopTextPrimary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -934,7 +936,7 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
               subtitle,
               style: GoogleFonts.inter(
                 fontSize: 11,
-                color: MidnightVelvetTokens.textSecondary,
+                color: MidnightVelvetTokens.desktopTextSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -948,14 +950,14 @@ class _DesktopSearchViewState extends ConsumerState<DesktopSearchView> {
   Widget _fallbackGlyph(String title) {
     final initial = title.trim().isNotEmpty ? title.trim()[0].toUpperCase() : 'M';
     return Container(
-      color: MidnightVelvetTokens.surfaceElevated,
+      color: MidnightVelvetTokens.desktopSurfaceElevated,
       alignment: Alignment.center,
       child: Text(
         initial,
         style: GoogleFonts.inter(
           fontSize: 28,
           fontWeight: FontWeight.w700,
-          color: MidnightVelvetTokens.amberChampagne,
+          color: MidnightVelvetTokens.desktopChampagne,
         ),
       ),
     );

@@ -31,7 +31,7 @@ class DesktopPageHeader extends StatelessWidget {
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.5,
-                  color: MidnightVelvetTokens.textDisplay,
+                  color: MidnightVelvetTokens.desktopTextPrimary,
                   height: 1.15,
                 ),
                 maxLines: 1,
@@ -44,7 +44,7 @@ class DesktopPageHeader extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
-                    color: MidnightVelvetTokens.textSecondary,
+                    color: MidnightVelvetTokens.desktopTextSecondary,
                     height: 1.3,
                   ),
                   maxLines: 1,
@@ -88,7 +88,7 @@ class DesktopSectionHeader extends StatelessWidget {
             fontSize: 16,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.25,
-            color: MidnightVelvetTokens.textDisplay,
+            color: MidnightVelvetTokens.desktopTextPrimary,
           ),
         ),
         if (actionLabel != null && onAction != null)
@@ -103,7 +103,7 @@ class DesktopSectionHeader extends StatelessWidget {
                 style: GoogleFonts.inter(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: MidnightVelvetTokens.textSecondary,
+                  color: MidnightVelvetTokens.desktopTextSecondary,
                 ),
               ),
             ),
@@ -195,7 +195,7 @@ class _DesktopArtworkCardState extends State<DesktopArtworkCard> {
                           child: const Icon(
                             Icons.play_arrow_rounded,
                             size: 20,
-                            color: MidnightVelvetTokens.desktopCanvas,
+                            color: MidnightVelvetTokens.desktopOnAccent,
                           ),
                         ),
                       ),
@@ -208,7 +208,7 @@ class _DesktopArtworkCardState extends State<DesktopArtworkCard> {
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: MidnightVelvetTokens.textDisplay,
+                  color: MidnightVelvetTokens.desktopTextPrimary,
                   letterSpacing: -0.1,
                 ),
                 maxLines: 1,
@@ -220,7 +220,7 @@ class _DesktopArtworkCardState extends State<DesktopArtworkCard> {
                 style: GoogleFonts.inter(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w400,
-                  color: MidnightVelvetTokens.textSecondary,
+                  color: MidnightVelvetTokens.desktopTextSecondary,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -302,7 +302,7 @@ class _DesktopPlaylistCardState extends State<DesktopPlaylistCard> {
                       style: GoogleFonts.inter(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: MidnightVelvetTokens.textDisplay,
+                        color: MidnightVelvetTokens.desktopTextPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -312,7 +312,7 @@ class _DesktopPlaylistCardState extends State<DesktopPlaylistCard> {
                       widget.subtitle,
                       style: GoogleFonts.inter(
                         fontSize: 11.5,
-                        color: MidnightVelvetTokens.textSecondary,
+                        color: MidnightVelvetTokens.desktopTextSecondary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -412,7 +412,7 @@ class _DesktopArtistCardState extends State<DesktopArtistCard> {
                             child: const Icon(
                               Icons.play_arrow_rounded,
                               size: 18,
-                              color: MidnightVelvetTokens.desktopCanvas,
+                              color: MidnightVelvetTokens.desktopOnAccent,
                             ),
                           ),
                         ),
@@ -426,7 +426,7 @@ class _DesktopArtistCardState extends State<DesktopArtistCard> {
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: MidnightVelvetTokens.textDisplay,
+                  color: MidnightVelvetTokens.desktopTextPrimary,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -437,7 +437,7 @@ class _DesktopArtistCardState extends State<DesktopArtistCard> {
                 widget.subtitle,
                 style: GoogleFonts.inter(
                   fontSize: 11,
-                  color: MidnightVelvetTokens.textMuted,
+                  color: MidnightVelvetTokens.desktopTextMuted,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -496,7 +496,7 @@ class DesktopFilterBar extends StatelessWidget {
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                 color: isSelected
                     ? MidnightVelvetTokens.desktopChampagne
-                    : MidnightVelvetTokens.textSecondary,
+                    : MidnightVelvetTokens.desktopTextSecondary,
               ),
             ),
           ),
@@ -547,7 +547,7 @@ class DesktopSearchField extends StatelessWidget {
         autofocus: true,
         style: GoogleFonts.inter(
           fontSize: 14,
-          color: MidnightVelvetTokens.textDisplay,
+          color: MidnightVelvetTokens.desktopTextPrimary,
         ),
         cursorColor: MidnightVelvetTokens.desktopChampagne,
         textInputAction: TextInputAction.search,
@@ -557,12 +557,12 @@ class DesktopSearchField extends StatelessWidget {
           hintText: hintText,
           hintStyle: GoogleFonts.inter(
             fontSize: 13.5,
-            color: MidnightVelvetTokens.textMuted,
+            color: MidnightVelvetTokens.desktopTextMuted,
           ),
           prefixIcon: const Icon(
             Icons.search_rounded,
             size: 19,
-            color: MidnightVelvetTokens.textSecondary,
+            color: MidnightVelvetTokens.desktopTextSecondary,
           ),
           suffixIcon: showClear && onClear != null
               ? IconButton(
@@ -571,7 +571,7 @@ class DesktopSearchField extends StatelessWidget {
                   icon: const Icon(
                     Icons.close_rounded,
                     size: 17,
-                    color: MidnightVelvetTokens.textSecondary,
+                    color: MidnightVelvetTokens.desktopTextSecondary,
                   ),
                 )
               : null,
@@ -640,7 +640,7 @@ class DesktopStateBox extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: MidnightVelvetTokens.textDisplay,
+                    color: MidnightVelvetTokens.desktopTextPrimary,
                   ),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -649,7 +649,7 @@ class DesktopStateBox extends StatelessWidget {
                     subtitle!,
                     style: GoogleFonts.inter(
                       fontSize: 12.5,
-                      color: MidnightVelvetTokens.textSecondary,
+                      color: MidnightVelvetTokens.desktopTextSecondary,
                     ),
                   ),
                 ],

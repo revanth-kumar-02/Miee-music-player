@@ -73,31 +73,10 @@ class DesktopSidebar extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 _buildNavItem(
-                  icon: Icons.bar_chart_rounded,
-                  activeIcon: Icons.bar_chart_rounded,
-                  section: DesktopNavSection.nowSpinning,
-                  tooltip: 'Studio Now Spinning',
-                ),
-                const SizedBox(height: 8),
-                _buildNavItem(
                   icon: Icons.search_rounded,
                   activeIcon: Icons.search_rounded,
                   section: DesktopNavSection.search,
                   tooltip: 'Search Studio',
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  child: Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: MidnightVelvetTokens.desktopBorder,
-                  ),
-                ),
-                _buildNavItem(
-                  icon: Icons.queue_music_rounded,
-                  activeIcon: Icons.queue_music_rounded,
-                  section: DesktopNavSection.heavyRotation,
-                  tooltip: 'Heavy Rotation',
                 ),
                 const SizedBox(height: 8),
                 _buildNavItem(
@@ -194,7 +173,7 @@ class DesktopSidebar extends ConsumerWidget {
                     size: 18,
                     color: isSelected
                         ? MidnightVelvetTokens.desktopChampagne
-                        : MidnightVelvetTokens.textMuted,
+                        : MidnightVelvetTokens.desktopTextMuted,
                   ),
                 ),
               ),

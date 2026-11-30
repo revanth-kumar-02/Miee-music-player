@@ -174,7 +174,7 @@ class DesktopCratesView extends ConsumerWidget {
                 child: Icon(
                   Icons.album_rounded,
                   size: 36,
-                  color: MidnightVelvetTokens.textMuted,
+                  color: MidnightVelvetTokens.desktopTextMuted,
                 ),
               ),
             ),
@@ -252,7 +252,7 @@ class DesktopCratesView extends ConsumerWidget {
           ? const Icon(
               Icons.play_arrow_rounded,
               size: 18,
-              color: MidnightVelvetTokens.textSecondary,
+              color: MidnightVelvetTokens.desktopTextSecondary,
             )
           : null,
     );

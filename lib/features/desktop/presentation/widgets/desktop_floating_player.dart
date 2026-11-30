@@ -113,7 +113,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                             style: GoogleFonts.inter(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
-                              color: MidnightVelvetTokens.textDisplay,
+                              color: MidnightVelvetTokens.desktopTextPrimary,
                               letterSpacing: -0.1,
                             ),
                             maxLines: 1,
@@ -125,7 +125,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               fontWeight: FontWeight.w400,
-                              color: MidnightVelvetTokens.textSecondary,
+                              color: MidnightVelvetTokens.desktopTextSecondary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -187,14 +187,14 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                             : _formatDuration(position),
                         style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                           fontSize: 10.5,
-                          color: MidnightVelvetTokens.textMuted,
+                          color: MidnightVelvetTokens.desktopTextMuted,
                         ),
                       ),
                       Text(
                         hasKnownDuration ? _formatDuration(duration) : '--:--',
                         style: MidnightVelvetTokens.fontMonoTimecode.copyWith(
                           fontSize: 10.5,
-                          color: MidnightVelvetTokens.textMuted,
+                          color: MidnightVelvetTokens.desktopTextMuted,
                         ),
                       ),
                     ],
@@ -216,7 +216,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                 tooltip: 'Shuffle',
                 color: playbackState.isShuffleEnabled
                     ? MidnightVelvetTokens.desktopChampagne
-                    : MidnightVelvetTokens.textMuted,
+                    : MidnightVelvetTokens.desktopTextMuted,
                 style: IconButton.styleFrom(
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
@@ -229,7 +229,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                 icon: const Icon(Icons.skip_previous_rounded),
                 iconSize: 22,
                 tooltip: 'Previous',
-                color: MidnightVelvetTokens.textDisplay,
+                color: MidnightVelvetTokens.desktopTextPrimary,
                 style: IconButton.styleFrom(
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
@@ -255,7 +255,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.0,
-                              color: MidnightVelvetTokens.desktopCanvas,
+                              color: MidnightVelvetTokens.desktopOnAccent,
                             ),
                           )
                         : Icon(
@@ -263,7 +263,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded,
                             size: 22,
-                            color: MidnightVelvetTokens.desktopCanvas,
+                            color: MidnightVelvetTokens.desktopOnAccent,
                           ),
                   ),
                 ),
@@ -273,7 +273,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                 icon: const Icon(Icons.skip_next_rounded),
                 iconSize: 22,
                 tooltip: 'Next',
-                color: MidnightVelvetTokens.textDisplay,
+                color: MidnightVelvetTokens.desktopTextPrimary,
                 style: IconButton.styleFrom(
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
@@ -287,7 +287,7 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                   icon: const Icon(Icons.queue_music_rounded),
                   iconSize: 19,
                   tooltip: 'Session Queue',
-                  color: MidnightVelvetTokens.textSecondary,
+                  color: MidnightVelvetTokens.desktopTextSecondary,
                   style: IconButton.styleFrom(
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: EdgeInsets.zero,

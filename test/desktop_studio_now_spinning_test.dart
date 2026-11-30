@@ -14,6 +14,7 @@ import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_dashboard_view.dart';
 import 'package:Miee/features/desktop/presentation/views/desktop_local_library_view.dart';
 import 'package:Miee/features/desktop/presentation/views/studio_now_spinning_view.dart';
+import 'package:Miee/features/desktop/presentation/widgets/desktop_floating_player.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_model.dart';
 import 'package:Miee/features/lyrics/providers/lyrics_providers.dart';
@@ -313,8 +314,13 @@ void main() {
       // Default stage is DesktopDashboardView matching the Reference Design
       expect(find.byType(DesktopDashboardView), findsOneWidget);
 
-      // Click Studio Now Spinning in sidebar
-      await tester.tap(find.byTooltip('Studio Now Spinning'));
+      // Click track title in bottom playback bar to open Studio Now Spinning
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DesktopFloatingPlayer),
+          matching: find.text('AFTERGLOW'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // StudioNowSpinningView is mounted

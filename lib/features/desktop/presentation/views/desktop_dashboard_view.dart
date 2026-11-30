@@ -543,7 +543,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                     style: GoogleFonts.inter(
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
-                      color: MidnightVelvetTokens.textDisplay,
+                      color: MidnightVelvetTokens.desktopTextPrimary,
                       letterSpacing: -0.4,
                     ),
                     maxLines: 1,
@@ -581,7 +581,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                               const Icon(
                                 Icons.play_arrow_rounded,
                                 size: 18,
-                                color: MidnightVelvetTokens.desktopCanvas,
+                                color: MidnightVelvetTokens.desktopOnAccent,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -589,7 +589,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                 style: GoogleFonts.inter(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
-                                  color: MidnightVelvetTokens.desktopCanvas,
+                                  color: MidnightVelvetTokens.desktopOnAccent,
                                 ),
                               ),
                             ],
@@ -644,7 +644,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                 size: 16,
                                 color: isSaved
                                     ? MidnightVelvetTokens.desktopChampagne
-                                    : MidnightVelvetTokens.textDisplay,
+                                    : MidnightVelvetTokens.desktopTextPrimary,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -654,7 +654,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                   fontWeight: FontWeight.w500,
                                   color: isSaved
                                       ? MidnightVelvetTokens.desktopChampagne
-                                      : MidnightVelvetTokens.textDisplay,
+                                      : MidnightVelvetTokens.desktopTextPrimary,
                                 ),
                               ),
                             ],
@@ -741,17 +741,10 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                   boxShadow: [
                                     BoxShadow(
                                       color:
-                                          Colors.black.withValues(alpha: 0.45),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
+                                          Colors.black.withValues(alpha: 0.08),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
                                     ),
-                                    if (isHovered)
-                                      BoxShadow(
-                                        color: const Color(0xFFE5A96A)
-                                            .withValues(alpha: 0.25),
-                                        blurRadius: 16,
-                                        spreadRadius: 1,
-                                      ),
                                   ],
                                 ),
                                 child: ClipOval(
@@ -784,30 +777,17 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                                         child: Container(
                                           width: 32,
                                           height: 32,
-                                          decoration: BoxDecoration(
+                                          decoration: const BoxDecoration(
                                             shape: BoxShape.circle,
-                                            gradient: const LinearGradient(
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                              colors: [
-                                                Color(0xFFF2C79A),
-                                                Color(0xFFE5A96A),
-                                              ],
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black
-                                                    .withValues(alpha: 0.50),
-                                                blurRadius: 8,
-                                                offset: const Offset(0, 2),
-                                              ),
-                                            ],
+                                            color: MidnightVelvetTokens
+                                                .desktopChampagne,
                                           ),
                                           child: const Center(
                                             child: Icon(
                                               Icons.play_arrow_rounded,
                                               size: 20,
-                                              color: Color(0xFF16141B),
+                                              color: MidnightVelvetTokens
+                                                  .desktopOnAccent,
                                             ),
                                           ),
                                         ),
@@ -829,8 +809,8 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: isHovered
-                                ? const Color(0xFFF2C79A)
-                                : const Color(0xFFECE7E2),
+                                ? MidnightVelvetTokens.desktopChampagne
+                                : MidnightVelvetTokens.desktopTextPrimary,
                             letterSpacing: -0.1,
                           ),
                           maxLines: 1,
@@ -998,7 +978,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                 const Icon(
                   Icons.search_rounded,
                   size: 16,
-                  color: MidnightVelvetTokens.textMuted,
+                  color: MidnightVelvetTokens.desktopTextMuted,
                 ),
                 const SizedBox(width: 8),
                 Text(
@@ -1006,7 +986,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
                   style: GoogleFonts.inter(
                     fontSize: 12,
                     fontWeight: FontWeight.w400,
-                    color: MidnightVelvetTokens.textMuted,
+                    color: MidnightVelvetTokens.desktopTextMuted,
                   ),
                 ),
               ],
@@ -1020,7 +1000,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         IconButton(
           icon: const Icon(Icons.notifications_none_rounded),
           iconSize: 18,
-          color: const Color(0xFFA8A29E),
+          color: MidnightVelvetTokens.desktopTextSecondary,
           onPressed: () => StudioAudioOutputModal.show(context),
           tooltip: 'Audio Output & Status',
           constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
@@ -1038,9 +1018,9 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
             height: 28,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFF282330),
+              color: MidnightVelvetTokens.desktopSurfaceElevated,
               border: Border.all(
-                color: const Color(0x26FFEBF0),
+                color: MidnightVelvetTokens.desktopBorder,
                 width: 1.0,
               ),
             ),
@@ -1071,7 +1051,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
         style: GoogleFonts.inter(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: const Color(0xFFECE7E2),
+          color: MidnightVelvetTokens.desktopTextPrimary,
         ),
       ),
     );
@@ -1169,7 +1149,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               style: GoogleFonts.inter(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFFECE7E2),
+                color: MidnightVelvetTokens.desktopTextPrimary,
                 letterSpacing: -0.1,
               ),
               maxLines: 1,
@@ -1184,7 +1164,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               style: GoogleFonts.inter(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w400,
-                color: const Color(0xFF9E9793),
+                color: MidnightVelvetTokens.desktopTextSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1195,21 +1175,15 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     );
   }
 
-  /// Authentic Midnight Velvet studio sleeve artwork placeholder
+  /// Nordic Cobalt neutral artwork placeholder
   Widget _buildDarkAbstractPlaceholder(int index) {
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF2C2433), Color(0xFF18151D)],
-        ),
-      ),
+      color: MidnightVelvetTokens.desktopSurfaceElevated,
       child: const Center(
         child: Icon(
           Icons.album_rounded,
           size: 26,
-          color: Color(0x60E5A96A),
+          color: MidnightVelvetTokens.desktopTextMuted,
         ),
       ),
     );
@@ -1219,10 +1193,10 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
     return Container(
       height: 140,
       decoration: BoxDecoration(
-        color: MidnightVelvetTokens.surfaceCard,
+        color: MidnightVelvetTokens.desktopSurface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: MidnightVelvetTokens.hairlineRim,
+          color: MidnightVelvetTokens.desktopBorder,
           width: 1.0,
         ),
       ),
@@ -1233,7 +1207,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
             const Icon(
               Icons.music_note_rounded,
               size: 28,
-              color: MidnightVelvetTokens.textMuted,
+              color: MidnightVelvetTokens.desktopTextMuted,
             ),
             const SizedBox(height: 6),
             Text(
@@ -1241,7 +1215,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               style: GoogleFonts.inter(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFFECE7E2),
+                color: MidnightVelvetTokens.desktopTextPrimary,
               ),
             ),
           ],
@@ -1366,24 +1340,17 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
             ),
           );
       },
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         width: cardWidth,
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: const Color(0xFF16141B),
-          borderRadius: BorderRadius.circular(14),
+          color: MidnightVelvetTokens.desktopSurface,
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: const Color(0x14FFEBF0),
+            color: MidnightVelvetTokens.desktopBorder,
             width: 1.0,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.40),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1392,35 +1359,35 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView> {
               width: artworkWidth,
               height: artworkHeight,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(7),
                 child: _buildDailyMixArtwork(mix, index),
               ),
             ),
 
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
 
             // Mix Title
             Text(
               mix.title,
               style: GoogleFonts.inter(
-                fontSize: 12,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFFECE7E2),
+                color: MidnightVelvetTokens.desktopTextPrimary,
                 letterSpacing: -0.1,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
 
-            const SizedBox(height: 1.5),
+            const SizedBox(height: 2),
 
             // Artist / Subtitle
             Text(
               mix.subtitle,
               style: GoogleFonts.inter(
-                fontSize: 10,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w400,
-                color: const Color(0xFF9E9793),
+                color: MidnightVelvetTokens.desktopTextSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
