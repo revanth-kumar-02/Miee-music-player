@@ -368,11 +368,11 @@ class DesktopFloatingPlayer extends ConsumerWidget {
         });
 
         return Stack(
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.bottomLeft,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: List.generate(effectiveBarCount, (i) {
                 final barProgress = i / effectiveBarCount;
                 final isPlayed =
@@ -386,7 +386,9 @@ class DesktopFloatingPlayer extends ConsumerWidget {
                     color: isPlayed
                         ? MidnightVelvetTokens.desktopChampagne
                         : const Color(0xFFD1D5DB),
-                    borderRadius: BorderRadius.circular(2.0),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(2.0),
+                    ),
                   ),
                 );
               }),
