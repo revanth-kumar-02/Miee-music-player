@@ -12,7 +12,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (single_instance_mutex != nullptr &&
       ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing_window =
-        ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"miee");
+        ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Miee");
     if (existing_window != nullptr) {
       if (::IsIconic(existing_window)) {
         ::ShowWindow(existing_window, SW_RESTORE);
@@ -43,7 +43,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"miee", origin, size)) {
+  if (!window.Create(L"Miee", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

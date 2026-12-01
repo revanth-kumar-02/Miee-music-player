@@ -1,235 +1,859 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
-import 'left_console_rail.dart';
+import '../../../../shared/widgets/profile_avatar.dart';
+import '../../../auth/providers/auth_providers.dart';
+import '../../../library/providers/library_providers.dart';
+import '../../../playlists/domain/playlist_model.dart';
+import '../../../playlists/presentation/widgets/create_playlist_dialog.dart';
+import '../../../playlists/providers/playlist_providers.dart';
+import '../../../profile/providers/profile_providers.dart';
 
-/// Solid, compact desktop navigation rail (`64px` wide) with restrained
-/// champagne active indicators and anchored utility/account actions.
+/// Solid Midnight Velvet desktop navigation rail (`220px` expanded at `>=1200px`,
+/// `68px` compact at `900-1199px`, `64px` compact at `<900px`).
 class DesktopSidebar extends ConsumerWidget {
-  final DesktopNavSection activeSection;
-  final ValueChanged<DesktopNavSection> onSectionChanged;
+  final String currentPath;
+  final bool isExpanded;
+  final double? railWidth;
+  final VoidCallback? onSearchTap;
   final VoidCallback? onLogout;
 
   const DesktopSidebar({
     super.key,
-    required this.activeSection,
-    required this.onSectionChanged,
+    this.currentPath = '/',
+    this.isExpanded = true,
+    this.railWidth,
+    this.onSearchTap,
     this.onLogout,
   });
 
-  static const double sidebarWidth = 64.0;
+  static const double expandedWidth = 220.0;
+  static const double compactWidth = 68.0;
+  static const double narrowWidth = 64.0;
+
+  void _navigateTo(BuildContext context, String path) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go(path);
+    }
+  }
+
+  bool _isPrimaryActive(String destination) {
+    switch (destination) {
+      case '/home':
+        return currentPath == '/home' || currentPath == '/';
+      case '/search':
+        return currentPath == '/search';
+      case '/local-songs':
+        return currentPath == '/local-songs' ||
+            currentPath == '/albums' ||
+            currentPath.startsWith('/album/') ||
+            currentPath == '/artists' ||
+            currentPath.startsWith('/artist/') ||
+            currentPath == '/genres' ||
+            currentPath.startsWith('/genre/');
+      case '/playlists':
+        return currentPath == '/playlists' ||
+            currentPath.startsWith('/online-playlist/');
+      case '/liked-songs':
+        return currentPath == '/liked-songs';
+      case '/history':
+        return currentPath == '/history';
+      case '/rooms':
+        return currentPath.startsWith('/rooms');
+      case '/profile':
+        return currentPath == '/profile';
+      case '/settings':
+        return currentPath == '/settings' ||
+            currentPath == '/favourite-artists' ||
+            currentPath == '/about-miee' ||
+            currentPath == '/legal';
+      default:
+        return currentPath == destination;
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final effectiveWidth =
+        railWidth ?? (isExpanded ? expandedWidth : compactWidth);
+    final favoritesCount = ref.watch(favoritesProvider).length;
+    final playlists = ref.watch(allPlaylistsProvider);
+    final userProfile = ref.watch(currentUserProfileProvider);
+    final authUser = ref.watch(currentAuthUserProvider);
+
+    final displayName = userProfile?.displayName.trim() ?? '';
+    final initials = displayName.isNotEmpty
+        ? displayName[0].toUpperCase()
+        : (authUser?.email.isNotEmpty == true
+            ? authUser!.email[0].toUpperCase()
+            : 'M');
+
     return Container(
-      width: sidebarWidth,
+      width: effectiveWidth,
       height: double.infinity,
       decoration: const BoxDecoration(
-        color: MidnightVelvetTokens.desktopSidebar,
+        color: MidnightVelvetTokens.surfaceSidebar,
         border: Border(
           right: BorderSide(
-            color: MidnightVelvetTokens.desktopBorder,
+            color: MidnightVelvetTokens.borderSubtle,
             width: 1.0,
           ),
         ),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 22),
-
-          // ── Brand Wordmark ─────────────────────────────────────────
-          Text(
-            'Miee',
-            style: GoogleFonts.inter(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              color: MidnightVelvetTokens.desktopChampagne,
-              letterSpacing: -0.3,
+          // ── Brand Header ────────────────────────────────────────────
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              isExpanded ? 16 : 0,
+              20,
+              isExpanded ? 16 : 0,
+              18,
             ),
+            child: isExpanded
+                ? Row(
+                    children: [
+                      _buildBrandIcon(),
+                      const SizedBox(width: 10),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'miee',
+                              style: GoogleFonts.newsreader(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.4,
+                                color: MidnightVelvetTokens.textPrimary,
+                                height: 1.0,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '.',
+                              style: GoogleFonts.newsreader(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                                color: MidnightVelvetTokens.velvetCrimson,
+                                height: 1.0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Center(child: _buildBrandIcon()),
           ),
 
-          const SizedBox(height: 36),
-
-          // ── Primary Discovery & Playback Navigation ────────────────
+          // ── Primary Navigation & Pinned Playlists ───────────────────
           Expanded(
             child: ListView(
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.symmetric(horizontal: isExpanded ? 10 : 8),
               children: [
-                _buildNavItem(
+                _SidebarNavItem(
                   icon: Icons.home_outlined,
                   activeIcon: Icons.home_rounded,
-                  section: DesktopNavSection.dashboard,
-                  tooltip: 'Dashboard',
+                  label: 'Listen Now',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/home'),
+                  onTap: () => _navigateTo(context, '/home'),
                 ),
-                const SizedBox(height: 8),
-                _buildNavItem(
-                  icon: Icons.grid_view_outlined,
-                  activeIcon: Icons.grid_view_rounded,
-                  section: DesktopNavSection.cratesAndMixes,
-                  tooltip: 'Crates & Mixes',
-                ),
-                const SizedBox(height: 8),
-                _buildNavItem(
+                const SizedBox(height: 2),
+                _SidebarNavItem(
                   icon: Icons.search_rounded,
                   activeIcon: Icons.search_rounded,
-                  section: DesktopNavSection.search,
-                  tooltip: 'Search Studio',
+                  label: 'Search',
+                  tooltipOverride: 'Search (Ctrl+K)',
+                  trailingBadge: isExpanded
+                      ? const _SidebarKeycap(text: 'Ctrl+K')
+                      : null,
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/search'),
+                  onTap: () {
+                    if (onSearchTap != null) {
+                      onSearchTap!();
+                    } else {
+                      _navigateTo(context, '/search');
+                    }
+                  },
                 ),
-                const SizedBox(height: 8),
-                _buildNavItem(
-                  icon: Icons.folder_outlined,
-                  activeIcon: Icons.folder_rounded,
-                  section: DesktopNavSection.studioCatalog,
-                  tooltip: 'Studio Catalog',
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.library_music_outlined,
+                  activeIcon: Icons.library_music_rounded,
+                  label: 'Library',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/local-songs'),
+                  onTap: () => _navigateTo(context, '/local-songs'),
                 ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.queue_music_outlined,
+                  activeIcon: Icons.queue_music_rounded,
+                  label: 'Playlists & Mixes',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/playlists'),
+                  onTap: () => _navigateTo(context, '/playlists'),
+                ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.favorite_border_rounded,
+                  activeIcon: Icons.favorite_rounded,
+                  label: 'Favorites',
+                  trailingBadge: isExpanded && favoritesCount > 0
+                      ? _SidebarCountBadge(count: favoritesCount)
+                      : null,
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/liked-songs'),
+                  onTap: () => _navigateTo(context, '/liked-songs'),
+                ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.history_rounded,
+                  activeIcon: Icons.history_rounded,
+                  label: 'History',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/history'),
+                  onTap: () => _navigateTo(context, '/history'),
+                ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.group_outlined,
+                  activeIcon: Icons.group_rounded,
+                  label: 'Listen Together',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/rooms'),
+                  onTap: () => _navigateTo(context, '/rooms'),
+                ),
+
+                if (isExpanded) ...[
+                  const SizedBox(height: 18),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: MidnightVelvetTokens.borderSubtle,
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'PLAYLISTS',
+                            style: MidnightVelvetTokens.labelMicro,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Tooltip(
+                          message: 'Create Playlist',
+                          child: InkWell(
+                            onTap: () async {
+                              final newId =
+                                  await showCreatePlaylistDialog(context);
+                              if (newId != null && context.mounted) {
+                                _navigateTo(context, '/playlist/$newId');
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(
+                              MidnightVelvetTokens.radiusXs,
+                            ),
+                            hoverColor: MidnightVelvetTokens.surfaceElevated,
+                            child: const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 17,
+                                color: MidnightVelvetTokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (playlists.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        'No playlists yet',
+                        style: MidnightVelvetTokens.bodySmall.copyWith(
+                          color: MidnightVelvetTokens.textMuted,
+                        ),
+                      ),
+                    )
+                  else
+                    ...playlists.take(6).map(
+                          (playlist) => Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: _PinnedPlaylistItem(
+                              playlist: playlist,
+                              isSelected:
+                                  currentPath == '/playlist/${playlist.id}',
+                              onTap: () => _navigateTo(
+                                context,
+                                '/playlist/${playlist.id}',
+                              ),
+                            ),
+                          ),
+                        ),
+                ],
               ],
             ),
           ),
 
-          // ── Bottom Utility & Account Group ─────────────────────────
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: MidnightVelvetTokens.desktopBorder,
+          // ── Footer Utility & Account Group ──────────────────────────
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: MidnightVelvetTokens.borderSubtle,
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              isExpanded ? 10 : 8,
+              8,
+              isExpanded ? 10 : 8,
+              12,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SidebarProfileItem(
+                  avatarUrl: userProfile?.avatarUrl,
+                  initials: initials,
+                  displayName: displayName.isNotEmpty
+                      ? displayName
+                      : (authUser != null ? 'Profile' : 'Guest Profile'),
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/profile'),
+                  onTap: () => _navigateTo(context, '/profile'),
+                ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: Icons.settings_outlined,
+                  activeIcon: Icons.settings_rounded,
+                  label: 'Settings',
+                  isExpanded: isExpanded,
+                  isSelected: _isPrimaryActive('/settings'),
+                  onTap: () => _navigateTo(context, '/settings'),
+                ),
+                const SizedBox(height: 2),
+                _SidebarNavItem(
+                  icon: authUser != null
+                      ? Icons.logout_rounded
+                      : Icons.login_rounded,
+                  activeIcon: authUser != null
+                      ? Icons.logout_rounded
+                      : Icons.login_rounded,
+                  label: authUser != null ? 'Sign Out' : 'Sign In',
+                  isExpanded: isExpanded,
+                  isSelected: false,
+                  onTap: () {
+                    if (authUser != null) {
+                      onLogout?.call();
+                    } else {
+                      ref.read(guestModeProvider.notifier).state = false;
+                      _navigateTo(context, '/login');
+                    }
+                  },
+                ),
+              ],
             ),
           ),
-          _buildNavItem(
-            icon: Icons.settings_outlined,
-            activeIcon: Icons.settings_rounded,
-            section: DesktopNavSection.settings,
-            tooltip: 'Settings',
-          ),
-          const SizedBox(height: 8),
-          _buildUtilityItem(
-            icon: Icons.info_outline_rounded,
-            tooltip: 'System Info & Diagnostics',
-            hasBadge: false,
-            onTap: () => onSectionChanged(DesktopNavSection.settings),
-          ),
-          const SizedBox(height: 8),
-          _buildUtilityItem(
-            icon: Icons.logout_rounded,
-            tooltip: 'Disconnect Session',
-            hasBadge: false,
-            onTap: onLogout ?? () {},
-          ),
-          const SizedBox(height: 18),
         ],
       ),
     );
   }
 
-  Widget _buildNavItem({
-    required IconData icon,
-    required IconData activeIcon,
-    required DesktopNavSection section,
-    required String tooltip,
-  }) {
-    final isSelected = activeSection == section;
-
-    return Stack(
-      alignment: Alignment.centerLeft,
-      children: [
-        if (isSelected)
-          Positioned(
-            left: 0,
-            child: Container(
-              width: 3,
-              height: 20,
-              decoration: const BoxDecoration(
-                color: MidnightVelvetTokens.desktopChampagne,
-                borderRadius: BorderRadius.horizontal(
-                  right: Radius.circular(2),
-                ),
-              ),
-            ),
-          ),
-        Center(
-          child: Tooltip(
-            message: tooltip,
-            waitDuration: const Duration(milliseconds: 400),
-            child: InkWell(
-              onTap: () => onSectionChanged(section),
-              borderRadius: BorderRadius.circular(8),
-              hoverColor: MidnightVelvetTokens.desktopSurfaceHover,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                width: 44,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? MidnightVelvetTokens.desktopSurfaceElevated
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(
-                  child: Icon(
-                    isSelected ? activeIcon : icon,
-                    size: 18,
-                    color: isSelected
-                        ? MidnightVelvetTokens.desktopChampagne
-                        : MidnightVelvetTokens.desktopTextMuted,
-                  ),
-                ),
-              ),
-            ),
-          ),
+  Widget _buildBrandIcon() {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        color: MidnightVelvetTokens.velvetCrimson,
+        borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.graphic_eq_rounded,
+          size: 15,
+          color: MidnightVelvetTokens.onAccent,
         ),
-      ],
+      ),
     );
   }
+}
 
-  Widget _buildUtilityItem({
-    required IconData icon,
-    required String tooltip,
-    required bool hasBadge,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(9.5),
-        hoverColor: const Color(0x14FFFFFF),
-        child: SizedBox(
-          width: 48,
-          height: 32,
+class _SidebarNavItem extends StatefulWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final String? tooltipOverride;
+  final Widget? trailingBadge;
+  final bool isExpanded;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _SidebarNavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    this.tooltipOverride,
+    this.trailingBadge,
+    required this.isExpanded,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  State<_SidebarNavItem> createState() => _SidebarNavItemState();
+}
+
+class _SidebarNavItemState extends State<_SidebarNavItem> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = _pressed
+        ? MidnightVelvetTokens.surfaceActive
+        : widget.isSelected || _hovered
+            ? MidnightVelvetTokens.surfaceElevated
+            : Colors.transparent;
+
+    final itemContent = FocusableActionDetector(
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _pressed ? 75 : 110),
+          curve: Curves.easeOutCubic,
+          height: 36,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+            border: Border.all(
+              color: _focused
+                  ? MidnightVelvetTokens.borderFocus
+                  : Colors.transparent,
+              width: _focused ? 2.0 : 1.0,
+            ),
+          ),
           child: Stack(
-            alignment: Alignment.center,
+            alignment: Alignment.centerLeft,
             children: [
-              Icon(
-                icon,
-                size: 16.5,
-                color: const Color(0xFF78716C),
-              ),
-              if (hasBadge)
+              if (widget.isSelected)
                 Positioned(
-                  top: 7,
-                  right: 9,
+                  left: 0,
                   child: Container(
-                    width: 5,
-                    height: 5,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFE5A96A),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x40E5A96A),
-                          blurRadius: 4,
-                          spreadRadius: 1,
-                        ),
-                      ],
+                    width: 3,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: MidnightVelvetTokens.velvetCrimson,
+                      borderRadius: BorderRadius.circular(
+                        MidnightVelvetTokens.radiusXs,
+                      ),
                     ),
+                  ),
+                ),
+              if (widget.isExpanded)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        widget.isSelected ? widget.activeIcon : widget.icon,
+                        size: 18,
+                        color: widget.isSelected
+                            ? MidnightVelvetTokens.textPrimary
+                            : _hovered
+                                ? MidnightVelvetTokens.textPrimary
+                                : MidnightVelvetTokens.textSecondary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.label,
+                          style: MidnightVelvetTokens.bodyMedium.copyWith(
+                            fontWeight: widget.isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: widget.isSelected || _hovered
+                                ? MidnightVelvetTokens.textPrimary
+                                : MidnightVelvetTokens.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (widget.trailingBadge != null) ...[
+                        const SizedBox(width: 6),
+                        widget.trailingBadge!,
+                      ],
+                    ],
+                  ),
+                )
+              else
+                Center(
+                  child: Icon(
+                    widget.isSelected ? widget.activeIcon : widget.icon,
+                    size: 19,
+                    color: widget.isSelected
+                        ? MidnightVelvetTokens.velvetCrimson
+                        : _hovered
+                            ? MidnightVelvetTokens.textPrimary
+                            : MidnightVelvetTokens.textSecondary,
                   ),
                 ),
             ],
           ),
+        ),
+      ),
+    );
+
+    if (widget.isExpanded) {
+      return itemContent;
+    }
+
+    return Tooltip(
+      message: widget.tooltipOverride ?? widget.label,
+      waitDuration: const Duration(milliseconds: 350),
+      child: itemContent,
+    );
+  }
+}
+
+class _SidebarProfileItem extends StatefulWidget {
+  final String? avatarUrl;
+  final String initials;
+  final String displayName;
+  final bool isExpanded;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _SidebarProfileItem({
+    required this.avatarUrl,
+    required this.initials,
+    required this.displayName,
+    required this.isExpanded,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  State<_SidebarProfileItem> createState() => _SidebarProfileItemState();
+}
+
+class _SidebarProfileItemState extends State<_SidebarProfileItem> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = _pressed
+        ? MidnightVelvetTokens.surfaceActive
+        : widget.isSelected || _hovered
+            ? MidnightVelvetTokens.surfaceElevated
+            : Colors.transparent;
+
+    final content = FocusableActionDetector(
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _pressed ? 75 : 110),
+          curve: Curves.easeOutCubic,
+          height: 38,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+            border: Border.all(
+              color: _focused
+                  ? MidnightVelvetTokens.borderFocus
+                  : Colors.transparent,
+              width: _focused ? 2.0 : 1.0,
+            ),
+          ),
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              if (widget.isSelected)
+                Positioned(
+                  left: 0,
+                  child: Container(
+                    width: 3,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: MidnightVelvetTokens.velvetCrimson,
+                      borderRadius: BorderRadius.circular(
+                        MidnightVelvetTokens.radiusXs,
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.isExpanded)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      ProfileAvatar(
+                        imageUrl: widget.avatarUrl,
+                        size: 22,
+                        fallbackInitials: widget.initials,
+                        borderColor: MidnightVelvetTokens.borderStrong,
+                        borderWidth: 1.0,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.displayName,
+                          style: MidnightVelvetTokens.bodyMedium.copyWith(
+                            fontWeight: widget.isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: widget.isSelected || _hovered
+                                ? MidnightVelvetTokens.textPrimary
+                                : MidnightVelvetTokens.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Center(
+                  child: ProfileAvatar(
+                    imageUrl: widget.avatarUrl,
+                    size: 22,
+                    fallbackInitials: widget.initials,
+                    borderColor: widget.isSelected
+                        ? MidnightVelvetTokens.velvetCrimson
+                        : MidnightVelvetTokens.borderStrong,
+                    borderWidth: 1.0,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.isExpanded) return content;
+
+    return Tooltip(
+      message: widget.displayName,
+      waitDuration: const Duration(milliseconds: 350),
+      child: content,
+    );
+  }
+}
+
+class _PinnedPlaylistItem extends StatefulWidget {
+  final PlaylistModel playlist;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _PinnedPlaylistItem({
+    required this.playlist,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  State<_PinnedPlaylistItem> createState() => _PinnedPlaylistItemState();
+}
+
+class _PinnedPlaylistItemState extends State<_PinnedPlaylistItem> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = _pressed
+        ? MidnightVelvetTokens.surfaceActive
+        : widget.isSelected || _hovered
+            ? MidnightVelvetTokens.surfaceElevated
+            : Colors.transparent;
+
+    return FocusableActionDetector(
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _pressed ? 75 : 110),
+          curve: Curves.easeOutCubic,
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+            border: Border.all(
+              color: _focused
+                  ? MidnightVelvetTokens.borderFocus
+                  : Colors.transparent,
+              width: _focused ? 2.0 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.queue_music_rounded,
+                size: 14,
+                color: widget.isSelected
+                    ? MidnightVelvetTokens.warmChampagne
+                    : MidnightVelvetTokens.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.playlist.name,
+                  style: MidnightVelvetTokens.bodySmall.copyWith(
+                    color: widget.isSelected || _hovered
+                        ? MidnightVelvetTokens.textPrimary
+                        : MidnightVelvetTokens.textSecondary,
+                    fontWeight:
+                        widget.isSelected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${widget.playlist.songCount}',
+                style: MidnightVelvetTokens.monoTime.copyWith(
+                  fontSize: 10.5,
+                  color: MidnightVelvetTokens.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarKeycap extends StatelessWidget {
+  final String text;
+
+  const _SidebarKeycap({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: MidnightVelvetTokens.surfaceRecessed,
+        borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusXs),
+        border: Border.all(
+          color: MidnightVelvetTokens.borderSubtle,
+          width: 1.0,
+        ),
+      ),
+      child: Text(
+        text,
+        style: MidnightVelvetTokens.monoBadge.copyWith(
+          fontSize: 9.5,
+          color: MidnightVelvetTokens.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarCountBadge extends StatelessWidget {
+  final int count;
+
+  const _SidebarCountBadge({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: MidnightVelvetTokens.surfaceRecessed,
+        borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusXs),
+        border: Border.all(
+          color: MidnightVelvetTokens.borderSubtle,
+          width: 1.0,
+        ),
+      ),
+      child: Text(
+        '$count',
+        style: MidnightVelvetTokens.monoBadge.copyWith(
+          color: MidnightVelvetTokens.textSecondary,
         ),
       ),
     );

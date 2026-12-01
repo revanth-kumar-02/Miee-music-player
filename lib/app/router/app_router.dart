@@ -36,15 +36,20 @@ import '../../features/rooms/presentation/active_room_page.dart';
 import '../../features/wrapped/presentation/wrapped_story_page.dart';
 import '../../features/wrapped/providers/wrapped_providers.dart';
 import '../../features/desktop/presentation/desktop_shell.dart';
+import '../../features/desktop/presentation/views/desktop_session_history_view.dart';
 import '../../features/desktop/presentation/views/desktop_settings_view.dart';
+import '../../features/desktop/presentation/views/studio_now_spinning_view.dart';
+import '../../features/legal/presentation/legal_document_page.dart';
 import '../../shared/widgets/main_app_shell.dart';
 
 bool _isDesktopShellTarget(BuildContext context) {
-  return (!kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.windows ||
-              defaultTargetPlatform == TargetPlatform.linux ||
-              defaultTargetPlatform == TargetPlatform.macOS)) ||
-      MediaQuery.of(context).size.width >= 960;
+  final isNativeDesktop = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+  if (isNativeDesktop) return true;
+  if (!kIsWeb) return false;
+  return (MediaQuery.maybeSizeOf(context)?.width ?? 0) >= 960;
 }
 
 /// Listens to authentication and profile state to trigger router re-evaluation.
@@ -152,6 +157,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/player',
+        redirect: (context, state) =>
+            _isDesktopShellTarget(context) ? '/now-playing' : null,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
           child: const PlayerPage(),
@@ -173,60 +180,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/queue',
+        redirect: (context, state) =>
+            _isDesktopShellTarget(context) ? '/now-playing' : null,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
           child: const QueuePage(),
-          transitionDuration: const Duration(milliseconds: 350),
-          reverseTransitionDuration: const Duration(milliseconds: 300),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position: animation.drive(
-                Tween<Offset>(
-                  begin: const Offset(1.0, 0.0),
-                  end: Offset.zero,
-                ).chain(CurveTween(curve: Curves.easeOutCubic)),
-              ),
-              child: child,
-            );
-          },
-        ),
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: '/settings',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
-          key: state.pageKey,
-          child: Builder(
-            builder: (ctx) => _isDesktopShellTarget(ctx)
-                ? DesktopShell(
-                    currentPath: '/settings',
-                    child: DesktopSettingsView(
-                      onOpenCatalog: () => ctx.go('/home'),
-                    ),
-                  )
-                : const SettingsPage(),
-          ),
-          transitionDuration: const Duration(milliseconds: 350),
-          reverseTransitionDuration: const Duration(milliseconds: 300),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position: animation.drive(
-                Tween<Offset>(
-                  begin: const Offset(1.0, 0.0),
-                  end: Offset.zero,
-                ).chain(CurveTween(curve: Curves.easeOutCubic)),
-              ),
-              child: child,
-            );
-          },
-        ),
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: '/favourite-artists',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
-          key: state.pageKey,
-          child: const FavouriteArtistsPage(),
           transitionDuration: const Duration(milliseconds: 350),
           reverseTransitionDuration: const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -247,9 +205,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) {
           if (_isDesktopShellTarget(context)) {
             return DesktopShell(
-              currentPath: state.matchedLocation,
+              currentPath: state.uri.path,
               child: child,
             );
+          }
+          final path = state.uri.path;
+          if (path == '/favourite-artists' ||
+              path == '/about-miee' ||
+              path == '/legal') {
+            return child;
           }
           return MainAppShell(child: child);
         },
@@ -448,28 +412,160 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/rooms/active',
             builder: (context, state) => const ActiveRoomPage(),
           ),
-        ],
-      ),
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: '/about-miee',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
-          key: state.pageKey,
-          child: const MieeDedicationPage(),
-          transitionDuration: const Duration(milliseconds: 350),
-          reverseTransitionDuration: const Duration(milliseconds: 300),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position: animation.drive(
-                Tween<Offset>(
-                  begin: const Offset(1.0, 0.0),
-                  end: Offset.zero,
-                ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          GoRoute(
+            path: '/settings',
+            pageBuilder: (context, state) {
+              if (_isDesktopShellTarget(context)) {
+                return NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: Builder(
+                    builder: (ctx) => DesktopSettingsView(
+                      onOpenCatalog: () => ctx.go('/home'),
+                    ),
+                  ),
+                );
+              }
+              return CustomTransitionPage<void>(
+                key: state.pageKey,
+                child: const SettingsPage(),
+                transitionDuration: const Duration(milliseconds: 350),
+                reverseTransitionDuration: const Duration(milliseconds: 300),
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                  return SlideTransition(
+                    position: animation.drive(
+                      Tween<Offset>(
+                        begin: const Offset(1.0, 0.0),
+                        end: Offset.zero,
+                      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                    ),
+                    child: child,
+                  );
+                },
+              );
+            },
+          ),
+          GoRoute(
+            path: '/favourite-artists',
+            pageBuilder: (context, state) {
+              if (_isDesktopShellTarget(context)) {
+                return NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: const FavouriteArtistsPage(),
+                );
+              }
+              return CustomTransitionPage<void>(
+                key: state.pageKey,
+                child: const FavouriteArtistsPage(),
+                transitionDuration: const Duration(milliseconds: 350),
+                reverseTransitionDuration: const Duration(milliseconds: 300),
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                  return SlideTransition(
+                    position: animation.drive(
+                      Tween<Offset>(
+                        begin: const Offset(1.0, 0.0),
+                        end: Offset.zero,
+                      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                    ),
+                    child: child,
+                  );
+                },
+              );
+            },
+          ),
+          GoRoute(
+            path: '/about-miee',
+            pageBuilder: (context, state) {
+              if (_isDesktopShellTarget(context)) {
+                return NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: const MieeDedicationPage(),
+                );
+              }
+              return CustomTransitionPage<void>(
+                key: state.pageKey,
+                child: const MieeDedicationPage(),
+                transitionDuration: const Duration(milliseconds: 350),
+                reverseTransitionDuration: const Duration(milliseconds: 300),
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                  return SlideTransition(
+                    position: animation.drive(
+                      Tween<Offset>(
+                        begin: const Offset(1.0, 0.0),
+                        end: Offset.zero,
+                      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                    ),
+                    child: child,
+                  );
+                },
+              );
+            },
+          ),
+          GoRoute(
+            path: '/legal',
+            pageBuilder: (context, state) {
+              final extraTab =
+                  state.extra is LegalTab ? state.extra as LegalTab : null;
+              final queryTab = switch (state.uri.queryParameters['tab']) {
+                'terms' => LegalTab.termsOfService,
+                'licenses' => LegalTab.licenses,
+                'about' => LegalTab.about,
+                'privacy' => LegalTab.privacyPolicy,
+                _ => null,
+              };
+              final initialTab = extraTab ?? queryTab ?? LegalTab.privacyPolicy;
+              final page = LegalDocumentPage(initialTab: initialTab);
+              if (_isDesktopShellTarget(context)) {
+                return NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: page,
+                );
+              }
+              return CustomTransitionPage<void>(
+                key: state.pageKey,
+                child: page,
+                transitionDuration: const Duration(milliseconds: 350),
+                reverseTransitionDuration: const Duration(milliseconds: 300),
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                  return SlideTransition(
+                    position: animation.drive(
+                      Tween<Offset>(
+                        begin: const Offset(1.0, 0.0),
+                        end: Offset.zero,
+                      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                    ),
+                    child: child,
+                  );
+                },
+              );
+            },
+          ),
+          GoRoute(
+            path: '/history',
+            redirect: (context, state) =>
+                !_isDesktopShellTarget(context) ? '/playlists' : null,
+            pageBuilder: (context, state) => NoTransitionPage<void>(
+              key: state.pageKey,
+              child: const DesktopSessionHistoryView(),
+            ),
+          ),
+          GoRoute(
+            path: '/now-playing',
+            redirect: (context, state) =>
+                !_isDesktopShellTarget(context) ? '/player' : null,
+            pageBuilder: (context, state) => NoTransitionPage<void>(
+              key: state.pageKey,
+              child: Builder(
+                builder: (ctx) => StudioNowSpinningView(
+                  onOpenCatalog: () => ctx.go('/home'),
+                ),
               ),
-              child: child,
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

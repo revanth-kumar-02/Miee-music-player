@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../shared/models/music_item.dart';
 import '../data/artwork_cache.dart';
 import '../domain/artwork_query.dart';
@@ -288,8 +289,9 @@ class MieeArtworkImage extends ConsumerWidget {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fallbackBg =
-        isDark ? const Color(0xFF1E1A24) : AppColors.paleConcrete;
+    final fallbackBg = isDark
+        ? MidnightVelvetTokens.artworkFallbackBg
+        : AppColors.paleConcrete;
 
     return ClipRRect(
       borderRadius: radius,
@@ -304,8 +306,12 @@ class MieeArtworkImage extends ConsumerWidget {
 
   Widget _buildPlaceholder(BuildContext context, BorderRadius radius) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fallbackBg =
-        isDark ? const Color(0xFF1E1A24) : AppColors.paleConcrete;
+    final fallbackBg = isDark
+        ? MidnightVelvetTokens.artworkFallbackBg
+        : AppColors.paleConcrete;
+    final iconColor = isDark
+        ? MidnightVelvetTokens.textMuted.withValues(alpha: 0.5)
+        : AppColors.industrialSteel;
 
     return ClipRRect(
       borderRadius: radius,
@@ -313,10 +319,10 @@ class MieeArtworkImage extends ConsumerWidget {
         width: width,
         height: height,
         color: fallbackBg,
-        child: const Center(
+        child: Center(
           child: Icon(
             Icons.music_note_rounded,
-            color: AppColors.industrialSteel,
+            color: iconColor,
             size: 24,
           ),
         ),
@@ -326,8 +332,12 @@ class MieeArtworkImage extends ConsumerWidget {
 
   Widget _buildNeutralFallback(BuildContext context, BorderRadius radius) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fallbackBg =
-        isDark ? const Color(0xFF1E1A24) : AppColors.paleConcrete;
+    final fallbackBg = isDark
+        ? MidnightVelvetTokens.artworkFallbackBg
+        : AppColors.paleConcrete;
+    final iconColor = isDark
+        ? MidnightVelvetTokens.textMuted.withValues(alpha: 0.5)
+        : AppColors.industrialSteel.withValues(alpha: 0.6);
 
     return ClipRRect(
       borderRadius: radius,
@@ -338,7 +348,7 @@ class MieeArtworkImage extends ConsumerWidget {
         child: Center(
           child: Icon(
             Icons.album_rounded,
-            color: AppColors.industrialSteel.withValues(alpha: 0.6),
+            color: iconColor,
             size: (width != null && height != null)
                 ? (width! * 0.4).clamp(16.0, 48.0)
                 : 28.0,

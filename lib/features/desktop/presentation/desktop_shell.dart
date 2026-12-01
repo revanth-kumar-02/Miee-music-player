@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,23 +8,17 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/providers.dart';
 import '../../auth/presentation/auth_controller.dart';
-import '../../library/presentation/artist_detail_page.dart';
-import '../../onboarding/domain/artist_model.dart';
 import '../../search/providers/search_providers.dart';
 import 'views/desktop_crates_view.dart';
 import 'views/desktop_dashboard_view.dart';
 import 'views/desktop_heavy_rotation_view.dart';
 import 'views/desktop_local_library_view.dart';
-import 'views/desktop_master_albums_view.dart';
 import 'views/desktop_search_view.dart';
-import 'views/desktop_session_history_view.dart';
-import 'views/desktop_settings_view.dart';
-import 'views/studio_now_spinning_view.dart';
 import 'widgets/desktop_floating_player.dart';
 import 'widgets/desktop_sidebar.dart';
-import 'widgets/left_console_rail.dart';
 import 'widgets/session_queue_view.dart';
 
+/// Persistent Midnight Velvet desktop application shell driven by GoRouter URI.
 class DesktopShell extends ConsumerStatefulWidget {
   final Widget? child;
   final String? currentPath;
@@ -38,25 +34,18 @@ class DesktopShell extends ConsumerStatefulWidget {
 }
 
 class _DesktopShellState extends ConsumerState<DesktopShell> {
-  // Default to Dashboard strictly reproducing the First Reference Image
-  DesktopNavSection _activeSection = DesktopNavSection.dashboard;
   bool _isQueuePanelOpen = false;
   int _searchFocusRequest = 0;
-  ArtistModel? _selectedArtist;
 
-  void _handleSectionChanged(DesktopNavSection section) {
-    setState(() {
-      _activeSection = section;
-      _selectedArtist = null;
-      if (section == DesktopNavSection.search) {
+  void _goTo(String path, {bool focusSearch = false}) {
+    if (focusSearch) {
+      setState(() {
         _searchFocusRequest++;
-      }
-    });
-    final path = widget.currentPath;
-    if (path != null && path != '/home' && path != '/') {
-      try {
-        context.go('/home');
-      } catch (_) {}
+      });
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null && widget.currentPath != path) {
+      router.go(path);
     }
   }
 
@@ -71,21 +60,40 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: MidnightVelvetTokens.surfaceElevated,
-        title: const Text('Disconnect Session'),
-        content: const Text(
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusLg),
+          side: const BorderSide(color: MidnightVelvetTokens.borderStrong),
+        ),
+        title: Text(
+          'Sign Out',
+          style: MidnightVelvetTokens.sectionTitle,
+        ),
+        content: Text(
           'Sign out of this session and return to the login screen?',
+          style: MidnightVelvetTokens.bodyMedium,
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: MidnightVelvetTokens.textSecondary,
+            ),
             onPressed: () => Navigator.of(dialogCtx).pop(false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: MidnightVelvetTokens.primaryEmber,
+              backgroundColor: MidnightVelvetTokens.velvetCrimson,
+              foregroundColor: MidnightVelvetTokens.onAccent,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  MidnightVelvetTokens.radiusSm,
+                ),
+              ),
             ),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Disconnect'),
+            child: const Text('Sign Out'),
           ),
         ],
       ),
@@ -98,14 +106,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       await ref.read(authControllerProvider.notifier).signOut();
     } catch (_) {}
     if (!mounted) return;
-    try {
-      context.go('/login');
-    } catch (_) {}
+    GoRouter.maybeOf(context)?.go('/login');
   }
 
   void _openSearchWithQuery(String query) {
     ref.read(searchNotifierProvider.notifier).searchNow(query);
-    _handleSectionChanged(DesktopNavSection.search);
+    _goTo('/search', focusSearch: true);
   }
 
   bool _hasEditableFocus() {
@@ -138,7 +144,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     if (event is KeyDownEvent &&
         key == LogicalKeyboardKey.keyK &&
         (hardware.isControlPressed || hardware.isMetaPressed)) {
-      _handleSectionChanged(DesktopNavSection.search);
+      _goTo('/search', focusSearch: true);
       return KeyEventResult.handled;
     }
 
@@ -171,7 +177,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     if (key == LogicalKeyboardKey.arrowRight) {
       final state = ref.read(playerControllerProvider);
       final newPos = state.position + const Duration(seconds: 5);
-      final clamped = newPos > state.duration ? state.duration : newPos;
+      final clamped =
+          newPos > state.duration ? state.duration : newPos;
       ref.read(playerControllerProvider.notifier).seek(clamped);
       return KeyEventResult.handled;
     }
@@ -181,134 +188,156 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _handleKeyEvent,
-      child: Scaffold(
-          backgroundColor: MidnightVelvetTokens.desktopCanvas,
+    final effectivePath = widget.currentPath ?? '/';
+
+    return Theme(
+      data: MidnightVelvetTokens.darkTheme,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _handleKeyEvent,
+        child: Scaffold(
+          backgroundColor: MidnightVelvetTokens.canvasBase,
           body: Column(
             children: [
-              // 1. Primary Split Layout: Solid Sidebar + Stage + Optional Queue
               Expanded(
-                child: Row(
-                  children: [
-                    DesktopSidebar(
-                      activeSection: _activeSection,
-                      onSectionChanged: _handleSectionChanged,
-                      onLogout: _handleDisconnectSession,
-                    ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final isWideSidebar = width >= 1200;
+                    final isDockedQueue = width >= 1080;
+                    final railWidth = isWideSidebar
+                        ? DesktopSidebar.expandedWidth
+                        : (width >= 900
+                            ? DesktopSidebar.compactWidth
+                            : DesktopSidebar.narrowWidth);
+                    final queueWidth = width >= 1200 ? 340.0 : 320.0;
+                    final stage = _resolveStageWidget();
 
-                    // Main Content Stage Area
-                    Expanded(
-                      child: _resolveStageWidget(),
-                    ),
-
-                    // Optional Docked Right Queue Panel
-                    if (_isQueuePanelOpen)
-                      Container(
-                        width: 380,
-                        decoration: const BoxDecoration(
-                          color: MidnightVelvetTokens.desktopSidebar,
-                          border: Border(
-                            left: BorderSide(
-                              color: MidnightVelvetTokens.desktopBorder,
+                    if (isDockedQueue) {
+                      return Row(
+                        children: [
+                          DesktopSidebar(
+                            currentPath: effectivePath,
+                            isExpanded: isWideSidebar,
+                            railWidth: railWidth,
+                            onSearchTap: () =>
+                                _goTo('/search', focusSearch: true),
+                            onLogout: _handleDisconnectSession,
+                          ),
+                          Expanded(child: stage),
+                          if (_isQueuePanelOpen)
+                            SizedBox(
+                              width: queueWidth,
+                              child: SessionQueueView(
+                                onClose: _toggleQueuePanel,
+                                isCompact: width < 1200,
+                              ),
                             ),
+                        ],
+                      );
+                    }
+
+                    final drawerWidth =
+                        math.min(320.0, math.max(240.0, width - railWidth));
+
+                    return Row(
+                      children: [
+                        DesktopSidebar(
+                          currentPath: effectivePath,
+                          isExpanded: false,
+                          railWidth: railWidth,
+                          onSearchTap: () =>
+                              _goTo('/search', focusSearch: true),
+                          onLogout: _handleDisconnectSession,
+                        ),
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(child: stage),
+                              if (_isQueuePanelOpen) ...[
+                                Positioned.fill(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _toggleQueuePanel,
+                                    child: const ColoredBox(
+                                      color: Color(0x9908070A),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  bottom: 0,
+                                  right: 0,
+                                  width: drawerWidth,
+                                  child: SessionQueueView(
+                                    onClose: _toggleQueuePanel,
+                                    isCompact: true,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        child: SessionQueueView(
-                          onClose: _toggleQueuePanel,
-                        ),
-                      ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
-
-              // 2. Integrated Solid Bottom Playback Bar (Reserves its own height)
               DesktopFloatingPlayer(
-                onOpenNowSpinning: () {
-                  setState(() {
-                    _activeSection = DesktopNavSection.nowSpinning;
-                  });
-                },
+                isQueueOpen: _isQueuePanelOpen,
+                currentPath: effectivePath,
                 onToggleQueue: _toggleQueuePanel,
+                onOpenNowSpinning: () {
+                  _goTo(
+                    effectivePath == '/now-playing' ? '/home' : '/now-playing',
+                  );
+                },
               ),
             ],
           ),
         ),
+      ),
     );
   }
 
   Widget _resolveStageWidget() {
-    String? path = widget.currentPath;
-    try {
-      final router = GoRouter.maybeOf(context);
-      if (router != null) {
-        path = router.routerDelegate.currentConfiguration.uri.path;
-      }
-    } catch (_) {}
-    // When mounted on the root dashboard ('/home' or '/'):
-    if (path == '/home' || path == '/') {
-      return _buildActiveSectionStage();
+    // Support standalone widget tests mounting DesktopShell(child: ...) directly.
+    if (widget.currentPath == null && widget.child != null) {
+      return widget.child!;
     }
-    // If an explicit child was provided (e.g. test harness or subroute):
-    if (widget.child != null) {
-      return Theme(
-        data: Theme.of(context).copyWith(
-          scaffoldBackgroundColor: MidnightVelvetTokens.desktopCanvas,
-        ),
-        child: widget.child!,
-      );
-    }
-    // Fallback to active section
-    return _buildActiveSectionStage();
-  }
 
-  Widget _buildActiveSectionStage() {
-    switch (_activeSection) {
-      case DesktopNavSection.dashboard:
-        if (_selectedArtist != null) {
-          final artist = _selectedArtist!;
-          return ArtistDetailPage(
-            key: ValueKey('desktop_artist_${artist.id}'),
-            artistId: artist.id,
-            initialArtist: artist,
-            onBackOverride: () => setState(() => _selectedArtist = null),
-          );
-        }
-        return DesktopDashboardView(
-          onSearchTap: () => _handleSectionChanged(DesktopNavSection.search),
-          onSeeAllContinue: () => setState(() => _activeSection = DesktopNavSection.sessionHistory),
-          onSeeAllArtists: () => setState(() => _activeSection = DesktopNavSection.studioCatalog),
-          onSeeAllMixes: () => setState(() => _activeSection = DesktopNavSection.cratesAndMixes),
-          onProfileTap: () => _handleSectionChanged(DesktopNavSection.settings),
-          onArtistTap: (artist) => setState(() => _selectedArtist = artist),
-        );
-      case DesktopNavSection.cratesAndMixes:
+    final path = widget.currentPath ?? '/';
+    switch (path) {
+      case '/':
+      case '/home':
+        return _buildDashboardView();
+      case '/search':
+        return DesktopSearchView(focusRequestVersion: _searchFocusRequest);
+      case '/local-songs':
+        return const DesktopLocalLibraryView();
+      case '/playlists':
         return DesktopCratesView(
-          onOpenCatalog: () =>
-              _handleSectionChanged(DesktopNavSection.studioCatalog),
+          onOpenCatalog: () => _goTo('/local-songs'),
           onSearchQuery: _openSearchWithQuery,
         );
-      case DesktopNavSection.nowSpinning:
-        return StudioNowSpinningView(
-          onOpenCatalog: () =>
-              _handleSectionChanged(DesktopNavSection.studioCatalog),
-        );
-      case DesktopNavSection.search:
-        return DesktopSearchView(focusRequestVersion: _searchFocusRequest);
-      case DesktopNavSection.heavyRotation:
+      case '/liked-songs':
         return const DesktopHeavyRotationView();
-      case DesktopNavSection.sessionHistory:
-        return const DesktopSessionHistoryView();
-      case DesktopNavSection.studioCatalog:
-        return const DesktopLocalLibraryView();
-      case DesktopNavSection.masterAlbums:
-        return const DesktopMasterAlbumsView();
-      case DesktopNavSection.settings:
-        return DesktopSettingsView(
-          onOpenCatalog: () =>
-              _handleSectionChanged(DesktopNavSection.studioCatalog),
-        );
+      default:
+        return widget.child ?? _buildDashboardView();
     }
+  }
+
+  Widget _buildDashboardView() {
+    return DesktopDashboardView(
+      onSearchTap: () => _goTo('/search', focusSearch: true),
+      onSeeAllContinue: () => _goTo('/history'),
+      onSeeAllArtists: () => _goTo('/local-songs'),
+      onSeeAllMixes: () => _goTo('/playlists'),
+      onProfileTap: () => _goTo('/settings'),
+      onArtistTap: (artist) {
+        final encodedId = Uri.encodeComponent(artist.id.trim());
+        GoRouter.maybeOf(context)?.push('/artist/$encodedId', extra: artist);
+      },
+    );
   }
 }

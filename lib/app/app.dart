@@ -63,18 +63,19 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     debugPrint('STARTUP: MieeApp.build() entered');
     final router = ref.watch(appRouterProvider);
-    final isDesktop = (!kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.windows ||
-                defaultTargetPlatform == TargetPlatform.linux ||
-                defaultTargetPlatform == TargetPlatform.macOS)) ||
-        kIsWeb;
+    final isNativeDesktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux ||
+            defaultTargetPlatform == TargetPlatform.macOS);
 
     return MaterialApp.router(
       title: 'Miee Music Player',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       darkTheme: MidnightVelvetTokens.darkTheme,
-      themeMode: isDesktop ? ThemeMode.light : ThemeMode.system,
+      themeMode: isNativeDesktop
+          ? ThemeMode.dark
+          : (kIsWeb ? ThemeMode.light : ThemeMode.system),
       routerConfig: router,
     );
   }
