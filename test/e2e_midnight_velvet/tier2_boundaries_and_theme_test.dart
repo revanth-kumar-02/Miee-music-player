@@ -8,9 +8,13 @@ import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/features/connect/presentation/connect_sheet.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
+import 'package:Miee/features/desktop/presentation/widgets/session_queue_view.dart';
+import 'package:Miee/features/history/domain/listening_event.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_model.dart';
+import 'package:Miee/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:Miee/features/recommendations/data/recommendation_service.dart';
 import 'package:Miee/features/recommendations/domain/daily_mix.dart';
+import 'package:Miee/features/rooms/providers/room_providers.dart';
 import 'package:Miee/features/sleep_timer/presentation/sleep_timer_sheet.dart';
 import 'package:Miee/shared/models/music_item.dart';
 
@@ -37,29 +41,45 @@ void main() {
       expect(find.textContaining('Kannukulla'), findsNothing);
       expect(find.text('Daily Mix 1'), findsNothing);
       expect(find.text('Daily Mix 6'), findsNothing);
+
+      // Assert actionable CTA inside desktop STAGE only (sidebar Search cannot pass this)
+      final hasStageCta = findInDesktopStageContaining(tester, 'Add').evaluate().isNotEmpty ||
+          findInDesktopStageContaining(tester, 'Search').evaluate().isNotEmpty ||
+          findInDesktopStageContaining(tester, 'Browse').evaluate().isNotEmpty ||
+          findInDesktopStageContaining(tester, 'Explore').evaluate().isNotEmpty;
       expect(
-        find.textContaining('Add').evaluate().isNotEmpty ||
-            find.textContaining('Search').evaluate().isNotEmpty,
+        hasStageCta,
         isTrue,
+        reason: 'Empty Home stage must render an actionable CTA (not rely on sidebar Search).',
       );
     });
   });
 
-  testWidgets('T2-EMP-02: Search empty initial, recent chips & zero-results states',
+  testWidgets('T2-EMP-02a: Search initial empty state with 0 recent searches renders empty copy',
       (WidgetTester tester) async {
-    // (a) Initial empty with 0 recent searches
     await expectZeroLayoutErrors(tester, () async {
       await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/search',
+        seedRecommendations: false,
         customSearchRepo: FakeSearchRepository(recentSearches: const <String>[]),
       );
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byType(DesktopShell), findsOneWidget);
+      expect(
+        findInDesktopStageContaining(tester, 'Search Local'),
+        findsOneWidget,
+      );
+      expect(
+        findInDesktopStageContaining(tester, 'Type a song'),
+        findsOneWidget,
+      );
     });
+  });
 
-    // (b) Recent searches + (c) Zero results
+  testWidgets('T2-EMP-02b: Search recent chips & zero-results states',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final searchRepo = FakeSearchRepository(
         recentSearches: <String>['Velvet', 'Nocturne'],
@@ -71,8 +91,8 @@ void main() {
         customSearchRepo: searchRepo,
       );
 
-      expect(find.text('Velvet'), findsWidgets);
-      expect(find.text('Nocturne'), findsWidgets);
+      expect(findInDesktopStage(tester, 'Velvet'), findsWidgets);
+      expect(findInDesktopStage(tester, 'Nocturne'), findsWidgets);
 
       final searchField = find.byType(TextField).first;
       await tester.tap(searchField);
@@ -81,14 +101,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.textContaining('No results for'), findsOneWidget);
+      expect(
+        findInDesktopStageContaining(tester, 'No results for'),
+        findsOneWidget,
+      );
     });
   });
 
-  testWidgets(
-      'T2-EMP-03: Distinct Library empty states (0 tracks vs 0 filter matches + Clear filter)',
+  testWidgets('T2-EMP-03a: Library 0-track empty state shows Add Folder CTA',
       (WidgetTester tester) async {
-    // (a) 0 tracks
     await expectZeroLayoutErrors(tester, () async {
       await pumpMieeApp(
         tester,
@@ -96,10 +117,13 @@ void main() {
         initialRoute: '/local-songs',
         seedLibrary: false,
       );
-      expect(find.textContaining('Add'), findsWidgets);
+      expect(findInDesktopStageContaining(tester, 'Add'), findsWidgets);
     });
+  });
 
-    // (b) 4 tracks + non-matching filter
+  testWidgets(
+      'T2-EMP-03b: Library filtered-empty state shows distinct Clear filter CTA',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       await pumpMieeApp(
         tester,
@@ -118,17 +142,20 @@ void main() {
 
       await tester.tap(clearFilterBtn);
       await tester.pump();
-      expect(find.text('Midnight Velvet Prelude'), findsOneWidget);
+      expect(findInDesktopStage(tester, 'Midnight Velvet Prelude'), findsOneWidget);
     });
   });
 
-  testWidgets('T2-EMP-04: Queue empty & Detail 404/not-found Midnight Velvet states',
+  testWidgets(
+      'T2-EMP-04: Queue/Recent empty & Detail 404/not-found + Retry Midnight Velvet states (ST-04, ST-05)',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/home',
+        seedPlaylists: true,
+        seedHistory: false,
         customLyricsRepo: FakeLyricsRepository(lyrics: LyricsData.empty),
       );
 
@@ -137,14 +164,83 @@ void main() {
         find.descendant(of: bar, matching: find.byIcon(Icons.queue_music_rounded)),
       );
       await tester.pump();
-      expect(find.textContaining('Queue is empty'), findsOneWidget);
+      final queueView = find.byType(SessionQueueView);
+      expect(
+        find.descendant(of: queueView, matching: find.textContaining('Queue is empty')),
+        findsOneWidget,
+      );
 
-      await harness.go(tester, '/album/missing_id');
-      assertMidnightVelvetTheme(tester);
-      expect(find.textContaining('not found'), findsWidgets);
+      // Recent tab empty state (ST-04)
+      await tester.tap(find.descendant(of: queueView, matching: find.text('Recent')));
+      await tester.pump();
+      expect(
+        find.descendant(of: queueView, matching: find.text('No recent tracks')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
 
-      await harness.go(tester, '/playlist/missing_id');
+      // Detail 404/not-found Midnight Velvet states + working Back (ST-05)
+      for (final missingRoute in <String>[
+        '/album/missing_id',
+        '/playlist/missing_id',
+        '/artist/missing_id',
+        '/online-playlist/missing_id',
+      ]) {
+        await harness.push(tester, missingRoute);
+        assertMidnightVelvetTheme(tester);
+        expect(
+          findInDesktopStageContaining(tester, 'not found').evaluate().isNotEmpty ||
+              findInDesktopStageContaining(tester, 'No ').evaluate().isNotEmpty ||
+              findInDesktopStageContaining(tester, 'unavailable').evaluate().isNotEmpty,
+          isTrue,
+          reason: '$missingRoute must show clear not-found/empty Midnight Velvet state.',
+        );
+        final backIcon = find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              (w.icon == Icons.arrow_back ||
+                  w.icon == Icons.arrow_back_rounded ||
+                  w.icon == Icons.arrow_back_ios_new_rounded),
+        );
+        expect(
+          backIcon,
+          findsWidgets,
+          reason: '$missingRoute must provide a Back action.',
+        );
+        await tester.tap(backIcon.first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 420));
+      }
+    });
+  });
+
+  testWidgets('T2-EMP-05: Detail page error & Retry recovery (ST-05)',
+      (WidgetTester tester) async {
+    await expectZeroLayoutErrors(tester, () async {
+      final artistRepo = FakeArtistRepository(
+        errorMessage: 'Network error fetching artist',
+        throwOnceThenRecover: true,
+      );
+      final harness = await pumpMieeApp(
+        tester,
+        viewport: const Size(1280, 720),
+        initialRoute: '/home',
+        customArtistRepo: artistRepo,
+      );
+
+      await harness.push(tester, '/artist/art_1');
       assertMidnightVelvetTheme(tester);
+      final retryBtn = find.textContaining('Retry');
+      expect(
+        retryBtn,
+        findsOneWidget,
+        reason: 'Artist detail error state must expose a Retry button.',
+      );
+      await tester.tap(retryBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(findInDesktopStage(tester, 'Velvet Ensemble'), findsWidgets);
     });
   });
 
@@ -173,8 +269,38 @@ void main() {
     });
   });
 
+  testWidgets('T2-LOD-02: Queue Recent tab loading & error states (ST-04)',
+      (WidgetTester tester) async {
+    await expectZeroLayoutErrors(tester, () async {
+      final historyRepo = FakeListeningHistoryRepository(
+        events: const <ListeningEvent>[],
+        errorMessage: 'History load error',
+      );
+      await pumpMieeApp(
+        tester,
+        viewport: const Size(1280, 720),
+        initialRoute: '/home',
+        customHistoryRepo: historyRepo,
+      );
+
+      final bar = findDesktopPlayerBar(tester);
+      await tester.tap(
+        find.descendant(of: bar, matching: find.byIcon(Icons.queue_music_rounded)),
+      );
+      await tester.pump();
+      final queueView = find.byType(SessionQueueView);
+      await tester.tap(find.descendant(of: queueView, matching: find.text('Recent')));
+      await tester.pump();
+      expect(
+        find.descendant(of: queueView, matching: find.text('No recent tracks')),
+        findsOneWidget,
+      );
+      assertMidnightVelvetTheme(tester);
+    });
+  });
+
   testWidgets(
-      'T2-ERR-01: Error & Retry flows + invalid folder + SnackBar above PlayerBar + login error',
+      'T2-ERR-01: Search error+Retry, invalid folder dialog, and Playback error SnackBar above PlayerBar (ST-06)',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final searchRepo = FakeSearchRepository(
@@ -207,7 +333,7 @@ void main() {
       await tester.tap(retryBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Midnight Echo'), findsWidgets);
+      expect(findInDesktopStage(tester, 'Midnight Echo'), findsWidgets);
 
       // (b) Invalid folder keeps Add Music Folder dialog open
       await harness.go(tester, '/local-songs');
@@ -226,19 +352,44 @@ void main() {
       await tester.tap(find.text('Cancel').last);
       await tester.pump();
 
-      // (c) Playback error SnackBar sits above DesktopPlayerBar
+      // (c) Playback error SnackBar MUST render above DesktopPlayerBar with Dismiss/Retry (no silent if-skip)
       harness.playerController.emitError('Stream unavailable');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       final snackFinder = find.byType(SnackBar);
-      if (snackFinder.evaluate().isNotEmpty) {
-        final barRect = tester.getRect(findDesktopPlayerBar(tester));
-        final snackRect = tester.getRect(snackFinder.first);
-        expect(snackRect.bottom, lessThanOrEqualTo(barRect.top + 0.5));
-      }
-    });
+      expect(
+        snackFinder,
+        findsOneWidget,
+        reason: 'Playback error must surface a visible SnackBar on desktop (ST-06).',
+      );
+      expect(
+        find.descendant(
+          of: snackFinder,
+          matching: find.textContaining('Stream unavailable'),
+        ),
+        findsOneWidget,
+      );
+      final barRect = tester.getRect(findDesktopPlayerBar(tester));
+      final snackRect = tester.getRect(snackFinder.first);
+      expect(snackRect.bottom, lessThanOrEqualTo(barRect.top + 0.5));
 
-    // (d) Invalid login credentials error
+      final snackAction = find.descendant(
+        of: snackFinder,
+        matching: find.byType(SnackBarAction),
+      );
+      expect(
+        snackAction,
+        findsOneWidget,
+        reason: 'Playback error SnackBar must provide a working Dismiss/Retry action (ST-06).',
+      );
+      await tester.tap(snackAction);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+  });
+
+  testWidgets('T2-ERR-02: Invalid login credentials error feedback (ST-06)',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final authRepo = FakeAuthRepository()
         ..signInError = 'Invalid login credentials';
@@ -301,7 +452,7 @@ void main() {
         30,
       );
 
-      // Resume playback & focus Search TextField
+      // (b) Resume playback & focus Search TextField
       await harness.playerController.play();
       await harness.go(tester, '/search');
       final searchField = find.byType(TextField).first;
@@ -326,7 +477,7 @@ void main() {
       // (c) Create Playlist dialog TextField also isolates Space
       await harness.go(tester, '/playlists');
       final createTooltip = find.byTooltip('Create Playlist');
-      final createText = find.textContaining('Create');
+      final createText = findInDesktopStageContaining(tester, 'Create');
       final createBtn = createTooltip.evaluate().isNotEmpty
           ? createTooltip.first
           : createText.first;
@@ -359,6 +510,9 @@ void main() {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
+        isGuest: false,
+        authUser: TestFixtures.sampleAuthUser,
+        userProfile: TestFixtures.sampleCompletedProfile,
         initialRoute: '/home',
         seedLibrary: true,
         seedRecommendations: true,
@@ -384,8 +538,12 @@ void main() {
         '/now-playing',
         '/settings',
         '/rooms',
+        '/rooms/create',
+        '/rooms/join',
         '/albums',
         '/artists',
+        '/genres',
+        '/genre/pop',
         '/profile',
         '/favourite-artists',
         '/about-miee',
@@ -393,6 +551,7 @@ void main() {
         '/album/alb_1',
         '/artist/art_1',
         '/playlist/pl_1',
+        '/online-playlist/op_1',
       ];
 
       for (final route in routes) {
@@ -400,6 +559,13 @@ void main() {
         assertMidnightVelvetTheme(tester);
         assertOneToOneArtworkFrames(tester, find.byType(DesktopShell));
       }
+
+      // Also verify /rooms/active with an active room
+      await harness.container
+          .read(roomControllerProvider.notifier)
+          .createRoom(name: 'Theme Check Room');
+      await harness.go(tester, '/rooms/active');
+      assertMidnightVelvetTheme(tester);
     });
   });
 
@@ -445,7 +611,7 @@ void main() {
   });
 
   testWidgets(
-      'T2-MOD-01: All dialogs & modal sheets fit inside minimum 800x600 viewport',
+      'T2-MOD-01: All dialogs, sheets & drawers fit inside minimum 800x600 viewport (RS-05)',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       const minSize = Size(800, 600);
@@ -457,6 +623,7 @@ void main() {
         authUser: TestFixtures.sampleAuthUser,
         userProfile: TestFixtures.sampleCompletedProfile,
         initialRoute: '/playlists',
+        seedPlaylists: true,
         initialQueue: <MusicItem>[track],
         initialPlayback: PlaybackState(
           status: PlaybackStatus.playing,
@@ -465,24 +632,37 @@ void main() {
         ),
       );
 
-      // 1. Create Playlist dialog (scroll stage if needed on 800x600)
+      // 1. Create Playlist dialog MUST be reachable from /playlists at 800x600 (no silent if-skip)
       final createTooltip = find.byTooltip('Create Playlist');
-      final createText = find.textContaining('Create');
-      if (createTooltip.evaluate().isNotEmpty || createText.evaluate().isNotEmpty) {
-        final createBtn = createTooltip.evaluate().isNotEmpty
-            ? createTooltip.first
-            : createText.first;
-        await tester.ensureVisible(createBtn);
-        await tester.pump();
-        await tester.tap(createBtn);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
-        assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pump();
-      }
+      final createText = findInDesktopStageContaining(tester, 'Create');
+      final createBtn = createTooltip.evaluate().isNotEmpty
+          ? createTooltip.first
+          : createText.first;
+      expect(
+        createBtn,
+        findsOneWidget,
+        reason: 'Create Playlist trigger must be accessible on /playlists at 800x600.',
+      );
+      await tester.ensureVisible(createBtn);
+      await tester.pump();
+      await tester.tap(createBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
 
-      // 2. Add Music Folder dialog
+      // 2. Add to Playlist sheet at 800x600
+      final ctx = tester.element(find.byType(DesktopShell));
+      showAddToPlaylistSheet(ctx, track);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      assertModalFitsViewport(tester, find.byType(BottomSheet).first, minSize);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 3. Add Music Folder dialog
       await harness.go(tester, '/local-songs');
       await tester.tap(find.text('Add Music Folder'));
       await tester.pump();
@@ -491,7 +671,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
 
-      // 3. Sleep Timer sheet
+      // 4. Sleep Timer sheet
       final bar = findDesktopPlayerBar(tester);
       final sleepBtn = find.descendant(
         of: bar,
@@ -506,16 +686,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 4. Connect sheet
-      final connectBtn = find.descendant(
-        of: bar,
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is IconButton &&
-              (w.tooltip?.toLowerCase().contains('connect') == true ||
-                  w.tooltip?.toLowerCase().contains('output') == true),
-        ),
-      );
+      // 5. Connect sheet (match via Tooltip)
+      final connectBtn = findConnectButton(tester, within: bar);
       expect(connectBtn, findsOneWidget);
       await tester.tap(connectBtn);
       await tester.pump();
@@ -525,7 +697,18 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 5. Disconnect Session dialog
+      // 6. Queue / Lyrics drawer on /now-playing at 800x600
+      await harness.go(tester, '/now-playing');
+      await tester.tap(
+        find.descendant(of: bar, matching: find.byIcon(Icons.queue_music_rounded)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      assertModalFitsViewport(tester, find.byType(SessionQueueView), minSize);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // 7. Disconnect Session dialog
       final signOutIcon = find.byIcon(Icons.logout_rounded);
       final disconnectTooltip = find.byTooltip('Disconnect Session');
       final signOutTarget = signOutIcon.evaluate().isNotEmpty

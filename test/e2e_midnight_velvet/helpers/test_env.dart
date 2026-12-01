@@ -138,24 +138,33 @@ const List<String> _kMockChannelNames = <String>[
 class TestEnvironment {
   final Directory tempDir;
   final HttpOverrides? previousHttpOverrides;
+  final bool keepTempDir;
 
   const TestEnvironment({
     required this.tempDir,
     required this.previousHttpOverrides,
+    this.keepTempDir = false,
   });
 }
 
 /// Initializes an isolated, offline, deterministic widget test environment:
 /// - Disables runtime Google Fonts fetching
 /// - Installs [TestHttpOverrides] for 1x1 PNG responses
-/// - Initializes Hive in a temporary directory & opens all 12 [HiveBoxes]
+/// - Closes any previously open Hive boxes (preventing multi-pump leaks) and
+///   initializes Hive in a temporary directory (or [persistentTempDir] when
+///   testing persistence across restarts) & opens all 12 [HiveBoxes]
 /// - Mocks native plugin [MethodChannel]s
 /// - Sets [debugDefaultTargetPlatformOverride] and viewport dimensions
 /// - Registers `addTearDown` to restore every global and clean up temp files.
+///
+/// NOTE: Always wrap calls in [expectZeroLayoutErrors] (or reset
+/// `debugDefaultTargetPlatformOverride = null` in a `finally` block) so
+/// platform overrides reset before `TestWidgetsFlutterBinding._verifyInvariants`.
 Future<TestEnvironment> initTestEnv(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.windows,
   Size viewport = const Size(1280, 720),
+  Directory? persistentTempDir,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
 
@@ -165,19 +174,25 @@ Future<TestEnvironment> initTestEnv(
   debugDefaultTargetPlatformOverride = platform;
   setViewport(tester, viewport);
 
-  final tempDir = Directory.systemTemp.createTempSync('miee_e2e_');
+  final tempDir =
+      persistentTempDir ?? Directory.systemTemp.createTempSync('miee_e2e_');
   final hiveDir = Directory('${tempDir.path}${Platform.pathSeparator}hive')
-    ..createSync();
+    ..createSync(recursive: true);
   final docsDir = Directory('${tempDir.path}${Platform.pathSeparator}docs')
-    ..createSync();
+    ..createSync(recursive: true);
   final tmpSubDir = Directory('${tempDir.path}${Platform.pathSeparator}tmp')
-    ..createSync();
+    ..createSync(recursive: true);
   final supportDir =
-      Directory('${tempDir.path}${Platform.pathSeparator}support')..createSync();
-  _registerHiveAdapters();
-  Hive.init(hiveDir.path);
-  await _openAllHiveBoxes();
+      Directory('${tempDir.path}${Platform.pathSeparator}support')
+        ..createSync(recursive: true);
+
   await tester.runAsync(() async {
+    try {
+      await Hive.close();
+    } catch (_) {}
+    _registerHiveAdapters();
+    Hive.init(hiveDir.path);
+    await _openAllHiveBoxes(persistToDisk: persistentTempDir != null);
     await _prepareAssetCache();
   });
 
@@ -194,12 +209,15 @@ Future<TestEnvironment> initTestEnv(
   final env = TestEnvironment(
     tempDir: tempDir,
     previousHttpOverrides: previousOverrides,
+    keepTempDir: persistentTempDir != null,
   );
 
   addTearDown(() async {
     debugDefaultTargetPlatformOverride = null;
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
     HttpOverrides.global = env.previousHttpOverrides;
     _clearMethodChannelMocks();
     _clearFakeFontAssetBundle();
@@ -209,17 +227,31 @@ Future<TestEnvironment> initTestEnv(
       } catch (_) {
         // Ignore already-closed Hive errors during teardown.
       }
-      try {
-        if (env.tempDir.existsSync()) {
-          env.tempDir.deleteSync(recursive: true);
+      if (!env.keepTempDir) {
+        try {
+          if (env.tempDir.existsSync()) {
+            env.tempDir.deleteSync(recursive: true);
+          }
+        } catch (_) {
+          // Best-effort temp dir cleanup on Windows file locks.
         }
-      } catch (_) {
-        // Best-effort temp dir cleanup on Windows file locks.
       }
     });
   });
 
   return env;
+}
+
+/// Closes open Hive boxes and unmounts the widget tree cleanly between
+/// simulated app restarts in persistence tests.
+Future<void> closeMieeAppForRestart(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump();
+  await tester.runAsync(() async {
+    try {
+      await Hive.close();
+    } catch (_) {}
+  });
 }
 
 /// Updates the virtual test window size with 1.0 DPR.
@@ -246,25 +278,30 @@ void _registerHiveAdapters() {
   }
 }
 
-Future<void> _openAllHiveBoxes() async {
+Future<void> _openAllHiveBoxes({bool persistToDisk = false}) async {
   await Future.wait<void>([
-    _openBox<TrackHiveModel>(HiveBoxes.favorites),
-    _openBox<PlaylistHiveModel>(HiveBoxes.playlists),
-    _openBox<HistoryEntry>(HiveBoxes.recentlyPlayed),
-    _openBox<int>(HiveBoxes.mostPlayed),
-    _openBox<PlaybackHistoryEntry>(HiveBoxes.playbackHistory),
-    _openBox<QueueSnapshot>(HiveBoxes.queueState),
-    _openBox<String>(HiveBoxes.searchHistory),
-    _openBox<dynamic>(HiveBoxes.preferences),
-    _openBox<dynamic>(HiveBoxes.profile),
-    _openBox<dynamic>(HiveBoxes.offlineQueue),
-    _openBox<dynamic>(HiveBoxes.dailyMixes),
-    _openBox<dynamic>(HiveBoxes.artworkCache),
+    _openBox<TrackHiveModel>(HiveBoxes.favorites, persistToDisk: persistToDisk),
+    _openBox<PlaylistHiveModel>(HiveBoxes.playlists, persistToDisk: persistToDisk),
+    _openBox<HistoryEntry>(HiveBoxes.recentlyPlayed, persistToDisk: persistToDisk),
+    _openBox<int>(HiveBoxes.mostPlayed, persistToDisk: persistToDisk),
+    _openBox<PlaybackHistoryEntry>(HiveBoxes.playbackHistory, persistToDisk: persistToDisk),
+    _openBox<QueueSnapshot>(HiveBoxes.queueState, persistToDisk: persistToDisk),
+    _openBox<String>(HiveBoxes.searchHistory, persistToDisk: persistToDisk),
+    _openBox<dynamic>(HiveBoxes.preferences, persistToDisk: persistToDisk),
+    _openBox<dynamic>(HiveBoxes.profile, persistToDisk: persistToDisk),
+    _openBox<dynamic>(HiveBoxes.offlineQueue, persistToDisk: persistToDisk),
+    _openBox<dynamic>(HiveBoxes.dailyMixes, persistToDisk: persistToDisk),
+    _openBox<dynamic>(HiveBoxes.artworkCache, persistToDisk: persistToDisk),
   ]);
 }
 
-Future<void> _openBox<T>(String name) async {
-  if (!Hive.isBoxOpen(name)) {
+Future<void> _openBox<T>(String name, {bool persistToDisk = false}) async {
+  if (Hive.isBoxOpen(name)) {
+    await Hive.box<T>(name).close();
+  }
+  if (persistToDisk) {
+    await Hive.openBox<T>(name);
+  } else {
     await Hive.openBox<T>(name, bytes: Uint8List(0));
   }
 }
@@ -318,9 +355,54 @@ void _installMethodChannelMocks({
       if (name == 'com.ryanheise.just_audio.methods') {
         return <String, dynamic>{};
       }
+      if (name == 'com.example.miee/music_drop') {
+        switch (call.method) {
+          case 'isSupported':
+            return true;
+          case 'checkPermissions':
+            return <String, dynamic>{
+              'granted': true,
+              'missing': <String>[],
+              'bluetoothEnabled': true,
+              'locationEnabled': true,
+            };
+          case 'isBackgroundServiceRunning':
+            return false;
+          case 'areNotificationsEnabled':
+            return true;
+          case 'getRecoveredTransfers':
+            return <dynamic>[];
+          case 'checkNfcStatus':
+            return 'enabled';
+          case 'requestPermissions':
+          case 'startAdvertising':
+          case 'stopAdvertising':
+          case 'startDiscovery':
+          case 'stopDiscovery':
+          case 'connect':
+          case 'acceptConnection':
+          case 'rejectConnection':
+          case 'disconnect':
+            return true;
+          default:
+            return null;
+        }
+      }
       return null;
     });
   }
+
+  messenger.setMockMessageHandler(
+    'com.example.miee/music_drop_events',
+    (ByteData? message) async {
+      if (message == null) return null;
+      final call = const StandardMethodCodec().decodeMethodCall(message);
+      if (call.method == 'listen' || call.method == 'cancel') {
+        return const StandardMethodCodec().encodeSuccessEnvelope(null);
+      }
+      return null;
+    },
+  );
 }
 
 void _clearMethodChannelMocks() {
@@ -329,6 +411,7 @@ void _clearMethodChannelMocks() {
   for (final name in _kMockChannelNames) {
     messenger.setMockMethodCallHandler(MethodChannel(name), null);
   }
+  messenger.setMockMessageHandler('com.example.miee/music_drop_events', null);
 }
 
 const List<String> _kFontFamilies = <String>[
@@ -549,6 +632,8 @@ Future<void> expectZeroLayoutErrors(
   } finally {
     FlutterError.onError = originalHandler;
     debugDefaultTargetPlatformOverride = null;
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
   }
 
   expect(

@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:Miee/features/auth/providers/auth_providers.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
+import 'package:Miee/features/music_drop/data/music_drop_native_bridge.dart';
+import 'package:Miee/features/music_drop/providers/music_drop_providers.dart';
 import 'package:Miee/features/rooms/providers/room_providers.dart';
 import 'package:Miee/features/settings/presentation/settings_controller.dart';
 import 'package:Miee/features/wrapped/presentation/wrapped_story_page.dart';
@@ -32,10 +36,7 @@ void main() {
       await tester.tap(find.textContaining('Create').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        harness.currentPath,
-        '/rooms/create',
-      );
+      expect(harness.currentPath, '/rooms/create');
       assertMidnightVelvetTheme(tester);
 
       final roomNameField = find.byType(TextField).first;
@@ -44,10 +45,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
 
-      expect(
-        harness.currentPath,
-        '/rooms/active',
-      );
+      expect(harness.currentPath, '/rooms/active');
       expect(
         harness.container.read(roomControllerProvider).activeRoom?.name,
         'Studio Jam',
@@ -71,21 +69,28 @@ void main() {
       await tester.tap(find.textContaining('Join').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        harness.currentPath,
-        '/rooms/active',
-      );
+      expect(harness.currentPath, '/rooms/active');
     });
   });
 
   testWidgets(
-      'T1-SET-01: Settings toggles, speed, cache/history clear & sub-routes stay in Midnight Velvet shell',
+      'T1-SET-01: Settings UI switches, speed dropdown, Rescan, Clear Cache/History, restart persistence & sub-routes',
       (WidgetTester tester) async {
+    final persistentDir = Directory.systemTemp.createTempSync('miee_set_persist_');
+    addTearDown(() {
+      try {
+        if (persistentDir.existsSync()) {
+          persistentDir.deleteSync(recursive: true);
+        }
+      } catch (_) {}
+    });
+
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/settings',
+        persistentTempDir: persistentDir,
         seedLibrary: true,
       );
 
@@ -96,44 +101,77 @@ void main() {
 
       assertMidnightVelvetTheme(tester);
 
-      // Toggle Resume Playback & Gapless Playback via switches
+      // 1. Toggle switches via UI
       final switches = find.byType(Switch);
-      expect(switches, findsWidgets);
+      expect(switches, findsNWidgets(3));
       final initialResume =
           harness.container.read(settingsControllerProvider).resumePlayback;
-      await tester.tap(switches.first);
+      final initialGapless =
+          harness.container.read(settingsControllerProvider).gaplessPlayback;
+      await tester.tap(switches.at(0));
+      await tester.tap(switches.at(1));
       await tester.pump();
       expect(
         harness.container.read(settingsControllerProvider).resumePlayback,
         !initialResume,
       );
+      expect(
+        harness.container.read(settingsControllerProvider).gaplessPlayback,
+        !initialGapless,
+      );
 
-      // Speed update
-      await harness.container
-          .read(settingsControllerProvider.notifier)
-          .updatePlaybackSpeed(1.25);
+      // 2. Speed DropdownButton UI interaction
+      final speedDropdown = find.byType(DropdownButton<double>);
+      expect(speedDropdown, findsOneWidget);
+      await tester.tap(speedDropdown);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('1.25x').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(
         harness.container.read(settingsControllerProvider).playbackSpeed,
         1.25,
       );
 
-      // Clear search history
-      final clearHistoryBtn = find.textContaining('Clear Search History');
-      if (clearHistoryBtn.evaluate().isNotEmpty) {
-        await tester.dragUntilVisible(
-          clearHistoryBtn.first,
-          find.byType(Scrollable).first,
-          const Offset(0, -250),
-        );
-        await tester.tap(clearHistoryBtn.first);
-        await tester.pump();
-      } else {
-        await harness.container.read(searchHistoryProvider.notifier).clearAll();
-      }
-      expect(harness.container.read(searchHistoryProvider), isEmpty);
+      // 3. Rescan Now UI button
+      final stageScrollable = findDesktopStageScrollable(tester);
+      final rescanBtn = find.text('Rescan Now');
+      expect(rescanBtn, findsOneWidget);
+      await tester.dragUntilVisible(
+        rescanBtn,
+        stageScrollable,
+        const Offset(0, -200),
+      );
+      final beforeScan = harness.mediaRepository.scanCount;
+      await tester.tap(rescanBtn);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(harness.mediaRepository.scanCount, greaterThan(beforeScan));
 
-      // Sub-routes render inside DesktopShell in Midnight Velvet
+      // 4. Clear Artwork Cache & Clear Search History UI buttons (no .notifier fallback)
+      final clearButtons = findInDesktopStage(tester, 'Clear');
+      expect(clearButtons, findsNWidgets(2));
+
+      await tester.dragUntilVisible(
+        clearButtons.at(0),
+        stageScrollable,
+        const Offset(0, -200),
+      );
+      await tester.tap(clearButtons.at(0));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.textContaining('Artwork cache cleared'), findsOneWidget);
+
+      await tester.dragUntilVisible(
+        clearButtons.at(1),
+        stageScrollable,
+        const Offset(0, -200),
+      );
+      await tester.tap(clearButtons.at(1));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(harness.container.read(searchHistoryProvider), isEmpty);
+      expect(find.textContaining('0 saved queries'), findsOneWidget);
+
+      // 5. Sub-routes render inside DesktopShell in Midnight Velvet
       for (final subRoute in <String>[
         '/favourite-artists',
         '/about-miee',
@@ -143,13 +181,35 @@ void main() {
         await harness.go(tester, subRoute);
         assertMidnightVelvetTheme(tester);
       }
+
+      // 6. Verify Settings persist across simulated app restart (FN-10)
+      await closeMieeAppForRestart(tester);
+      final restarted = await pumpMieeApp(
+        tester,
+        viewport: const Size(1280, 720),
+        initialRoute: '/settings',
+        persistentTempDir: persistentDir,
+        seedLibrary: true,
+      );
+      expect(
+        restarted.container.read(settingsControllerProvider).resumePlayback,
+        !initialResume,
+      );
+      expect(
+        restarted.container.read(settingsControllerProvider).gaplessPlayback,
+        !initialGapless,
+      );
+      expect(
+        restarted.container.read(settingsControllerProvider).playbackSpeed,
+        1.25,
+      );
+      expect(restarted.container.read(searchHistoryProvider), isEmpty);
     });
   });
 
   testWidgets(
-      'T1-AUT-01: Splash dark launch, Login/Guest, Onboarding & Wrapped eligibility gate',
+      'T1-AUT-01: Splash dark launch, Login & Register Midnight Velvet theme & Guest entry',
       (WidgetTester tester) async {
-    // (a) Cold launch SplashPage -> /login after 2600ms
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
@@ -159,38 +219,19 @@ void main() {
         initialRoute: '/',
       );
 
-      final splashScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(
-        splashScaffold.backgroundColor?.toARGB32(),
-        MidnightVelvetExpect.canvasBase.toARGB32(),
-      );
+      assertAuthOrOnboardingDarkTheme(tester);
 
       await tester.pump(const Duration(milliseconds: 2600));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
 
-      expect(
-        harness.currentPath,
-        '/login',
-      );
-      final loginScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(
-        loginScaffold.backgroundColor?.toARGB32(),
-        isNot(MidnightVelvetExpect.vanillaCreamArgb),
-      );
+      expect(harness.currentPath, '/login');
+      assertAuthOrOnboardingDarkTheme(tester);
 
-      // Navigate to /register and verify Midnight Velvet non-cream styling
+      // Navigate to /register and verify Midnight Velvet dark styling
       await harness.push(tester, '/register');
-      expect(
-        harness.currentPath,
-        '/register',
-      );
-      final registerScaffold =
-          tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(
-        registerScaffold.backgroundColor?.toARGB32(),
-        isNot(MidnightVelvetExpect.vanillaCreamArgb),
-      );
+      expect(harness.currentPath, '/register');
+      assertAuthOrOnboardingDarkTheme(tester);
       expect(find.byType(TextField), findsWidgets);
       await harness.pop(tester);
 
@@ -199,13 +240,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(harness.container.read(guestModeProvider), isTrue);
-      expect(
-        harness.currentPath,
-        '/home',
-      );
+      expect(harness.currentPath, '/home');
     });
+  });
 
-    // (b) Onboarding -> select 3 artists -> /home
+  testWidgets(
+      'T1-AUT-02: Onboarding Midnight Velvet dark theme & 3-artist selection flow',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
@@ -216,12 +257,7 @@ void main() {
         initialRoute: '/onboarding',
       );
 
-      final onboardingScaffold =
-          tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(
-        onboardingScaffold.backgroundColor?.toARGB32(),
-        isNot(MidnightVelvetExpect.vanillaCreamArgb),
-      );
+      assertAuthOrOnboardingDarkTheme(tester);
 
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -242,13 +278,12 @@ void main() {
       await tester.tap(find.textContaining('Continue').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        harness.currentPath,
-        '/home',
-      );
+      expect(harness.currentPath, '/home');
     });
+  });
 
-    // (c) Wrapped eligibility gate: ineligible -> /home; eligible -> WrappedStoryPage
+  testWidgets('T1-AUT-03: Wrapped eligibility gate redirects ineligible user to /home',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final ineligibleHarness = await pumpMieeApp(
         tester,
@@ -256,12 +291,12 @@ void main() {
         initialRoute: '/wrapped',
         wrappedEligible: false,
       );
-      expect(
-        ineligibleHarness.currentPath,
-        '/home',
-      );
+      expect(ineligibleHarness.currentPath, '/home');
     });
+  });
 
+  testWidgets('T1-AUT-04: Wrapped eligible user opens WrappedStoryPage',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       await pumpMieeApp(
         tester,
@@ -270,6 +305,33 @@ void main() {
         wrappedEligible: true,
       );
       expect(find.byType(WrappedStoryPage), findsOneWidget);
+    });
+  });
+
+  testWidgets(
+      'T1-DRP-01: Feature #16 Music Drop gracefully reports unsupported on Desktop without crashing',
+      (WidgetTester tester) async {
+    await expectZeroLayoutErrors(tester, () async {
+      final harness = await pumpMieeApp(
+        tester,
+        platform: TargetPlatform.windows,
+        viewport: const Size(1280, 720),
+        initialRoute: '/home',
+      );
+
+      final bridge = MusicDropNativeBridge();
+      expect(await bridge.isSupported(), isFalse);
+      final perms = await bridge.checkPermissions();
+      expect(perms['granted'], isFalse);
+      expect(perms['missing'], contains('unsupported_platform'));
+
+      // Reading controller on Windows must settle cleanly with isSupported == false
+      final dropState = harness.container.read(musicDropControllerProvider);
+      expect(dropState.isSupported, isFalse);
+
+      // Attempting unknown/Android-only /music-drop route on desktop must not crash
+      await harness.go(tester, '/music-drop');
+      expect(tester.takeException(), isNull);
     });
   });
 }

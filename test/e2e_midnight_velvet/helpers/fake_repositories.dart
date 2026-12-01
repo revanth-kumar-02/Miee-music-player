@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart' hide PlaybackState;
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
@@ -12,6 +13,7 @@ import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/preloading/next_track_preloader.dart';
 import 'package:Miee/core/audio/queue_manager.dart';
 import 'package:Miee/core/network/network_request_coordinator.dart';
+import 'package:Miee/core/storage/hive_boxes.dart';
 import 'package:Miee/core/sync/network_monitor.dart';
 import 'package:Miee/core/sync/offline_operation.dart';
 import 'package:Miee/core/sync/sync_manager.dart';
@@ -1006,12 +1008,15 @@ class FakeArtistRepository implements ArtistRepository {
   List<ArtistAlbum> albums;
   List<ArtistTopTrack> topTracks;
   String? errorMessage;
+  bool throwOnceThenRecover;
+  int _detailCalls = 0;
 
   FakeArtistRepository({
     List<ArtistModel>? artists,
     List<ArtistAlbum>? albums,
     List<ArtistTopTrack>? topTracks,
     this.errorMessage,
+    this.throwOnceThenRecover = false,
   })  : artists = List<ArtistModel>.from(
           artists ?? TestFixtures.sampleOnlineArtists,
         ),
@@ -1040,6 +1045,17 @@ class FakeArtistRepository implements ArtistRepository {
               ],
         );
 
+  void _maybeThrowForDetail() {
+    _detailCalls++;
+    if (errorMessage != null) {
+      if (throwOnceThenRecover && _detailCalls > 1) {
+        errorMessage = null;
+      } else {
+        throw Exception(errorMessage);
+      }
+    }
+  }
+
   @override
   Future<List<ArtistModel>> getPopularArtists({String? language}) async {
     if (errorMessage != null) throw Exception(errorMessage);
@@ -1067,21 +1083,27 @@ class FakeArtistRepository implements ArtistRepository {
 
   @override
   Future<List<ArtistModel>> getRelatedArtists(String artistId) async {
+    if (errorMessage != null) throw Exception(errorMessage);
     return artists.where((a) => a.id != artistId).toList();
   }
 
   @override
   Future<ArtistModel?> getArtistDetails(String artistId) async {
-    return artists.where((a) => a.id == artistId).firstOrNull ??
-        artists.firstOrNull;
+    _maybeThrowForDetail();
+    return artists.where((a) => a.id == artistId).firstOrNull;
   }
 
   @override
-  Future<List<ArtistAlbum>> getArtistAlbums(String artistId) async => albums;
+  Future<List<ArtistAlbum>> getArtistAlbums(String artistId) async {
+    if (errorMessage != null) throw Exception(errorMessage);
+    return albums;
+  }
 
   @override
-  Future<List<ArtistTopTrack>> getArtistTopTracks(String artistId) async =>
-      topTracks;
+  Future<List<ArtistTopTrack>> getArtistTopTracks(String artistId) async {
+    if (errorMessage != null) throw Exception(errorMessage);
+    return topTracks;
+  }
 
   @override
   List<String> getSupportedLanguages() => const <String>[
@@ -1099,11 +1121,14 @@ class FakeYouTubeRepository extends YouTubeRepository {
   List<YouTubeVideo> videos;
   List<OnlinePlaylist> playlists;
   String? errorMessage;
+  bool throwOnceThenRecover;
+  int _playlistCalls = 0;
 
   FakeYouTubeRepository({
     List<YouTubeVideo>? videos,
     List<OnlinePlaylist>? playlists,
     this.errorMessage,
+    this.throwOnceThenRecover = false,
   })  : videos = List<YouTubeVideo>.from(
           videos ?? TestFixtures.sampleYouTubeVideos,
         ),
@@ -1138,6 +1163,7 @@ class FakeYouTubeRepository extends YouTubeRepository {
     List<String> preferredLanguages = const <String>[],
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
+    if (errorMessage != null) throw Exception(errorMessage);
     return videos.take(limit).toList();
   }
 
@@ -1158,7 +1184,15 @@ class FakeYouTubeRepository extends YouTubeRepository {
     String playlistId, {
     int limit = 50,
   }) async {
-    if (errorMessage != null) throw Exception(errorMessage);
+    _playlistCalls++;
+    if (errorMessage != null) {
+      if (throwOnceThenRecover && _playlistCalls > 1) {
+        errorMessage = null;
+      } else {
+        throw Exception(errorMessage);
+      }
+    }
+    if (playlistId == 'missing_id') return const <YouTubeVideo>[];
     return videos.take(limit).toList();
   }
 
@@ -1218,8 +1252,18 @@ class FakeSearchRepository extends SearchRepository {
           playbackSourceResolver: PlaybackSourceResolver(),
         );
 
+  List<String> get initialRecentSearches =>
+      List<String>.unmodifiable(_recentSearches);
+
   @override
-  List<String> getRecentSearches() => List<String>.unmodifiable(_recentSearches);
+  List<String> getRecentSearches() {
+    if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
+      return List<String>.unmodifiable(
+        Hive.box<String>(HiveBoxes.searchHistory).values.toList().reversed,
+      );
+    }
+    return List<String>.unmodifiable(_recentSearches);
+  }
 
   @override
   Future<void> addRecentSearch(String query) async {
@@ -1228,16 +1272,40 @@ class FakeSearchRepository extends SearchRepository {
     _recentSearches
       ..removeWhere((q) => q.toLowerCase() == trimmed.toLowerCase())
       ..insert(0, trimmed);
+    if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
+      final box = Hive.box<String>(HiveBoxes.searchHistory);
+      final existingKey = box.keys.cast<dynamic>().firstWhere(
+        (k) => box.get(k)?.toLowerCase() == trimmed.toLowerCase(),
+        orElse: () => null,
+      );
+      if (existingKey != null) {
+        await box.delete(existingKey);
+      }
+      await box.add(trimmed);
+    }
   }
 
   @override
   Future<void> removeRecentSearch(String query) async {
     _recentSearches.removeWhere((q) => q == query);
+    if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
+      final box = Hive.box<String>(HiveBoxes.searchHistory);
+      final existingKey = box.keys.cast<dynamic>().firstWhere(
+        (k) => box.get(k) == query,
+        orElse: () => null,
+      );
+      if (existingKey != null) {
+        await box.delete(existingKey);
+      }
+    }
   }
 
   @override
   Future<void> clearRecentSearches() async {
     _recentSearches.clear();
+    if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
+      await Hive.box<String>(HiveBoxes.searchHistory).clear();
+    }
   }
 
   @override
@@ -1426,9 +1494,12 @@ class FakeArtworkResolver extends ArtworkResolver {
 
 class FakeListeningHistoryRepository implements ListeningHistoryRepository {
   final List<ListeningEvent> events;
+  String? errorMessage;
 
-  FakeListeningHistoryRepository({List<ListeningEvent>? events})
-      : events = List<ListeningEvent>.from(events ?? const <ListeningEvent>[]);
+  FakeListeningHistoryRepository({
+    List<ListeningEvent>? events,
+    this.errorMessage,
+  }) : events = List<ListeningEvent>.from(events ?? const <ListeningEvent>[]);
 
   @override
   Future<void> recordListeningEvent({

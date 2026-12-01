@@ -20,9 +20,9 @@ import 'helpers/opaque_assertions.dart';
 import 'helpers/test_env.dart';
 
 void main() {
-  testWidgets('T1-SHL-01: DesktopShell 7 primary routes, footer & URI sync', (
-    WidgetTester tester,
-  ) async {
+  testWidgets(
+      'T1-SHL-01: DesktopShell 7 primary routes, footer, active highlight, guest Sign In & URI sync',
+      (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
@@ -35,50 +35,62 @@ void main() {
       expect(find.byTooltip('System Info & Diagnostics'), findsNothing);
       expect(find.text('System Info & Diagnostics'), findsNothing);
 
-      final destinations = <({Finder Function() finder, String label, String expectedPath})>[
+      final destinations = <({
+        Finder Function() finder,
+        String activeLabel,
+        String expectedPath,
+      })>[
         (
           finder: () => find.descendant(of: sidebar, matching: find.text('Search')),
-          label: 'Search',
+          activeLabel: 'Search',
           expectedPath: '/search',
         ),
         (
           finder: () => find.descendant(of: sidebar, matching: find.text('Library')),
-          label: 'Library',
+          activeLabel: 'Library',
           expectedPath: '/local-songs',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.text('Playlists & Mixes')),
-          label: 'Playlists & Mixes',
+          finder: () =>
+              find.descendant(of: sidebar, matching: find.text('Playlists & Mixes')),
+          activeLabel: 'Playlists & Mixes',
           expectedPath: '/playlists',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.text('Favorites')),
-          label: 'Favorites',
+          finder: () =>
+              find.descendant(of: sidebar, matching: find.text('Favorites')),
+          activeLabel: 'Favorites',
           expectedPath: '/liked-songs',
         ),
         (
           finder: () => find.descendant(of: sidebar, matching: find.text('History')),
-          label: 'History',
+          activeLabel: 'History',
           expectedPath: '/history',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.text('Listen Together')),
-          label: 'Listen Together',
+          finder: () =>
+              find.descendant(of: sidebar, matching: find.text('Listen Together')),
+          activeLabel: 'Listen Together',
           expectedPath: '/rooms',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.text('Listen Now')),
-          label: 'Listen Now',
+          finder: () =>
+              find.descendant(of: sidebar, matching: find.text('Listen Now')),
+          activeLabel: 'Listen Now',
           expectedPath: '/home',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.textContaining('Profile')),
-          label: 'Profile',
+          finder: () => find.descendant(
+            of: sidebar,
+            matching: find.textContaining('Profile'),
+          ),
+          activeLabel: 'Guest Profile',
           expectedPath: '/profile',
         ),
         (
-          finder: () => find.descendant(of: sidebar, matching: find.text('Settings')),
-          label: 'Settings',
+          finder: () =>
+              find.descendant(of: sidebar, matching: find.text('Settings')),
+          activeLabel: 'Settings',
           expectedPath: '/settings',
         ),
       ];
@@ -88,22 +100,34 @@ void main() {
         expect(
           target,
           findsOneWidget,
-          reason: 'Expected sidebar destination "${dest.label}" to be visible.',
+          reason:
+              'Expected sidebar destination "${dest.activeLabel}" to be visible.',
         );
         await tester.tap(target);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 420));
 
-        expect(
-          harness.currentPath,
-          dest.expectedPath,
-        );
+        expect(harness.currentPath, dest.expectedPath);
         expect(find.byType(DesktopShell), findsOneWidget);
+        assertSidebarActiveItem(tester, sidebar, dest.activeLabel);
       }
+
+      // Guest Sign In sidebar action exits guest mode and routes to /login
+      final signInBtn = find.descendant(
+        of: sidebar,
+        matching: find.text('Sign In'),
+      );
+      expect(signInBtn, findsOneWidget);
+      await tester.tap(signInBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(harness.container.read(guestModeProvider), isFalse);
+      expect(harness.currentPath, '/login');
     });
   });
 
-  testWidgets('T1-SHL-02: Pinned playlists in rail & detail routes inside shell',
+  testWidgets(
+      'T1-SHL-02: Pinned playlists highlight, deep detail routes & UI Back navigation inside shell',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
@@ -123,33 +147,53 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
 
-      expect(
-        harness.currentPath,
-        '/playlist/pl_1',
-      );
+      expect(harness.currentPath, '/playlist/pl_1');
       expect(find.byType(DesktopShell), findsOneWidget);
+      assertSidebarActiveItem(tester, sidebar, 'Evening Pressings');
 
-      const detailRoutes = <String>[
-        '/album/alb_1',
-        '/artist/art_1',
-        '/online-playlist/op_1',
-        '/favourite-artists',
-        '/about-miee',
-        '/legal',
+      final detailRoutes = <({String route, String expectedSidebarSection})>[
+        (route: '/album/alb_1', expectedSidebarSection: 'Library'),
+        (route: '/artist/art_1', expectedSidebarSection: 'Library'),
+        (
+          route: '/online-playlist/op_1',
+          expectedSidebarSection: 'Playlists & Mixes',
+        ),
+        (route: '/favourite-artists', expectedSidebarSection: 'Settings'),
+        (route: '/about-miee', expectedSidebarSection: 'Settings'),
+        (route: '/legal', expectedSidebarSection: 'Settings'),
       ];
 
-      for (final route in detailRoutes) {
-        await harness.push(tester, route);
-        expect(
-          harness.currentPath,
-          route,
-        );
+      for (final entry in detailRoutes) {
+        await harness.push(tester, entry.route);
+        expect(harness.currentPath, entry.route);
         expect(
           find.byType(DesktopShell),
           findsOneWidget,
-          reason: 'Route $route must render inside DesktopShell.',
+          reason: 'Route ${entry.route} must render inside DesktopShell.',
         );
-        await harness.pop(tester);
+        assertSidebarActiveItem(tester, sidebar, entry.expectedSidebarSection);
+
+        // Verify UI back button exists and navigates back cleanly
+        final backBtn = find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              (w.icon == Icons.arrow_back ||
+                  w.icon == Icons.arrow_back_rounded ||
+                  w.icon == Icons.arrow_back_ios_new_rounded),
+        );
+        expect(
+          backBtn,
+          findsWidgets,
+          reason: 'Detail route ${entry.route} must provide a UI back button.',
+        );
+        await tester.tap(backBtn.first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 420));
+        expect(
+          harness.currentPath,
+          '/playlist/pl_1',
+          reason: 'UI back button on ${entry.route} must return to /playlist/pl_1.',
+        );
       }
     });
   });
@@ -189,10 +233,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(
-        harness.currentPath,
-        '/home',
-      );
+      expect(harness.currentPath, '/home');
 
       await tester.tap(signOutBtn);
       await tester.pump();
@@ -216,15 +257,12 @@ void main() {
         PlaybackStatus.idle,
       );
       expect(harness.container.read(guestModeProvider), isFalse);
-      expect(
-        harness.currentPath,
-        '/login',
-      );
+      expect(harness.currentPath, '/login');
     });
   });
 
   testWidgets(
-      'T1-PLY-01: Bottom player bar transport, repeat, shuffle, favorite, volume & seek',
+      'T1-PLY-01: Bottom player bar transport, repeat, shuffle, favorite, volume slider & seek',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final queueTracks = <MusicItem>[
@@ -245,6 +283,10 @@ void main() {
       );
 
       final bar = findDesktopPlayerBar(tester);
+
+      // Verify formatted timecodes
+      expect(find.descendant(of: bar, matching: find.text('0:40')), findsOneWidget);
+      expect(find.descendant(of: bar, matching: find.text('3:20')), findsOneWidget);
 
       // 1. Pause & Play
       final pauseBtn = find.descendant(
@@ -347,7 +389,7 @@ void main() {
       await tester.pump();
       expect(harness.container.read(favoritesProvider), isNotEmpty);
 
-      // 6. Mute toggle
+      // 6. Mute -> Unmute -> Volume Slider interaction
       final volumeBtn = find.descendant(
         of: bar,
         matching: find.byWidgetPredicate(
@@ -364,18 +406,35 @@ void main() {
       await tester.pump();
       expect(harness.container.read(playerControllerProvider).volume, 0.0);
 
-      // 7. Scrubber tap near 50%
+      await tester.tap(volumeBtn);
+      await tester.pump();
+      expect(
+        harness.container.read(playerControllerProvider).volume,
+        greaterThan(0.0),
+      );
+
+      final volumeSlider = find.descendant(
+        of: bar,
+        matching: find.byType(Slider),
+      );
+      expect(volumeSlider, findsOneWidget);
+      final sliderRect = tester.getRect(volumeSlider);
+      await tester.tapAt(
+        Offset(sliderRect.left + sliderRect.width * 0.3, sliderRect.center.dy),
+      );
+      await tester.pump();
+      expect(
+        harness.container.read(playerControllerProvider).volume,
+        inInclusiveRange(0.1, 0.6),
+      );
+
+      // 7. Scrubber tap near 50% (require DiscreteWaveformScrubber directly)
       final scrubber = find.descendant(
         of: bar,
         matching: find.byType(DiscreteWaveformScrubber),
       );
-      final seekTarget = scrubber.evaluate().isNotEmpty
-          ? scrubber
-          : find.descendant(
-              of: bar,
-              matching: find.byType(GestureDetector),
-            ).first;
-      final rect = tester.getRect(seekTarget);
+      expect(scrubber, findsOneWidget);
+      final rect = tester.getRect(scrubber);
       await tester.tapAt(rect.center);
       await tester.pump();
       expect(
@@ -424,15 +483,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Connect / Audio Output button opens ConnectSheet (not fake StudioAudioOutputModal)
-      final connectBtn = find.descendant(
-        of: bar,
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is IconButton &&
-              (w.tooltip?.toLowerCase().contains('connect') == true ||
-                  w.tooltip?.toLowerCase().contains('output') == true),
-        ),
-      );
+      final connectBtn = findConnectButton(tester, within: bar);
       expect(connectBtn, findsOneWidget);
       await tester.tap(connectBtn);
       await tester.pump();
@@ -460,16 +511,13 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        harness.currentPath,
-        '/now-playing',
-      );
+      expect(harness.currentPath, '/now-playing');
       expect(find.byType(DesktopShell), findsOneWidget);
     });
   });
 
   testWidgets(
-      'T1-NP-01: Now Playing 2-pane stage, synced lyrics, artist nav & <1080 toggle',
+      'T1-NP-01: Now Playing 2-pane stage, transport, waveform seek, synced lyrics, artist nav & <1080 toggle',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final track = TestFixtures.sampleOnlineTracks.first;
@@ -500,6 +548,41 @@ void main() {
         findsOneWidget,
       );
 
+      // Stage transport & waveform seek inside Now Playing (excluding bottom bar)
+      final barElems = findDesktopPlayerBar(tester).evaluate().toSet();
+      Finder stageOnly(Finder base) {
+        return find.byElementPredicate((elem) {
+          if (!base.evaluate().contains(elem)) return false;
+          var insideBar = false;
+          elem.visitAncestorElements((ancestor) {
+            if (barElems.contains(ancestor)) {
+              insideBar = true;
+              return false;
+            }
+            return true;
+          });
+          return !insideBar;
+        });
+      }
+
+      final stageScrubber = stageOnly(find.byType(DiscreteWaveformScrubber));
+      expect(stageScrubber, findsOneWidget);
+      await tester.tapAt(tester.getRect(stageScrubber).center);
+      await tester.pump();
+      expect(
+        harness.container.read(playerControllerProvider).position.inSeconds,
+        greaterThan(60),
+      );
+
+      final stagePause = stageOnly(find.byIcon(Icons.pause_rounded));
+      expect(stagePause, findsOneWidget);
+      await tester.tap(stagePause.first);
+      await tester.pump();
+      expect(
+        harness.container.read(playerControllerProvider).status,
+        PlaybackStatus.paused,
+      );
+
       // Switch to Up Next tab
       await tester.tap(find.text('Up Next'));
       await tester.pump();
@@ -509,10 +592,7 @@ void main() {
       await tester.tap(find.text(track.artist).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        harness.currentPath,
-        startsWith('/artist/'),
-      );
+      expect(harness.currentPath, startsWith('/artist/'));
 
       await harness.pop(tester);
 
@@ -529,7 +609,7 @@ void main() {
   });
 
   testWidgets(
-      'T1-QUE-01: Queue drawer tabs, honest LOCAL/STREAM tags, reorder, remove, clear & Esc',
+      'T1-QUE-01: Queue drawer tabs (Up Next/Recent/Lyrics), LOCAL/STREAM tags, UI reorder, remove, clear & Esc',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final queueTracks = <MusicItem>[
@@ -549,6 +629,7 @@ void main() {
           status: PlaybackStatus.playing,
           currentTrack: queueTracks.first,
           duration: const Duration(minutes: 3, seconds: 20),
+          position: const Duration(seconds: 16),
         ),
       );
 
@@ -558,22 +639,51 @@ void main() {
       );
       await tester.pump();
 
+      final queueView = find.byType(SessionQueueView);
+      expect(queueView, findsOneWidget);
+
       // Honest LOCAL / STREAM tags; zero fake bitrates
-      expect(find.text('LOCAL'), findsWidgets);
-      expect(find.text('STREAM'), findsWidgets);
+      expect(
+        find.descendant(of: queueView, matching: find.text('LOCAL')),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: queueView, matching: find.text('STREAM')),
+        findsWidgets,
+      );
       expect(find.textContaining('24/96'), findsNothing);
       expect(find.textContaining('AAC 160K'), findsNothing);
 
-      // Check Recent tab and back to Up Next
-      await tester.tap(find.text('Recent'));
+      // Check Recent tab scoped strictly to SessionQueueView
+      await tester.tap(
+        find.descendant(of: queueView, matching: find.text('Recent')),
+      );
       await tester.pump();
-      expect(find.text('Midnight Echo'), findsWidgets);
-      await tester.tap(find.textContaining('Up Next'));
+      expect(
+        find.descendant(of: queueView, matching: find.text('Midnight Echo')),
+        findsWidgets,
+      );
+
+      // Check Lyrics tab scoped strictly to SessionQueueView
+      await tester.tap(
+        find.descendant(of: queueView, matching: find.text('Lyrics')),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: queueView,
+          matching: find.text('First velvet note in the quiet room'),
+        ),
+        findsOneWidget,
+      );
+
+      // Return to Up Next tab
+      await tester.tap(
+        find.descendant(of: queueView, matching: find.textContaining('Up Next')),
+      );
       await tester.pump();
 
       // Tap track 2 inside SessionQueueView to jump playback
-      final queueView = find.byType(SessionQueueView);
-      expect(queueView, findsOneWidget);
       await tester.tap(
         find.descendant(of: queueView, matching: find.text('Midnight Echo')).first,
       );
@@ -583,14 +693,37 @@ void main() {
         queueTracks[1].id,
       );
 
-      // Reorder via ReorderableListView / controller + Clear queue + Esc
-      await harness.container
-          .read(playerControllerProvider.notifier)
-          .reorderQueue(2, 1);
+      // UI drag-reorder via ReorderableDragStartListener (item 2 -> index 1)
+      final dragHandles = find.descendant(
+        of: queueView,
+        matching: find.byType(ReorderableDragStartListener),
+      );
+      expect(dragHandles, findsNWidgets(3));
+      final handle2Rect = tester.getRect(dragHandles.at(2));
+      final handle1Rect = tester.getRect(dragHandles.at(1));
+      await tester.drag(
+        dragHandles.at(2),
+        Offset(0, handle1Rect.center.dy - handle2Rect.center.dy - 10),
+      );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(harness.queueManager.queue[1].id, queueTracks[2].id);
 
-      final clearBtn = find.byTooltip('Clear Queue');
+      // UI Remove from Queue button tap
+      final removeBtns = find.descendant(
+        of: queueView,
+        matching: find.byTooltip('Remove from Queue'),
+      );
+      expect(removeBtns, findsNWidgets(3));
+      await tester.tap(removeBtns.last);
+      await tester.pump();
+      expect(harness.queueManager.queue.length, 2);
+
+      // Clear queue + Esc
+      final clearBtn = find.descendant(
+        of: queueView,
+        matching: find.byTooltip('Clear Queue'),
+      );
       expect(clearBtn, findsOneWidget);
       await tester.tap(clearBtn);
       await tester.pump();

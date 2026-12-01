@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,6 +126,8 @@ Future<MieeHarness> pumpMieeApp(
   TargetPlatform platform = TargetPlatform.windows,
   Size viewport = const Size(1280, 720),
   double textScale = 1.0,
+  Brightness? platformBrightness,
+  Directory? persistentTempDir,
   bool isGuest = true,
   AuthUser? authUser,
   UserProfile? userProfile,
@@ -144,6 +147,9 @@ Future<MieeHarness> pumpMieeApp(
   FakeLyricsRepository? customLyricsRepo,
   FakeAuthRepository? customAuthRepo,
   FakeRoomRepository? customRoomRepo,
+  FakeArtistRepository? customArtistRepo,
+  FakeYouTubeRepository? customYouTubeRepo,
+  FakeListeningHistoryRepository? customHistoryRepo,
   Future<RecommendationSections> Function()? recommendationsLoader,
   Future<DailyMixSnapshot> Function()? dailyMixLoader,
   List<Override> extraOverrides = const <Override>[],
@@ -152,20 +158,27 @@ Future<MieeHarness> pumpMieeApp(
     tester,
     platform: platform,
     viewport: viewport,
+    persistentTempDir: persistentTempDir,
   );
 
   if (textScale != 1.0) {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
+  if (platformBrightness != null) {
+    tester.platformDispatcher.platformBrightnessTestValue = platformBrightness;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+  }
 
   // Seed Hive boxes before pumping so initial provider reads reflect fixtures.
   await tester.runAsync(() async {
     if (customSearchRepo != null &&
-        customSearchRepo.getRecentSearches().isNotEmpty) {
+        customSearchRepo.initialRecentSearches.isNotEmpty) {
       final searchHistBox = Hive.box<String>(HiveBoxes.searchHistory);
-      for (final term in customSearchRepo.getRecentSearches()) {
-        await searchHistBox.add(term);
+      for (final term in customSearchRepo.initialRecentSearches) {
+        if (!searchHistBox.values.contains(term)) {
+          await searchHistBox.add(term);
+        }
       }
     }
     if (seedFavorites) {
@@ -219,8 +232,8 @@ Future<MieeHarness> pumpMieeApp(
             ));
 
   final searchRepo = customSearchRepo ?? FakeSearchRepository();
-  final youtubeRepo = FakeYouTubeRepository();
-  final artistRepo = FakeArtistRepository();
+  final youtubeRepo = customYouTubeRepo ?? FakeYouTubeRepository();
+  final artistRepo = customArtistRepo ?? FakeArtistRepository();
   final authRepo = customAuthRepo ?? FakeAuthRepository(initialUser: authUser);
   final userProfileRepo = FakeUserProfileRepository(
     initialProfile: userProfile ??
@@ -237,11 +250,12 @@ Future<MieeHarness> pumpMieeApp(
   );
   final lyricsRepo = customLyricsRepo ??
       FakeLyricsRepository(lyrics: TestFixtures.sampleSyncedLyrics);
-  final historyRepo = FakeListeningHistoryRepository(
-    events: seedHistory
-        ? TestFixtures.sampleListeningEvents
-        : const <ListeningEvent>[],
-  );
+  final historyRepo = customHistoryRepo ??
+      FakeListeningHistoryRepository(
+        events: seedHistory
+            ? TestFixtures.sampleListeningEvents
+            : const <ListeningEvent>[],
+      );
   final roomRepo = customRoomRepo ?? FakeRoomRepository();
 
   final recsValue = seedRecommendations
