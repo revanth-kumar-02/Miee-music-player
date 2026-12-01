@@ -46,8 +46,21 @@ class WaveformWidget extends StatefulWidget {
   /// Whether audio is actively playing.
   final bool isPlaying;
 
-  /// Playback progress fraction from 0.0 to 1.0.
+  /// Playback progress fraction from 0.0 to 1.0 (used as fallback when
+  /// [position] and [duration] are not provided).
   final double activeProgress;
+
+  /// Actual audio player position, used to anchor smooth interpolation.
+  final Duration? position;
+
+  /// Actual audio track duration, used to compute progress from [position].
+  final Duration? duration;
+
+  /// Whether the player is currently buffering (freezes progress interpolation).
+  final bool isBuffering;
+
+  /// Unique track identifier to reset drag/interpolation state on track change.
+  final String? trackKey;
 
   /// Callback when user taps or drags across the waveform to seek.
   final ValueChanged<double>? onScrub;
@@ -71,6 +84,10 @@ class WaveformWidget extends StatefulWidget {
     super.key,
     required this.isPlaying,
     required this.activeProgress,
+    this.position,
+    this.duration,
+    this.isBuffering = false,
+    this.trackKey,
     this.onScrub,
     this.activeColor,
     this.inactiveColor,
@@ -85,7 +102,10 @@ class WaveformWidget extends StatefulWidget {
 
 class _WaveformWidgetState extends State<WaveformWidget>
     with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
+  late final AnimationController _animationController;
+  late final ValueNotifier<double> _progressNotifier;
+  final Stopwatch _stopwatch = Stopwatch();
+  double? _dragFraction;
 
   @visibleForTesting
   AnimationController get animationController => _animationController;
@@ -100,36 +120,78 @@ class _WaveformWidgetState extends State<WaveformWidget>
     18.0, 14.0, 20.0, 16.0, 12.0, 10.0, 8.0, 6.0,
   ];
 
+  bool get _shouldAnimate =>
+      widget.isPlaying &&
+      !widget.isBuffering &&
+      _dragFraction == null &&
+      (widget.duration?.inMilliseconds ?? 0) > 0;
+
+  double _computeAnchoredProgress() {
+    if (_dragFraction != null) {
+      return _dragFraction!.clamp(0.0, 1.0);
+    }
+    final durationMs = widget.duration?.inMilliseconds ?? 0;
+    final pos = widget.position;
+    if (durationMs > 0 && pos != null) {
+      final elapsedMs = _shouldAnimate ? _stopwatch.elapsedMilliseconds : 0;
+      return ((pos.inMilliseconds + elapsedMs) / durationMs).clamp(0.0, 1.0);
+    }
+    return widget.activeProgress.clamp(0.0, 1.0);
+  }
+
+  void _onTick() {
+    _progressNotifier.value = _computeAnchoredProgress();
+  }
+
+  void _syncTicker() {
+    if (_shouldAnimate) {
+      if (!_stopwatch.isRunning) {
+        _stopwatch.start();
+      }
+      if (!_animationController.isAnimating) {
+        _animationController.repeat();
+      }
+    } else {
+      if (_stopwatch.isRunning) {
+        _stopwatch.stop();
+      }
+      if (_animationController.isAnimating) {
+        _animationController.stop();
+      }
+    }
+    _progressNotifier.value = _computeAnchoredProgress();
+  }
+
   @override
   void initState() {
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    );
-
-    if (widget.isPlaying) {
-      _animationController.repeat();
-    }
+      duration: const Duration(milliseconds: 1000),
+    )..addListener(_onTick);
+    _progressNotifier = ValueNotifier<double>(_computeAnchoredProgress());
+    _syncTicker();
   }
 
   @override
   void didUpdateWidget(WaveformWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying != oldWidget.isPlaying) {
-      if (widget.isPlaying) {
-        if (!_animationController.isAnimating) {
-          _animationController.repeat();
-        }
-      } else {
-        _animationController.stop();
-      }
+    if (widget.trackKey != oldWidget.trackKey) {
+      _dragFraction = null;
+      _stopwatch.reset();
+    } else if (widget.position != oldWidget.position ||
+        widget.duration != oldWidget.duration) {
+      _stopwatch.reset();
     }
+    _syncTicker();
   }
 
   @override
   void dispose() {
+    _stopwatch.stop();
+    _animationController.removeListener(_onTick);
     _animationController.dispose();
+    _progressNotifier.dispose();
     super.dispose();
   }
 
@@ -144,14 +206,18 @@ class _WaveformWidgetState extends State<WaveformWidget>
         final width = constraints.maxWidth;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (details) => _handleScrub(width, details.localPosition.dx),
-          onTapDown: (details) => _handleScrub(width, details.localPosition.dx),
+          onHorizontalDragStart: (details) =>
+              _handleDrag(width, details.localPosition.dx),
+          onHorizontalDragUpdate: (details) =>
+              _handleDrag(width, details.localPosition.dx),
+          onHorizontalDragEnd: (_) => _commitDrag(),
+          onHorizontalDragCancel: _cancelDrag,
+          onTapDown: (details) => _handleTap(width, details.localPosition.dx),
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size(width, widget.height),
               painter: _WaveformPainter(
-                animation: _animationController,
-                activeProgress: widget.activeProgress.clamp(0.0, 1.0),
+                progressListenable: _progressNotifier,
                 baseHeights: heights,
                 activeColor: colorActive,
                 inactiveColor: colorInactive,
@@ -164,29 +230,50 @@ class _WaveformWidgetState extends State<WaveformWidget>
     );
   }
 
-  void _handleScrub(double width, double localX) {
+  void _handleDrag(double width, double localX) {
     if (widget.onScrub == null || width <= 0) return;
     final fraction = (localX / width).clamp(0.0, 1.0);
+    _dragFraction = fraction;
+    _syncTicker();
+    widget.onScrub!(fraction);
+  }
+
+  void _commitDrag() {
+    if (_dragFraction == null) return;
+    _dragFraction = null;
+    _stopwatch.reset();
+    _syncTicker();
+  }
+
+  void _cancelDrag() {
+    if (_dragFraction == null) return;
+    _dragFraction = null;
+    _syncTicker();
+  }
+
+  void _handleTap(double width, double localX) {
+    if (widget.onScrub == null || width <= 0) return;
+    final fraction = (localX / width).clamp(0.0, 1.0);
+    _stopwatch.reset();
+    _progressNotifier.value = fraction;
     widget.onScrub!(fraction);
   }
 }
 
 class _WaveformPainter extends CustomPainter {
-  final Animation<double> animation;
-  final double activeProgress;
+  final ValueNotifier<double> progressListenable;
   final List<double> baseHeights;
   final Color activeColor;
   final Color inactiveColor;
   final int targetBarCount;
 
   _WaveformPainter({
-    required this.animation,
-    required this.activeProgress,
+    required this.progressListenable,
     required this.baseHeights,
     required this.activeColor,
     required this.inactiveColor,
     required this.targetBarCount,
-  }) : super(repaint: animation);
+  }) : super(repaint: progressListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -209,38 +296,38 @@ class _WaveformPainter extends CustomPainter {
       ..style = PaintingStyle.fill
       ..color = inactiveColor;
 
-    final animationValue = animation.value;
-    final double animPhaseBase = animationValue * 2.0 * math.pi;
+    final double progress = progressListenable.value.clamp(0.0, 1.0);
 
-    for (int i = 0; i < count; i++) {
-      final double barProgress = count > 1 ? i / (count - 1) : 0.0;
-      final bool isBarActive = activeProgress > 0.0 && barProgress <= activeProgress;
-      final paint = isBarActive ? activePaint : inactivePaint;
+    void drawBars(Paint paint) {
+      for (int i = 0; i < count; i++) {
+        final double rawBase = baseHeights[i % baseHeights.length];
+        final double height = (rawBase * scale).clamp(3.0, size.height);
+        final double left = i * (barWidth + gap);
+        final double top = (size.height - height) / 2.0;
 
-      // Select base height from list with wrap
-      final double rawBase = baseHeights[i % baseHeights.length];
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, top, barWidth, height),
+            cornerRadius,
+          ),
+          paint,
+        );
+      }
+    }
 
-      // Subtle dynamic oscillation when playing (small breathing movement)
-      final double phase = (i * 0.35) + animPhaseBase;
-      final double osc = 0.85 + 0.15 * math.sin(phase).abs();
-      final double height = (rawBase * osc * scale).clamp(3.0, size.height);
+    drawBars(inactivePaint);
 
-      final double left = i * (barWidth + gap);
-      final double top = (size.height - height) / 2.0;
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, barWidth, height),
-          cornerRadius,
-        ),
-        paint,
-      );
+    if (progress > 0.0) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
+      drawBars(activePaint);
+      canvas.restore();
     }
   }
 
   @override
   bool shouldRepaint(_WaveformPainter oldDelegate) {
-    return oldDelegate.activeProgress != activeProgress ||
+    return oldDelegate.progressListenable != progressListenable ||
         oldDelegate.activeColor != activeColor ||
         oldDelegate.inactiveColor != inactiveColor ||
         oldDelegate.targetBarCount != targetBarCount ||

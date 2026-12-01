@@ -138,5 +138,92 @@ void main() {
         expect(find.byType(WaveformWidget), findsOneWidget);
       }
     });
+
+    testWidgets('Playback progress animates when playing and freezes when paused or buffering', (tester) async {
+      bool isPlaying = true;
+      bool isBuffering = false;
+      Duration position = const Duration(seconds: 30);
+      const duration = Duration(seconds: 120);
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            return MaterialApp(
+              home: Scaffold(
+                body: Column(
+                  children: [
+                    SizedBox(
+                      width: 270,
+                      height: 32,
+                      child: WaveformWidget(
+                        isPlaying: isPlaying,
+                        isBuffering: isBuffering,
+                        position: position,
+                        duration: duration,
+                        trackKey: 'track-1',
+                        activeProgress: 0.25,
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => setState(() => isPlaying = false),
+                      child: const Text('Pause'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => setState(() {
+                        isPlaying = true;
+                        isBuffering = true;
+                      }),
+                      child: const Text('Buffer'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+      final dynamic state = tester.state(find.byType(WaveformWidget));
+      expect(state.animationController.isAnimating, isTrue);
+
+      await tester.tap(find.text('Pause'));
+      await tester.pump();
+      expect(state.animationController.isAnimating, isFalse);
+
+      await tester.tap(find.text('Buffer'));
+      await tester.pump();
+      expect(state.animationController.isAnimating, isFalse);
+    });
+
+    testWidgets('Horizontal drag scrubbing fires onScrub with clamped values', (tester) async {
+      final scrubbedValues = <double>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                height: 32,
+                child: WaveformWidget(
+                  isPlaying: true,
+                  position: const Duration(seconds: 10),
+                  duration: const Duration(seconds: 100),
+                  trackKey: 'track-1',
+                  activeProgress: 0.1,
+                  onScrub: scrubbedValues.add,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.drag(find.byType(WaveformWidget), const Offset(80, 0));
+      await tester.pump();
+
+      expect(scrubbedValues, isNotEmpty);
+      expect(scrubbedValues.every((v) => v >= 0.0 && v <= 1.0), isTrue);
+    });
   });
 }

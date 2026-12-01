@@ -1978,10 +1978,13 @@ class _WaveformProgressSection extends ConsumerWidget {
 
     final isLoadingNewTrack =
         status == PlaybackStatus.loading || loadingTrackId != null;
+    final isFailedOrIdle = !hasTrack || status == PlaybackStatus.error;
     final effectivePosition =
-        (!hasTrack || isLoadingNewTrack) ? Duration.zero : position;
-    final progress = (duration.inMilliseconds > 0 && !isLoadingNewTrack)
-        ? (effectivePosition.inMilliseconds / duration.inMilliseconds)
+        (isFailedOrIdle || isLoadingNewTrack) ? Duration.zero : position;
+    final effectiveDuration =
+        (isFailedOrIdle || isLoadingNewTrack) ? Duration.zero : duration;
+    final progress = (effectiveDuration.inMilliseconds > 0)
+        ? (effectivePosition.inMilliseconds / effectiveDuration.inMilliseconds)
             .clamp(0.0, 1.0)
         : 0.0;
 
@@ -1995,7 +1998,14 @@ class _WaveformProgressSection extends ConsumerWidget {
               key: ValueKey(currentTrack?.id ?? 'no_track'),
               height: 32.0,
               barCount: 32,
-              isPlaying: isPlaying && !isLoadingNewTrack,
+              isPlaying: isPlaying &&
+                  !isLoadingNewTrack &&
+                  !isFailedOrIdle &&
+                  status != PlaybackStatus.completed,
+              isBuffering: status == PlaybackStatus.buffering,
+              position: effectivePosition,
+              duration: effectiveDuration,
+              trackKey: currentTrack?.id,
               activeProgress: progress,
               customHeights: currentTrack != null
                   ? WaveformWidget.heightsForTrack(
