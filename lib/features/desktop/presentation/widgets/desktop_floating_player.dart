@@ -403,8 +403,8 @@ class _DesktopFloatingPlayerState
                             : Icons.speaker_group_outlined,
                         iconSize: 18,
                         tooltip: connectState.isRemote
-                            ? 'Playing on ${connectState.activeDevice.name}'
-                            : 'Connect / Output',
+                            ? 'Audio Output / Connect — ${connectState.activeDevice.name}'
+                            : 'Audio Output / Connect',
                         isActive: connectState.isRemote,
                         color: connectState.isRemote
                             ? MidnightVelvetTokens.warmChampagne

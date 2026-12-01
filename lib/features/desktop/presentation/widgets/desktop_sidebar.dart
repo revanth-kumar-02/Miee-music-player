@@ -42,7 +42,18 @@ class DesktopSidebar extends ConsumerWidget {
     }
   }
 
-  bool _isPrimaryActive(String destination) {
+  bool _matchesPlaylistId(String id) {
+    if (!currentPath.startsWith('/playlist/')) return false;
+    if (currentPath == '/playlist/$id') return true;
+    final rawSegment = currentPath.substring('/playlist/'.length);
+    if (rawSegment.isEmpty) return false;
+    return rawSegment == id || Uri.decodeComponent(rawSegment) == id;
+  }
+
+  bool _isPrimaryActive(
+    String destination,
+    List<PlaylistModel> pinnedPlaylists,
+  ) {
     switch (destination) {
       case '/home':
         return currentPath == '/home' || currentPath == '/';
@@ -57,8 +68,11 @@ class DesktopSidebar extends ConsumerWidget {
             currentPath == '/genres' ||
             currentPath.startsWith('/genre/');
       case '/playlists':
+        final isPinnedSelected =
+            isExpanded && pinnedPlaylists.any((p) => _matchesPlaylistId(p.id));
         return currentPath == '/playlists' ||
-            currentPath.startsWith('/online-playlist/');
+            currentPath.startsWith('/online-playlist/') ||
+            (currentPath.startsWith('/playlist/') && !isPinnedSelected);
       case '/liked-songs':
         return currentPath == '/liked-songs';
       case '/history':
@@ -83,6 +97,7 @@ class DesktopSidebar extends ConsumerWidget {
         railWidth ?? (isExpanded ? expandedWidth : compactWidth);
     final favoritesCount = ref.watch(favoritesProvider).length;
     final playlists = ref.watch(allPlaylistsProvider);
+    final pinnedPlaylists = playlists.take(6).toList();
     final userProfile = ref.watch(currentUserProfileProvider);
     final authUser = ref.watch(currentAuthUserProvider);
 
@@ -161,7 +176,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.home_rounded,
                   label: 'Listen Now',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/home'),
+                  isSelected: _isPrimaryActive('/home', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/home'),
                 ),
                 const SizedBox(height: 2),
@@ -174,7 +189,7 @@ class DesktopSidebar extends ConsumerWidget {
                       ? const _SidebarKeycap(text: 'Ctrl+K')
                       : null,
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/search'),
+                  isSelected: _isPrimaryActive('/search', pinnedPlaylists),
                   onTap: () {
                     if (onSearchTap != null) {
                       onSearchTap!();
@@ -189,7 +204,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.library_music_rounded,
                   label: 'Library',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/local-songs'),
+                  isSelected: _isPrimaryActive('/local-songs', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/local-songs'),
                 ),
                 const SizedBox(height: 2),
@@ -198,7 +213,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.queue_music_rounded,
                   label: 'Playlists & Mixes',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/playlists'),
+                  isSelected: _isPrimaryActive('/playlists', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/playlists'),
                 ),
                 const SizedBox(height: 2),
@@ -210,7 +225,7 @@ class DesktopSidebar extends ConsumerWidget {
                       ? _SidebarCountBadge(count: favoritesCount)
                       : null,
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/liked-songs'),
+                  isSelected: _isPrimaryActive('/liked-songs', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/liked-songs'),
                 ),
                 const SizedBox(height: 2),
@@ -219,7 +234,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.history_rounded,
                   label: 'History',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/history'),
+                  isSelected: _isPrimaryActive('/history', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/history'),
                 ),
                 const SizedBox(height: 2),
@@ -228,7 +243,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.group_rounded,
                   label: 'Listen Together',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/rooms'),
+                  isSelected: _isPrimaryActive('/rooms', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/rooms'),
                 ),
 
@@ -259,6 +274,7 @@ class DesktopSidebar extends ConsumerWidget {
                               final newId =
                                   await showCreatePlaylistDialog(context);
                               if (newId != null && context.mounted) {
+                                ref.invalidate(userPlaylistsProvider);
                                 _navigateTo(context, '/playlist/$newId');
                               }
                             },
@@ -281,7 +297,7 @@ class DesktopSidebar extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  if (playlists.isEmpty)
+                  if (pinnedPlaylists.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -295,13 +311,12 @@ class DesktopSidebar extends ConsumerWidget {
                       ),
                     )
                   else
-                    ...playlists.take(6).map(
+                    ...pinnedPlaylists.map(
                           (playlist) => Padding(
                             padding: const EdgeInsets.only(bottom: 2),
                             child: _PinnedPlaylistItem(
                               playlist: playlist,
-                              isSelected:
-                                  currentPath == '/playlist/${playlist.id}',
+                              isSelected: _matchesPlaylistId(playlist.id),
                               onTap: () => _navigateTo(
                                 context,
                                 '/playlist/${playlist.id}',
@@ -337,7 +352,7 @@ class DesktopSidebar extends ConsumerWidget {
                       ? displayName
                       : (authUser != null ? 'Profile' : 'Guest Profile'),
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/profile'),
+                  isSelected: _isPrimaryActive('/profile', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/profile'),
                 ),
                 const SizedBox(height: 2),
@@ -346,7 +361,7 @@ class DesktopSidebar extends ConsumerWidget {
                   activeIcon: Icons.settings_rounded,
                   label: 'Settings',
                   isExpanded: isExpanded,
-                  isSelected: _isPrimaryActive('/settings'),
+                  isSelected: _isPrimaryActive('/settings', pinnedPlaylists),
                   onTap: () => _navigateTo(context, '/settings'),
                 ),
                 const SizedBox(height: 2),

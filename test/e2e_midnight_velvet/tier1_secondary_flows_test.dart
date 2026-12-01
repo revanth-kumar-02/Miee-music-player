@@ -33,7 +33,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/rooms/create',
       );
       assertMidnightVelvetTheme(tester);
@@ -45,7 +45,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 420));
 
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/rooms/active',
       );
       expect(
@@ -72,7 +72,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/rooms/active',
       );
     });
@@ -170,7 +170,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 420));
 
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/login',
       );
       final loginScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
@@ -182,7 +182,7 @@ void main() {
       // Navigate to /register and verify Midnight Velvet non-cream styling
       await harness.push(tester, '/register');
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/register',
       );
       final registerScaffold =
@@ -200,7 +200,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 420));
       expect(harness.container.read(guestModeProvider), isTrue);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/home',
       );
     });
@@ -243,7 +243,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/home',
       );
     });
@@ -257,7 +257,7 @@ void main() {
         wrappedEligible: false,
       );
       expect(
-        ineligibleHarness.router.routerDelegate.currentConfiguration.uri.path,
+        ineligibleHarness.currentPath,
         '/home',
       );
     });

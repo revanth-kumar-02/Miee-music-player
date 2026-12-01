@@ -7,6 +7,7 @@ import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/features/auth/providers/auth_providers.dart';
 import 'package:Miee/features/connect/presentation/connect_sheet.dart';
 import 'package:Miee/features/desktop/presentation/desktop_shell.dart';
+import 'package:Miee/features/desktop/presentation/widgets/session_queue_view.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/sleep_timer/presentation/sleep_timer_sheet.dart';
 import 'package:Miee/features/sleep_timer/providers/sleep_timer_provider.dart';
@@ -34,23 +35,56 @@ void main() {
       expect(find.byTooltip('System Info & Diagnostics'), findsNothing);
       expect(find.text('System Info & Diagnostics'), findsNothing);
 
-      final destinations = <({String label, String expectedPath})>[
-        (label: 'Search', expectedPath: '/search'),
-        (label: 'Library', expectedPath: '/local-songs'),
-        (label: 'Playlists & Mixes', expectedPath: '/playlists'),
-        (label: 'Favorites', expectedPath: '/liked-songs'),
-        (label: 'History', expectedPath: '/history'),
-        (label: 'Listen Together', expectedPath: '/rooms'),
-        (label: 'Listen Now', expectedPath: '/home'),
-        (label: 'Profile', expectedPath: '/profile'),
-        (label: 'Settings', expectedPath: '/settings'),
+      final destinations = <({Finder Function() finder, String label, String expectedPath})>[
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Search')),
+          label: 'Search',
+          expectedPath: '/search',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Library')),
+          label: 'Library',
+          expectedPath: '/local-songs',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Playlists & Mixes')),
+          label: 'Playlists & Mixes',
+          expectedPath: '/playlists',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Favorites')),
+          label: 'Favorites',
+          expectedPath: '/liked-songs',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('History')),
+          label: 'History',
+          expectedPath: '/history',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Listen Together')),
+          label: 'Listen Together',
+          expectedPath: '/rooms',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Listen Now')),
+          label: 'Listen Now',
+          expectedPath: '/home',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.textContaining('Profile')),
+          label: 'Profile',
+          expectedPath: '/profile',
+        ),
+        (
+          finder: () => find.descendant(of: sidebar, matching: find.text('Settings')),
+          label: 'Settings',
+          expectedPath: '/settings',
+        ),
       ];
 
       for (final dest in destinations) {
-        final target = find.descendant(
-          of: sidebar,
-          matching: find.text(dest.label),
-        );
+        final target = dest.finder();
         expect(
           target,
           findsOneWidget,
@@ -61,7 +95,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 420));
 
         expect(
-          harness.router.routerDelegate.currentConfiguration.uri.path,
+          harness.currentPath,
           dest.expectedPath,
         );
         expect(find.byType(DesktopShell), findsOneWidget);
@@ -90,7 +124,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 420));
 
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/playlist/pl_1',
       );
       expect(find.byType(DesktopShell), findsOneWidget);
@@ -107,7 +141,7 @@ void main() {
       for (final route in detailRoutes) {
         await harness.push(tester, route);
         expect(
-          harness.router.routerDelegate.currentConfiguration.uri.path,
+          harness.currentPath,
           route,
         );
         expect(
@@ -127,6 +161,9 @@ void main() {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
+        isGuest: false,
+        authUser: TestFixtures.sampleAuthUser,
+        userProfile: TestFixtures.sampleCompletedProfile,
         initialRoute: '/home',
         initialQueue: <MusicItem>[TestFixtures.sampleOnlineTracks.first],
         initialPlayback: PlaybackState(
@@ -153,7 +190,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/home',
       );
 
@@ -161,9 +198,16 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      final confirmBtn = find.text('Disconnect');
-      expect(confirmBtn, findsOneWidget);
-      await tester.tap(confirmBtn);
+      final confirmBtn = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Text &&
+              (w.data == 'Disconnect' || w.data == 'Sign Out'),
+        ),
+      );
+      expect(confirmBtn, findsWidgets);
+      await tester.tap(confirmBtn.last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
 
@@ -173,7 +217,7 @@ void main() {
       );
       expect(harness.container.read(guestModeProvider), isFalse);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/login',
       );
     });
@@ -417,7 +461,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/now-playing',
       );
       expect(find.byType(DesktopShell), findsOneWidget);
@@ -466,7 +510,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         startsWith('/artist/'),
       );
 
@@ -497,6 +541,8 @@ void main() {
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/home',
+        seedRecommendations: false,
+        seedDailyMixes: false,
         seedHistory: true,
         initialQueue: queueTracks,
         initialPlayback: PlaybackState(
@@ -525,8 +571,12 @@ void main() {
       await tester.tap(find.textContaining('Up Next'));
       await tester.pump();
 
-      // Tap track 2 to jump playback
-      await tester.tap(find.text('Midnight Echo').first);
+      // Tap track 2 inside SessionQueueView to jump playback
+      final queueView = find.byType(SessionQueueView);
+      expect(queueView, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: queueView, matching: find.text('Midnight Echo')).first,
+      );
       await tester.pump();
       expect(
         harness.container.read(playerControllerProvider).currentTrack?.id,

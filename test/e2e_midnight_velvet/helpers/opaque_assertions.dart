@@ -124,7 +124,10 @@ void assertMidnightVelvetTheme(
 
 /// Verifies Android isolation: [MainAppShell] + light Nordic Cobalt [AppTheme]
 /// and zero [DesktopShell] or Windows-only copy (`AN-01`, `AN-02`).
-void assertNordicCobaltAndroidTheme(WidgetTester tester) {
+void assertNordicCobaltAndroidTheme(
+  WidgetTester tester, {
+  bool expectBottomNav = true,
+}) {
   expect(
     find.byType(DesktopShell),
     findsNothing,
@@ -136,15 +139,15 @@ void assertNordicCobaltAndroidTheme(WidgetTester tester) {
     reason: 'Android must stay on MainAppShell.',
   );
   final shellSize = tester.getSize(find.byType(MainAppShell));
-  if (shellSize.width < 960) {
+  if (shellSize.width < 960 && expectBottomNav) {
     expect(
       find.byType(BottomNavigation),
       findsOneWidget,
       reason: 'Android phone MainAppShell must render BottomNavigation.',
     );
   } else {
-    // On >=960px tablet viewports, MainAppShell renders its tablet navigation
-    // chrome rather than BottomNavigation (`qa_checklist.md AN-01`).
+    // On >=960px tablet viewports or pushed detail routes, MainAppShell omits
+    // BottomNavigation (`qa_checklist.md AN-01`, `main_app_shell.dart`).
     expect(
       find.byType(MainAppShell),
       findsOneWidget,

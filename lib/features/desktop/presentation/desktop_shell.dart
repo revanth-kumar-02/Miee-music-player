@@ -166,20 +166,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       return KeyEventResult.handled;
     }
 
-    if (key == LogicalKeyboardKey.arrowLeft) {
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
       final state = ref.read(playerControllerProvider);
-      final newPos = state.position - const Duration(seconds: 5);
-      final clamped = newPos < Duration.zero ? Duration.zero : newPos;
-      ref.read(playerControllerProvider.notifier).seek(clamped);
-      return KeyEventResult.handled;
-    }
-
-    if (key == LogicalKeyboardKey.arrowRight) {
-      final state = ref.read(playerControllerProvider);
-      final newPos = state.position + const Duration(seconds: 5);
-      final clamped =
-          newPos > state.duration ? state.duration : newPos;
-      ref.read(playerControllerProvider.notifier).seek(clamped);
+      if (state.currentTrack == null || state.duration <= Duration.zero) {
+        return KeyEventResult.ignored;
+      }
+      if (key == LogicalKeyboardKey.arrowLeft) {
+        final newPos = state.position - const Duration(seconds: 5);
+        final clamped = newPos < Duration.zero ? Duration.zero : newPos;
+        ref.read(playerControllerProvider.notifier).seek(clamped);
+      } else {
+        final newPos = state.position + const Duration(seconds: 5);
+        final clamped =
+            newPos > state.duration ? state.duration : newPos;
+        ref.read(playerControllerProvider.notifier).seek(clamped);
+      }
       return KeyEventResult.handled;
     }
 

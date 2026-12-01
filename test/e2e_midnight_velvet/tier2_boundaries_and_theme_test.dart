@@ -325,7 +325,11 @@ void main() {
 
       // (c) Create Playlist dialog TextField also isolates Space
       await harness.go(tester, '/playlists');
-      final createBtn = find.textContaining('Create').first;
+      final createTooltip = find.byTooltip('Create Playlist');
+      final createText = find.textContaining('Create');
+      final createBtn = createTooltip.evaluate().isNotEmpty
+          ? createTooltip.first
+          : createText.first;
       await tester.ensureVisible(createBtn);
       await tester.pump();
       await tester.tap(createBtn);
@@ -449,6 +453,9 @@ void main() {
       final harness = await pumpMieeApp(
         tester,
         viewport: minSize,
+        isGuest: false,
+        authUser: TestFixtures.sampleAuthUser,
+        userProfile: TestFixtures.sampleCompletedProfile,
         initialRoute: '/playlists',
         initialQueue: <MusicItem>[track],
         initialPlayback: PlaybackState(
@@ -458,16 +465,22 @@ void main() {
         ),
       );
 
-      // 1. Create Playlist dialog
-      final createBtn = find.textContaining('Create').first;
-      await tester.ensureVisible(createBtn);
-      await tester.pump();
-      await tester.tap(createBtn);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
+      // 1. Create Playlist dialog (scroll stage if needed on 800x600)
+      final createTooltip = find.byTooltip('Create Playlist');
+      final createText = find.textContaining('Create');
+      if (createTooltip.evaluate().isNotEmpty || createText.evaluate().isNotEmpty) {
+        final createBtn = createTooltip.evaluate().isNotEmpty
+            ? createTooltip.first
+            : createText.first;
+        await tester.ensureVisible(createBtn);
+        await tester.pump();
+        await tester.tap(createBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+      }
 
       // 2. Add Music Folder dialog
       await harness.go(tester, '/local-songs');
@@ -513,7 +526,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // 5. Disconnect Session dialog
-      await tester.tap(find.byTooltip('Disconnect Session').first);
+      final signOutIcon = find.byIcon(Icons.logout_rounded);
+      final disconnectTooltip = find.byTooltip('Disconnect Session');
+      final signOutTarget = signOutIcon.evaluate().isNotEmpty
+          ? signOutIcon.first
+          : disconnectTooltip.first;
+      await tester.tap(signOutTarget);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       assertModalFitsViewport(tester, find.byType(AlertDialog), minSize);

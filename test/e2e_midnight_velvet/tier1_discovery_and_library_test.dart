@@ -58,7 +58,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         startsWith('/artist/'),
       );
 
@@ -84,7 +84,7 @@ void main() {
       final searchField = find.byType(TextField).first;
       await tester.tap(searchField);
       await tester.enterText(searchField, 'Midnight');
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 350));
 
       // Live suggestions appear
       expect(find.textContaining('Midnight Echo'), findsWidgets);
@@ -128,7 +128,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         startsWith('/artist/'),
       );
       expect(find.byType(DesktopShell), findsOneWidget);
@@ -194,7 +194,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/album/alb_1',
       );
 
@@ -205,7 +205,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         startsWith('/artist/'),
       );
 
@@ -228,7 +228,11 @@ void main() {
       );
 
       // Create Playlist
-      final createBtn = find.textContaining('Create').first;
+      final createTooltip = find.byTooltip('Create Playlist');
+      final createText = find.textContaining('Create');
+      final createBtn = createTooltip.evaluate().isNotEmpty
+          ? createTooltip.first
+          : createText.first;
       await tester.ensureVisible(createBtn);
       await tester.pump();
       await tester.tap(createBtn);

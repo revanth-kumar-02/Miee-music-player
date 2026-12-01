@@ -189,7 +189,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 420));
 
         expect(
-          harness.router.routerDelegate.currentConfiguration.uri.path,
+          harness.currentPath,
           '/search',
           reason: 'Ctrl+K from $route must navigate to /search.',
         );
@@ -223,12 +223,12 @@ void main() {
 
       await harness.pop(tester);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/album/alb_1',
       );
       await harness.pop(tester);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/local-songs',
       );
 
@@ -237,7 +237,7 @@ void main() {
       assertMidnightVelvetTheme(tester);
       await harness.pop(tester);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/playlists',
       );
 
@@ -246,7 +246,7 @@ void main() {
       assertMidnightVelvetTheme(tester);
       await harness.pop(tester);
       expect(
-        harness.router.routerDelegate.currentConfiguration.uri.path,
+        harness.currentPath,
         '/settings',
       );
     });

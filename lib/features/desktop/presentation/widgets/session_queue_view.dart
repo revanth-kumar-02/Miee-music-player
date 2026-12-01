@@ -198,7 +198,8 @@ class _SessionQueueViewState extends ConsumerState<SessionQueueView> {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
         itemCount: queue.length,
         onReorderItem: (oldIndex, newIndex) {
-          controller.reorderQueue(oldIndex, newIndex);
+          final rawNewIndex = newIndex > oldIndex ? newIndex + 1 : newIndex;
+          controller.reorderQueue(oldIndex, rawNewIndex);
         },
         itemBuilder: (context, index) {
           final track = queue[index];

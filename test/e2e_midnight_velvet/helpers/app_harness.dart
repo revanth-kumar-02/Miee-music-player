@@ -87,6 +87,16 @@ class MieeHarness {
 
   GoRouter get router => container.read(appRouterProvider);
 
+  String get currentPath {
+    final statePath = router.state.uri.path;
+    if (statePath.isNotEmpty) return statePath;
+    final config = router.routerDelegate.currentConfiguration;
+    if (config.matches.isNotEmpty) {
+      return config.matches.last.matchedLocation;
+    }
+    return config.uri.path;
+  }
+
   Future<void> go(WidgetTester tester, String route) async {
     router.go(route);
     await tester.pump();
