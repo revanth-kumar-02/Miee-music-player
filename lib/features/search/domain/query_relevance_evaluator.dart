@@ -139,6 +139,34 @@ class QueryRelevanceEvaluator {
     return keys;
   }
 
+  /// Returns the subset of [effectiveTokens] matched in [candidateTokens] or
+  /// [candidateCombined], including adjacent compound joins (e.g. "first strike" <-> "firststrike").
+  static Set<String> _matchedTokenSet(
+    List<String> effectiveTokens,
+    Set<String> candidateTokens,
+    String candidateCombined,
+  ) {
+    final matched = <String>{};
+    for (int i = 0; i < effectiveTokens.length; i++) {
+      final token = effectiveTokens[i];
+      if (_matchesToken(token, candidateTokens, candidateCombined)) {
+        matched.add(token);
+      }
+      if (i + 1 < effectiveTokens.length) {
+        final next = effectiveTokens[i + 1];
+        if (token.length >= 2 && next.length >= 2) {
+          final joined = '$token$next';
+          if (candidateTokens.contains(joined) ||
+              _matchesToken(joined, candidateTokens, candidateCombined)) {
+            matched.add(token);
+            matched.add(next);
+          }
+        }
+      }
+    }
+    return matched;
+  }
+
   static bool _matchesToken(
     String token,
     Set<String> candidateTokens,
@@ -355,13 +383,10 @@ class QueryRelevanceEvaluator {
       return true;
     }
 
-    // 3. Token containment check
-    int matchCount = 0;
-    for (final token in effectiveTokens) {
-      if (_matchesToken(token, candidateTokens, candidateCombined)) {
-        matchCount++;
-      }
-    }
+    // 3. Token containment check (with adjacent compound matching)
+    final matchedTokens =
+        _matchedTokenSet(effectiveTokens, candidateTokens, candidateCombined);
+    int matchCount = effectiveTokens.where(matchedTokens.contains).length;
 
     // If query has language marker (e.g. "tamil"), require strong coverage of non-language tokens
     final queryHasLanguage =
@@ -372,7 +397,7 @@ class QueryRelevanceEvaluator {
       if (nonLangTokens.isEmpty) return true;
       int nonLangMatches = 0;
       for (final t in nonLangTokens) {
-        if (_matchesToken(t, candidateTokens, candidateCombined)) {
+        if (matchedTokens.contains(t)) {
           nonLangMatches++;
         }
       }
@@ -384,7 +409,7 @@ class QueryRelevanceEvaluator {
     // For single-word queries, direct token match or substring match required
     if (effectiveTokens.length == 1) {
       final singleToken = effectiveTokens.first;
-      return _matchesToken(singleToken, candidateTokens, candidateCombined) ||
+      return matchedTokens.contains(singleToken) ||
           candidateTitle.contains(singleToken) ||
           candidateArtist.contains(singleToken);
     }
@@ -400,7 +425,7 @@ class QueryRelevanceEvaluator {
       }
       int uniqueMatchCount = 0;
       for (final t in uniqueTokens) {
-        if (_matchesToken(t, candidateTokens, candidateCombined)) {
+        if (matchedTokens.contains(t)) {
           uniqueMatchCount++;
         }
       }
@@ -410,8 +435,7 @@ class QueryRelevanceEvaluator {
       }
 
       final firstToken = uniqueTokens.first;
-      final hasFirstToken =
-          _matchesToken(firstToken, candidateTokens, candidateCombined);
+      final hasFirstToken = matchedTokens.contains(firstToken);
 
       // If the candidate has 100% full query coverage, it is unconditionally relevant
       if (uniqueMatchCount >= uniqueTokens.length) {
@@ -458,8 +482,10 @@ class QueryRelevanceEvaluator {
       ..._tokenize(candidateAlbum),
     };
 
+    final matchedTokens =
+        _matchedTokenSet(effectiveTokens, candidateTokens, candidateCombined);
     for (final token in effectiveTokens) {
-      if (!_matchesToken(token, candidateTokens, candidateCombined)) {
+      if (!matchedTokens.contains(token)) {
         return false;
       }
     }

@@ -241,12 +241,17 @@ class SearchRepository {
           }
         }
         if (fastPool.isNotEmpty) {
-          final partialRanked = CanonicalMusicRanker.rankVideos(
-            fastPool,
+          final partialRanked = _filterToRealSongs(
+            CanonicalMusicRanker.rankVideos(
+              fastPool,
+              query: clean,
+              canonicalArtist: curatedTarget,
+            ),
             query: clean,
-            canonicalArtist: curatedTarget,
           );
-          onPartialResults(partialRanked);
+          if (partialRanked.isNotEmpty) {
+            onPartialResults(partialRanked);
+          }
         }
       });
     }
@@ -468,16 +473,24 @@ class SearchRepository {
               .toList();
 
           if (validSupplemental.isNotEmpty) {
-            return CanonicalMusicRanker.rankVideos(
-              [...rankedRecordings, ...validSupplemental],
+            return _filterToRealSongs(
+              CanonicalMusicRanker.rankVideos(
+                [...rankedRecordings, ...validSupplemental],
+                query: clean,
+                canonicalArtist: canonicalArtist,
+                prominentArtists: artists,
+              ),
               query: clean,
-              canonicalArtist: canonicalArtist,
               prominentArtists: artists,
             );
           }
         }
 
-        return rankedRecordings;
+        return _filterToRealSongs(
+          rankedRecordings,
+          query: clean,
+          prominentArtists: artists,
+        );
       }
     }
 
@@ -495,10 +508,14 @@ class SearchRepository {
         .toList();
 
     if (validYt.isNotEmpty) {
-      final ranked = CanonicalMusicRanker.rankVideos(
-        validYt,
+      final ranked = _filterToRealSongs(
+        CanonicalMusicRanker.rankVideos(
+          validYt,
+          query: clean,
+          canonicalArtist: targetedArtist,
+          prominentArtists: artists,
+        ),
         query: clean,
-        canonicalArtist: targetedArtist,
         prominentArtists: artists,
       );
 
@@ -508,18 +525,22 @@ class SearchRepository {
       return ranked;
     }
 
-    final ranked = SearchDeduplicator.deduplicateAndRank(
-      rawVideos
-          .where(
-              (yt) => MusicResultClassifier.isValidMusicTrack(yt, query: clean))
-          .where((yt) => QueryRelevanceEvaluator.isCandidateRelevant(
-                yt,
-                query: clean,
-                expectedArtist: targetedArtist,
-              ))
-          .toList(),
+    final ranked = _filterToRealSongs(
+      SearchDeduplicator.deduplicateAndRank(
+        rawVideos
+            .where(
+                (yt) => MusicResultClassifier.isValidMusicTrack(yt, query: clean))
+            .where((yt) => QueryRelevanceEvaluator.isCandidateRelevant(
+                  yt,
+                  query: clean,
+                  expectedArtist: targetedArtist,
+                ))
+            .toList(),
+        query: clean,
+        config: config ?? const SearchRankingConfig(filterDerivativeEdits: true),
+      ),
       query: clean,
-      config: config ?? const SearchRankingConfig(filterDerivativeEdits: true),
+      prominentArtists: artists,
     );
 
     if (enrichSynchronously) {
@@ -527,6 +548,118 @@ class SearchRepository {
     }
 
     return ranked;
+  }
+
+  /// Filters out unrequested covers, tribute/8-bit/lullaby bands, derivative edits
+  /// (slowed+reverb, 8D/16D, mashups, trap remixes), and soundtrack/deluxe title
+  /// duplicates whenever clean canonical recordings exist.
+  List<YouTubeVideo> _filterToRealSongs(
+    List<YouTubeVideo> ranked, {
+    required String query,
+    List<ArtistModel> prominentArtists = const [],
+  }) {
+    if (ranked.isEmpty) return ranked;
+    final intent = QueryIntent.fromQuery(query);
+    final qLower = query.toLowerCase();
+
+    bool isDerivativeOrTribute(YouTubeVideo v) {
+      if (CanonicalMusicRanker.isTributeOrCover(v, intent: intent)) {
+        return true;
+      }
+      if (SearchDeduplicator.detectEditType(v, intent) != EditType.none) {
+        return true;
+      }
+      final titleLower = (v.canonicalTitle ?? v.title).toLowerCase();
+      final artistLower = (v.canonicalArtist ?? v.channelTitle).toLowerCase();
+      if (!qLower.contains('8-bit') &&
+          !qLower.contains('8 bit') &&
+          (artistLower.contains('8-bit') ||
+              artistLower.contains('8 bit') ||
+              titleLower.contains('8-bit'))) {
+        return true;
+      }
+      if (!qLower.contains('16d') &&
+          !qLower.contains('8d') &&
+          (titleLower.contains('16d') || titleLower.contains('8d audio'))) {
+        return true;
+      }
+      if (!intent.wantsRemix &&
+          (titleLower.contains('future trap') ||
+              titleLower.contains('trap mix') ||
+              titleLower.contains('lofi'))) {
+        return true;
+      }
+      return false;
+    }
+
+    final clean = ranked.where((v) => !isDerivativeOrTribute(v)).toList();
+    final pool = clean.isNotEmpty ? clean : ranked;
+
+    // Deduplicate soundtrack/deluxe title variants while preserving distinct language versions
+    final langRegex = RegExp(
+      r'\b(tamil|hindi|telugu|malayalam|kannada|english|bengali|punjabi|marathi)\b',
+      caseSensitive: false,
+    );
+    final seenBaseKeys = <String>{};
+    final deduped = <YouTubeVideo>[];
+    for (final v in pool) {
+      final rawTitle = v.canonicalTitle ?? v.title;
+      final baseTitle = SearchDeduplicator.normalizeBaseTitle(
+        rawTitle,
+        rawTitle: v.rawTitle,
+        artist: v.canonicalArtist ?? v.channelTitle,
+      ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final langMatch = langRegex.firstMatch(rawTitle)?.group(1)?.toLowerCase() ?? '';
+      final normArtist = (v.canonicalArtist ?? v.channelTitle)
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final key = '$baseTitle::$normArtist::$langMatch';
+      if (baseTitle.isEmpty || seenBaseKeys.add(key)) {
+        deduped.add(v);
+      }
+    }
+
+    // If the top match is a prominent/curated artist with full query coverage,
+    // drop obscure non-prominent cover acts that share the same title.
+    if (deduped.length > 1) {
+      final top = deduped.first;
+      final topArtist = (top.canonicalArtist ?? top.channelTitle).trim();
+      final topIsProminent =
+          DeezerArtistRepository.findCuratedByName(topArtist) != null ||
+              prominentArtists.any((pa) =>
+                  pa.fanCount >= 50000 &&
+                  QueryRelevanceEvaluator.matchesCreditedArtist(
+                      topArtist, pa.name));
+      if (topIsProminent &&
+          QueryRelevanceEvaluator.hasFullQueryCoverage(top, query: query)) {
+        final topBase = SearchDeduplicator.normalizeBaseTitle(
+          top.canonicalTitle ?? top.title,
+          rawTitle: top.rawTitle,
+          artist: topArtist,
+        ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        final filtered = deduped.where((v) {
+          final art = (v.canonicalArtist ?? v.channelTitle).trim();
+          final isProminent =
+              DeezerArtistRepository.findCuratedByName(art) != null ||
+                  prominentArtists.any((pa) =>
+                      pa.fanCount >= 50000 &&
+                      QueryRelevanceEvaluator.matchesCreditedArtist(
+                          art, pa.name));
+          if (isProminent) return true;
+          final vBase = SearchDeduplicator.normalizeBaseTitle(
+            v.canonicalTitle ?? v.title,
+            rawTitle: v.rawTitle,
+            artist: art,
+          ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+          return vBase != topBase;
+        }).toList();
+        if (filtered.isNotEmpty) {
+          return filtered.take(8).toList();
+        }
+      }
+    }
+
+    return deduped.take(8).toList();
   }
 
   void _enrichRecordingsWithCoverArt(
