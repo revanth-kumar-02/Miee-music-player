@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,49 +42,34 @@ class _SplashPageState extends ConsumerState<SplashPage> {
   @override
   Widget build(BuildContext context) {
     debugPrint('STARTUP: SplashPage.build() entered');
-    final theme = Theme.of(context);
-    final isDesktopOS = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux ||
-            defaultTargetPlatform == TargetPlatform.macOS);
-    final isDark = theme.brightness == Brightness.dark || isDesktopOS;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? MidnightVelvetTokens.canvasBase : AppColors.background,
+      backgroundColor: MidnightVelvetTokens.canvasBase,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (isDark)
-              Text.rich(
-                TextSpan(
-                  text: 'miee',
-                  style: MidnightVelvetTokens.displayHero.copyWith(
-                    fontSize: 40,
-                    color: MidnightVelvetTokens.textPrimary,
-                  ),
-                  children: const [
-                    TextSpan(
-                      text: '.',
-                      style: TextStyle(
-                        color: MidnightVelvetTokens.velvetCrimson,
-                      ),
+            Text.rich(
+              TextSpan(
+                text: 'miee',
+                style: MidnightVelvetTokens.displayHero.copyWith(
+                  fontSize: 40,
+                  color: MidnightVelvetTokens.textPrimary,
+                ),
+                children: const [
+                  TextSpan(
+                    text: '.',
+                    style: TextStyle(
+                      color: AppColors.electricCobalt,
                     ),
-                  ],
-                ),
-              )
-            else
-              Text(
-                'Miee',
-                style: theme.textTheme.displayLarge?.copyWith(
-                  color: AppColors.onSurface,
-                ),
+                  ),
+                ],
               ),
+            ),
             AppSpacing.heightMd,
-            CircularProgressIndicator(
+            const CircularProgressIndicator(
               valueColor: AlwaysStoppedAnimation<Color>(
-                isDark ? MidnightVelvetTokens.velvetCrimson : AppColors.primary,
+                AppColors.electricCobalt,
               ),
               strokeWidth: 2.0,
             ),

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="splash_dark_background">#0D0C0F</color>
     <color name="nordic_cobalt_primary">#244A91</color>
     <color name="nordic_cobalt_dark">#162E5A</color>
     <color name="nordic_cobalt_light">#EBF2FF</color>
