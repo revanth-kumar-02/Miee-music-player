@@ -138,21 +138,47 @@ const List<String> _kMockChannelNames = <String>[
 class TestEnvironment {
   final Directory tempDir;
   final HttpOverrides? previousHttpOverrides;
-  final bool keepTempDir;
 
   const TestEnvironment({
     required this.tempDir,
     required this.previousHttpOverrides,
-    this.keepTempDir = false,
   });
+}
+
+/// Captures an in-memory snapshot of all currently open [HiveBoxes] so a
+/// test can simulate closing and cold-restarting the app without `dart:io`
+/// file-lock deadlocks inside `FakeAsync`.
+Map<String, Map<dynamic, dynamic>> snapshotHiveBoxes() {
+  final snapshot = <String, Map<dynamic, dynamic>>{};
+  const boxNames = <String>[
+    HiveBoxes.favorites,
+    HiveBoxes.playlists,
+    HiveBoxes.recentlyPlayed,
+    HiveBoxes.mostPlayed,
+    HiveBoxes.playbackHistory,
+    HiveBoxes.queueState,
+    HiveBoxes.searchHistory,
+    HiveBoxes.preferences,
+    HiveBoxes.profile,
+    HiveBoxes.offlineQueue,
+    HiveBoxes.dailyMixes,
+    HiveBoxes.artworkCache,
+  ];
+  for (final name in boxNames) {
+    if (Hive.isBoxOpen(name)) {
+      final box = Hive.box<dynamic>(name);
+      snapshot[name] = Map<dynamic, dynamic>.from(box.toMap());
+    }
+  }
+  return snapshot;
 }
 
 /// Initializes an isolated, offline, deterministic widget test environment:
 /// - Disables runtime Google Fonts fetching
 /// - Installs [TestHttpOverrides] for 1x1 PNG responses
 /// - Closes any previously open Hive boxes (preventing multi-pump leaks) and
-///   initializes Hive in a temporary directory (or [persistentTempDir] when
-///   testing persistence across restarts) & opens all 12 [HiveBoxes]
+///   initializes fresh in-memory Hive boxes (optionally restoring
+///   [restoredHiveSnapshot] for simulated cold-restart persistence tests)
 /// - Mocks native plugin [MethodChannel]s
 /// - Sets [debugDefaultTargetPlatformOverride] and viewport dimensions
 /// - Registers `addTearDown` to restore every global and clean up temp files.
@@ -164,7 +190,7 @@ Future<TestEnvironment> initTestEnv(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.windows,
   Size viewport = const Size(1280, 720),
-  Directory? persistentTempDir,
+  Map<String, Map<dynamic, dynamic>>? restoredHiveSnapshot,
 }) async {
   GoogleFonts.config.allowRuntimeFetching = false;
 
@@ -174,8 +200,7 @@ Future<TestEnvironment> initTestEnv(
   debugDefaultTargetPlatformOverride = platform;
   setViewport(tester, viewport);
 
-  final tempDir =
-      persistentTempDir ?? Directory.systemTemp.createTempSync('miee_e2e_');
+  final tempDir = Directory.systemTemp.createTempSync('miee_e2e_');
   final hiveDir = Directory('${tempDir.path}${Platform.pathSeparator}hive')
     ..createSync(recursive: true);
   final docsDir = Directory('${tempDir.path}${Platform.pathSeparator}docs')
@@ -192,7 +217,10 @@ Future<TestEnvironment> initTestEnv(
     } catch (_) {}
     _registerHiveAdapters();
     Hive.init(hiveDir.path);
-    await _openAllHiveBoxes(persistToDisk: persistentTempDir != null);
+    await _openAllHiveBoxes();
+    if (restoredHiveSnapshot != null) {
+      await _restoreHiveSnapshot(restoredHiveSnapshot);
+    }
     await _prepareAssetCache();
   });
 
@@ -209,7 +237,6 @@ Future<TestEnvironment> initTestEnv(
   final env = TestEnvironment(
     tempDir: tempDir,
     previousHttpOverrides: previousOverrides,
-    keepTempDir: persistentTempDir != null,
   );
 
   addTearDown(() async {
@@ -227,14 +254,12 @@ Future<TestEnvironment> initTestEnv(
       } catch (_) {
         // Ignore already-closed Hive errors during teardown.
       }
-      if (!env.keepTempDir) {
-        try {
-          if (env.tempDir.existsSync()) {
-            env.tempDir.deleteSync(recursive: true);
-          }
-        } catch (_) {
-          // Best-effort temp dir cleanup on Windows file locks.
+      try {
+        if (env.tempDir.existsSync()) {
+          env.tempDir.deleteSync(recursive: true);
         }
+      } catch (_) {
+        // Best-effort temp dir cleanup on Windows file locks.
       }
     });
   });
@@ -278,32 +303,56 @@ void _registerHiveAdapters() {
   }
 }
 
-Future<void> _openAllHiveBoxes({bool persistToDisk = false}) async {
+Future<void> _openAllHiveBoxes() async {
   await Future.wait<void>([
-    _openBox<TrackHiveModel>(HiveBoxes.favorites, persistToDisk: persistToDisk),
-    _openBox<PlaylistHiveModel>(HiveBoxes.playlists, persistToDisk: persistToDisk),
-    _openBox<HistoryEntry>(HiveBoxes.recentlyPlayed, persistToDisk: persistToDisk),
-    _openBox<int>(HiveBoxes.mostPlayed, persistToDisk: persistToDisk),
-    _openBox<PlaybackHistoryEntry>(HiveBoxes.playbackHistory, persistToDisk: persistToDisk),
-    _openBox<QueueSnapshot>(HiveBoxes.queueState, persistToDisk: persistToDisk),
-    _openBox<String>(HiveBoxes.searchHistory, persistToDisk: persistToDisk),
-    _openBox<dynamic>(HiveBoxes.preferences, persistToDisk: persistToDisk),
-    _openBox<dynamic>(HiveBoxes.profile, persistToDisk: persistToDisk),
-    _openBox<dynamic>(HiveBoxes.offlineQueue, persistToDisk: persistToDisk),
-    _openBox<dynamic>(HiveBoxes.dailyMixes, persistToDisk: persistToDisk),
-    _openBox<dynamic>(HiveBoxes.artworkCache, persistToDisk: persistToDisk),
+    _openBox<TrackHiveModel>(HiveBoxes.favorites),
+    _openBox<PlaylistHiveModel>(HiveBoxes.playlists),
+    _openBox<HistoryEntry>(HiveBoxes.recentlyPlayed),
+    _openBox<int>(HiveBoxes.mostPlayed),
+    _openBox<PlaybackHistoryEntry>(HiveBoxes.playbackHistory),
+    _openBox<QueueSnapshot>(HiveBoxes.queueState),
+    _openBox<String>(HiveBoxes.searchHistory),
+    _openBox<dynamic>(HiveBoxes.preferences),
+    _openBox<dynamic>(HiveBoxes.profile),
+    _openBox<dynamic>(HiveBoxes.offlineQueue),
+    _openBox<dynamic>(HiveBoxes.dailyMixes),
+    _openBox<dynamic>(HiveBoxes.artworkCache),
   ]);
 }
 
-Future<void> _openBox<T>(String name, {bool persistToDisk = false}) async {
+Future<void> _openBox<T>(String name) async {
   if (Hive.isBoxOpen(name)) {
     await Hive.box<T>(name).close();
   }
-  if (persistToDisk) {
-    await Hive.openBox<T>(name);
-  } else {
-    await Hive.openBox<T>(name, bytes: Uint8List(0));
+  await Hive.openBox<T>(name, bytes: Uint8List(0));
+}
+
+Future<void> _restoreHiveSnapshot(
+  Map<String, Map<dynamic, dynamic>> snapshot,
+) async {
+  Future<void> restoreTyped<T>(String name) async {
+    final entries = snapshot[name];
+    if (entries == null || entries.isEmpty) return;
+    final box = Hive.box<T>(name);
+    for (final entry in entries.entries) {
+      if (entry.value is T) {
+        await box.put(entry.key, entry.value as T);
+      }
+    }
   }
+
+  await restoreTyped<TrackHiveModel>(HiveBoxes.favorites);
+  await restoreTyped<PlaylistHiveModel>(HiveBoxes.playlists);
+  await restoreTyped<HistoryEntry>(HiveBoxes.recentlyPlayed);
+  await restoreTyped<int>(HiveBoxes.mostPlayed);
+  await restoreTyped<PlaybackHistoryEntry>(HiveBoxes.playbackHistory);
+  await restoreTyped<QueueSnapshot>(HiveBoxes.queueState);
+  await restoreTyped<String>(HiveBoxes.searchHistory);
+  await restoreTyped<dynamic>(HiveBoxes.preferences);
+  await restoreTyped<dynamic>(HiveBoxes.profile);
+  await restoreTyped<dynamic>(HiveBoxes.offlineQueue);
+  await restoreTyped<dynamic>(HiveBoxes.dailyMixes);
+  await restoreTyped<dynamic>(HiveBoxes.artworkCache);
 }
 
 void _installMethodChannelMocks({

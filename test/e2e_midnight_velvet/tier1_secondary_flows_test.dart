@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,21 +74,11 @@ void main() {
   testWidgets(
       'T1-SET-01: Settings UI switches, speed dropdown, Rescan, Clear Cache/History, restart persistence & sub-routes',
       (WidgetTester tester) async {
-    final persistentDir = Directory.systemTemp.createTempSync('miee_set_persist_');
-    addTearDown(() {
-      try {
-        if (persistentDir.existsSync()) {
-          persistentDir.deleteSync(recursive: true);
-        }
-      } catch (_) {}
-    });
-
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/settings',
-        persistentTempDir: persistentDir,
         seedLibrary: true,
       );
 
@@ -183,12 +171,13 @@ void main() {
       }
 
       // 6. Verify Settings persist across simulated app restart (FN-10)
+      final snapshot = snapshotHiveBoxes();
       await closeMieeAppForRestart(tester);
       final restarted = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/settings',
-        persistentTempDir: persistentDir,
+        restoredHiveSnapshot: snapshot,
         seedLibrary: true,
       );
       expect(

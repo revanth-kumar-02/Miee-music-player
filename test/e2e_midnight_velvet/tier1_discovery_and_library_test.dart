@@ -139,12 +139,13 @@ void main() {
 
       final searchField = find.byType(TextField).first;
       await tester.tap(searchField);
-      await tester.enterText(searchField, 'Midnight');
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(searchField, 'Garnet');
+      // Pump past 120ms suggestion debounce but before 250ms full search completes
+      await tester.pump(const Duration(milliseconds: 160));
 
-      // Live suggestions appear & tapping a live suggestion starts playback or applies search
+      // Live suggestions appear & tapping a live suggestion starts playback
       expect(find.text('LIVE SUGGESTIONS'), findsOneWidget);
-      final liveSuggestion = findInDesktopStage(tester, 'Midnight Echo').first;
+      final liveSuggestion = findInDesktopStage(tester, 'Garnet Horizon').first;
       await tester.tap(liveSuggestion);
       await tester.pump();
       expect(
@@ -313,27 +314,22 @@ void main() {
   testWidgets(
       'T1-PLS-01: Playlists UI create, restart persistence, detail edit/reorder/remove/delete & online playlist',
       (WidgetTester tester) async {
-    final persistentDir = Directory.systemTemp.createTempSync('miee_pls_persist_');
-    addTearDown(() {
-      try {
-        if (persistentDir.existsSync()) {
-          persistentDir.deleteSync(recursive: true);
-        }
-      } catch (_) {}
-    });
-
     await expectZeroLayoutErrors(tester, () async {
       final harness = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/playlists',
-        persistentTempDir: persistentDir,
         seedPlaylists: true,
       );
 
       // 1. UI Create Playlist
       final createTooltip = find.byTooltip('Create Playlist');
       final createText = findInDesktopStageContaining(tester, 'Create');
+      expect(
+        createTooltip.evaluate().isNotEmpty || createText.evaluate().isNotEmpty,
+        isTrue,
+        reason: 'Create Playlist trigger must exist on /playlists.',
+      );
       final createBtn = createTooltip.evaluate().isNotEmpty
           ? createTooltip.first
           : createText.first;
@@ -369,12 +365,13 @@ void main() {
       );
 
       // 2. Restart persistence verification (FN-09)
+      final snapshot = snapshotHiveBoxes();
       await closeMieeAppForRestart(tester);
       final restarted = await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/playlists',
-        persistentTempDir: persistentDir,
+        restoredHiveSnapshot: snapshot,
         seedPlaylists: false,
       );
       expect(

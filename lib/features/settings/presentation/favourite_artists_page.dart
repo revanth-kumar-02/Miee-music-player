@@ -5,9 +5,11 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/artist_avatar.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../../desktop/presentation/widgets/desktop_components.dart';
 import '../../onboarding/domain/artist_model.dart';
 import '../../onboarding/providers/onboarding_providers.dart';
 import '../../profile/domain/user_profile.dart';
@@ -32,6 +34,7 @@ class FavouriteArtistsPage extends ConsumerStatefulWidget {
 
 class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _gridScrollController = ScrollController();
   Timer? _debounceTimer;
 
   List<ArtistSummary> _selectedArtists = [];
@@ -62,8 +65,22 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _gridScrollController.dispose();
     _debounceTimer?.cancel();
     super.dispose();
+  }
+
+  void _navigateBack() {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/settings');
+      }
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _loadInitialArtists() async {
@@ -122,7 +139,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
         _selectedArtists.removeAt(existingIndex);
       } else {
         if (_selectedArtists.length >= 5) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             const SnackBar(
               content: Text('You can select up to 5 favorite artists.'),
               behavior: SnackBarBehavior.floating,
@@ -144,7 +161,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
 
   Future<void> _savePreferences() async {
     if (_selectedArtists.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text('Please select at least 1 favorite artist.'),
           behavior: SnackBarBehavior.floating,
@@ -194,19 +211,19 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(
             content: Text('Favourite artists updated'),
             behavior: SnackBarBehavior.floating,
             duration: Duration(seconds: 2),
           ),
         );
-        context.pop();
+        _navigateBack();
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text('Failed to save preferences: $e'),
             behavior: SnackBarBehavior.floating,

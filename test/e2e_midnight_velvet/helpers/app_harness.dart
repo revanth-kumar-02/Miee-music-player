@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,7 +126,7 @@ Future<MieeHarness> pumpMieeApp(
   Size viewport = const Size(1280, 720),
   double textScale = 1.0,
   Brightness? platformBrightness,
-  Directory? persistentTempDir,
+  Map<String, Map<dynamic, dynamic>>? restoredHiveSnapshot,
   bool isGuest = true,
   AuthUser? authUser,
   UserProfile? userProfile,
@@ -158,7 +157,7 @@ Future<MieeHarness> pumpMieeApp(
     tester,
     platform: platform,
     viewport: viewport,
-    persistentTempDir: persistentTempDir,
+    restoredHiveSnapshot: restoredHiveSnapshot,
   );
 
   if (textScale != 1.0) {

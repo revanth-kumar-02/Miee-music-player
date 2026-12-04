@@ -1,185 +1,112 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
+import '../../../../core/audio/playback_state.dart';
 import '../../../../core/audio/providers.dart';
 import '../../../../features/media/providers/media_providers.dart';
-import '../../../artwork/presentation/miee_artwork_image.dart';
+import '../widgets/desktop_components.dart';
 
-/// The Desktop "Master Albums" view.
-/// Shows albums collection in an audiophile vinyl slipcase grid
-/// strictly adhering to Midnight Velvet design tokens.
-class DesktopMasterAlbumsView extends ConsumerWidget {
+/// Desktop Albums view showing discovered local albums in a 1:1 grid.
+class DesktopMasterAlbumsView extends ConsumerStatefulWidget {
   const DesktopMasterAlbumsView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DesktopMasterAlbumsView> createState() =>
+      _DesktopMasterAlbumsViewState();
+}
+
+class _DesktopMasterAlbumsViewState
+    extends ConsumerState<DesktopMasterAlbumsView> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final albums = ref.watch(albumsProvider);
     final songs = ref.watch(songsProvider);
+    final currentTrack =
+        ref.watch(playerControllerProvider.select((s) => s.currentTrack));
+    final isPlaying = ref.watch(playerControllerProvider
+        .select((s) => s.status == PlaybackStatus.playing));
 
-    return Scaffold(
-      backgroundColor: MidnightVelvetTokens.canvasBase,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Studio Header ─────────────────────────────────────────
-            Row(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'MASTER ALBUMS',
-                      style: MidnightVelvetTokens.fontDisplayLarge.copyWith(
-                        fontSize: 26,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${albums.length} Complete album master editions discovered',
-                      style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-                        color: MidnightVelvetTokens.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            // ── Albums Grid ───────────────────────────────────────────
-            if (albums.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 60),
-                child: Center(
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.album_outlined,
-                        size: 48,
-                        color: MidnightVelvetTokens.textMuted,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No Master Albums Discovered',
-                        style: MidnightVelvetTokens.fontSectionTitle,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Add music directories in Studio Catalog to scan album pressings.',
-                        style: MidnightVelvetTokens.fontBodyMedium.copyWith(
-                          color: MidnightVelvetTokens.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 210,
-                  crossAxisSpacing: 20,
-                  mainAxisSpacing: 24,
-                  childAspectRatio: 0.76,
-                ),
-                itemCount: albums.length,
-                itemBuilder: (context, index) {
-                  final album = albums[index];
-                  final albumSongs =
-                      songs.where((s) => s.album == album.title).toList();
-
-                  return InkWell(
-                    onTap: () {
-                      if (albumSongs.isNotEmpty) {
-                        ref.read(playerControllerProvider.notifier).setQueue(
-                              albumSongs,
-                              startIndex: 0,
-                              playingFrom: 'Album: ${album.title}',
-                            );
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: MidnightVelvetTokens.surfaceCard,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: MidnightVelvetTokens.hairlineRim,
-                          width: 1.0,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                color: MidnightVelvetTokens.surfaceElevated,
-                                width: double.infinity,
-                                child: album.artworkPath.isNotEmpty
-                                    ? MieeArtworkImage(
-                                        explicitUrl: album.artworkPath,
-                                        fit: BoxFit.cover,
-                                      )
-                                    : const Center(
-                                        child: Icon(
-                                          Icons.album_rounded,
-                                          size: 40,
-                                          color: MidnightVelvetTokens
-                                              .amberChampagne,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            album.title,
-                            style: GoogleFonts.inter(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: MidnightVelvetTokens.textDisplay,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            album.artist,
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              color: MidnightVelvetTokens.textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${album.trackCount} Tracks',
-                            style:
-                                MidnightVelvetTokens.fontMonoTelemetry.copyWith(
-                              fontSize: 10,
-                              color: MidnightVelvetTokens.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+    return ColoredBox(
+      color: MidnightVelvetTokens.canvasBase,
+      child: Scrollbar(
+        controller: _scrollController,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DesktopPageHeader(
+                title: 'Albums',
+                subtitle:
+                    '${albums.length} ${albums.length == 1 ? 'album' : 'albums'} in your local library',
               ),
-          ],
+              const SizedBox(height: 24),
+              if (albums.isEmpty)
+                const DesktopStateBox(
+                  icon: Icons.album_outlined,
+                  title: 'No albums yet',
+                  subtitle:
+                      'Add a music folder in Your Library to discover local albums.',
+                )
+              else
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 200,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 20,
+                    childAspectRatio: 0.74,
+                  ),
+                  itemCount: albums.length,
+                  itemBuilder: (context, index) {
+                    final album = albums[index];
+                    final albumSongs = songs
+                        .where((s) =>
+                            s.album.trim().toLowerCase() ==
+                            album.title.trim().toLowerCase())
+                        .toList();
+                    final isActive = currentTrack != null &&
+                        albumSongs.any(
+                            (s) => isSameTrackId(currentTrack.id, s.id));
+
+                    return DesktopArtworkCard(
+                      item: albumSongs.firstOrNull,
+                      imageUrl: album.artworkPath.isNotEmpty
+                          ? album.artworkPath
+                          : null,
+                      title: album.title,
+                      subtitle:
+                          '${album.artist} · ${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'}',
+                      isActive: isActive,
+                      isPlaying: isActive && isPlaying,
+                      onTap: albumSongs.isEmpty
+                          ? null
+                          : () {
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .setQueue(
+                                    albumSongs,
+                                    startIndex: 0,
+                                    playingFrom: 'Album: ${album.title}',
+                                  );
+                            },
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

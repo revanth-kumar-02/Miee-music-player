@@ -300,27 +300,20 @@ void main() {
   });
 
   testWidgets(
-      'T2-ERR-01: Search error+Retry, invalid folder dialog, and Playback error SnackBar above PlayerBar (ST-06)',
+      'T2-ERR-01: Search error & Retry recovery',
       (WidgetTester tester) async {
     await expectZeroLayoutErrors(tester, () async {
       final searchRepo = FakeSearchRepository(
         shouldThrowError: true,
         throwOnceThenRecover: true,
       );
-      final harness = await pumpMieeApp(
+      await pumpMieeApp(
         tester,
         viewport: const Size(1280, 720),
         initialRoute: '/search',
         customSearchRepo: searchRepo,
-        initialQueue: <MusicItem>[TestFixtures.sampleOnlineTracks.first],
-        initialPlayback: PlaybackState(
-          status: PlaybackStatus.playing,
-          currentTrack: TestFixtures.sampleOnlineTracks.first,
-          duration: const Duration(minutes: 3, seconds: 20),
-        ),
       );
 
-      // (a) Search error + Retry recovery
       final searchField = find.byType(TextField).first;
       await tester.tap(searchField);
       await tester.enterText(searchField, 'Midnight');
@@ -334,9 +327,26 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(findInDesktopStage(tester, 'Midnight Echo'), findsWidgets);
+    });
+  });
 
-      // (b) Invalid folder keeps Add Music Folder dialog open
-      await harness.go(tester, '/local-songs');
+  testWidgets(
+      'T2-ERR-03: Invalid folder dialog & Playback error SnackBar above PlayerBar (ST-06)',
+      (WidgetTester tester) async {
+    await expectZeroLayoutErrors(tester, () async {
+      final harness = await pumpMieeApp(
+        tester,
+        viewport: const Size(1280, 720),
+        initialRoute: '/local-songs',
+        initialQueue: <MusicItem>[TestFixtures.sampleOnlineTracks.first],
+        initialPlayback: PlaybackState(
+          status: PlaybackStatus.playing,
+          currentTrack: TestFixtures.sampleOnlineTracks.first,
+          duration: const Duration(minutes: 3, seconds: 20),
+        ),
+      );
+
+      // (a) Invalid folder keeps Add Music Folder dialog open
       await tester.tap(find.text('Add Music Folder'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
@@ -352,7 +362,7 @@ void main() {
       await tester.tap(find.text('Cancel').last);
       await tester.pump();
 
-      // (c) Playback error SnackBar MUST render above DesktopPlayerBar with Dismiss/Retry (no silent if-skip)
+      // (b) Playback error SnackBar MUST render above DesktopPlayerBar with Dismiss/Retry (no silent if-skip)
       harness.playerController.emitError('Stream unavailable');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
@@ -635,22 +645,23 @@ void main() {
       // 1. Create Playlist dialog MUST be reachable from /playlists at 800x600 (no silent if-skip)
       final createTooltip = find.byTooltip('Create Playlist');
       final createText = findInDesktopStageContaining(tester, 'Create');
+      expect(
+        createTooltip.evaluate().isNotEmpty || createText.evaluate().isNotEmpty,
+        isTrue,
+        reason: 'Create Playlist trigger must be accessible on /playlists at 800x600.',
+      );
       final createBtn = createTooltip.evaluate().isNotEmpty
           ? createTooltip.first
           : createText.first;
-      expect(
-        createBtn,
-        findsOneWidget,
-        reason: 'Create Playlist trigger must be accessible on /playlists at 800x600.',
-      );
       await tester.ensureVisible(createBtn);
       await tester.pump();
       await tester.tap(createBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       // 2. Add to Playlist sheet at 800x600
       final ctx = tester.element(find.byType(DesktopShell));
@@ -658,9 +669,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       assertModalFitsViewport(tester, find.byType(BottomSheet).first, minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // 3. Add Music Folder dialog
       await harness.go(tester, '/local-songs');
@@ -668,8 +679,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       assertModalFitsViewport(tester, find.byType(Dialog).first, minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       // 4. Sleep Timer sheet
       final bar = findDesktopPlayerBar(tester);
@@ -682,9 +694,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       assertModalFitsViewport(tester, find.byType(SleepTimerSheet), minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // 5. Connect sheet (match via Tooltip)
       final connectBtn = findConnectButton(tester, within: bar);
@@ -693,9 +705,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       assertModalFitsViewport(tester, find.byType(ConnectSheet), minSize);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // 6. Queue / Lyrics drawer on /now-playing at 800x600
       await harness.go(tester, '/now-playing');

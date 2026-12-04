@@ -478,9 +478,9 @@ void main() {
       await tester.pump();
       expect(harness.container.read(sleepTimerProvider).isActive, isTrue);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Connect / Audio Output button opens ConnectSheet (not fake StudioAudioOutputModal)
       final connectBtn = findConnectButton(tester, within: bar);
@@ -491,9 +491,9 @@ void main() {
       expect(find.byType(ConnectSheet), findsOneWidget);
       expect(find.textContaining('DAC'), findsNothing);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Queue toggle opens right Queue drawer
       final queueBtn = find.descendant(
@@ -669,6 +669,7 @@ void main() {
         find.descendant(of: queueView, matching: find.text('Lyrics')),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(
         find.descendant(
           of: queueView,

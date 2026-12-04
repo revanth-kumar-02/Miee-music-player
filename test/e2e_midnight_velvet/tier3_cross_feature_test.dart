@@ -116,12 +116,17 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final sheetTrack = find.text('Midnight Velvet Prelude').last;
-      await tester.tap(sheetTrack);
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tap(find.textContaining('Device Music').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
+      final sheetTrack = find.text('Midnight Velvet Prelude').last;
+      await tester.ensureVisible(sheetTrack);
+      await tester.pump();
+      await tester.tap(sheetTrack);
+      await tester.pump();
+      await tester.tap(find.textContaining('Add 1 Song'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(
         findInDesktopStage(tester, 'Midnight Velvet Prelude'),

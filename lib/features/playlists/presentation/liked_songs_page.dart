@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,10 +6,12 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../core/audio/playback_state.dart' as pb;
 import '../../../core/audio/providers.dart';
 import '../../../shared/models/track.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
+import '../../desktop/presentation/widgets/desktop_components.dart';
 import '../../library/providers/library_providers.dart';
 import 'widgets/add_to_playlist_sheet.dart';
 
@@ -31,14 +34,30 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
     super.dispose();
   }
 
+  bool _isDesktopPlatform() {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+  }
+
+  void _navigateBack(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/home');
+      }
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final favorites = ref.watch(favoritesProvider);
-    final activePlayingTrackId = ref.watch(
-      playerControllerProvider.select((s) =>
-          s.status == pb.PlaybackStatus.playing ? s.currentTrack?.id : null),
-    );
-    final isDesktop = MediaQuery.of(context).size.width >= 960;
 
     final filteredTracks = favorites.where((t) {
       if (_searchQuery.isEmpty) return true;
@@ -47,15 +66,247 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
           t.artist.toLowerCase().contains(q);
     }).toList();
 
+    if (isDark) {
+      final playbackMeta = ref.watch(
+        playerControllerProvider.select(
+          (s) => (
+            currentTrackId: s.currentTrack?.id,
+            status: s.status,
+            loadingTrackId: s.loadingTrackId,
+          ),
+        ),
+      );
+
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _navigateBack(context);
+        },
+        child: DesktopDetailScaffold(
+          title: 'Liked Songs',
+          eyebrow: 'FAVORITES',
+          subtitle: '${favorites.length} ${favorites.length == 1 ? 'song' : 'songs'}',
+          coverItem: favorites.isNotEmpty ? favorites.first : null,
+          onBack: () => _navigateBack(context),
+          actions: [
+            ElevatedButton.icon(
+              onPressed: favorites.isEmpty
+                  ? null
+                  : () {
+                      ref.read(playerControllerProvider.notifier).selectTrack(
+                            favorites.first,
+                            favorites,
+                            playingFrom: 'Liked Songs',
+                          );
+                    },
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: const Text('Play All'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: MidnightVelvetTokens.velvetCrimson,
+                foregroundColor: MidnightVelvetTokens.onAccent,
+                disabledBackgroundColor: MidnightVelvetTokens.surfaceActive,
+                disabledForegroundColor: MidnightVelvetTokens.textDisabled,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: favorites.isEmpty
+                  ? null
+                  : () {
+                      final shuffled = List<Track>.from(favorites)..shuffle();
+                      ref.read(playerControllerProvider.notifier).selectTrack(
+                            shuffled.first,
+                            shuffled,
+                            playingFrom: 'Liked Songs',
+                          );
+                    },
+              icon: const Icon(Icons.shuffle_rounded, size: 18),
+              label: const Text('Shuffle'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: MidnightVelvetTokens.textPrimary,
+                backgroundColor: MidnightVelvetTokens.surfacePrimary,
+                disabledForegroundColor: MidnightVelvetTokens.textDisabled,
+                side: const BorderSide(color: MidnightVelvetTokens.borderStrong),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusSm),
+                ),
+              ),
+            ),
+          ],
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (favorites.isEmpty)
+                DesktopStateBox(
+                  icon: Icons.favorite_border_rounded,
+                  title: 'No liked songs yet',
+                  subtitle:
+                      'Tap the heart icon on any song while listening or browsing to save it here.',
+                  actionLabel: 'Discover Music',
+                  onAction: () => GoRouter.maybeOf(context)?.go('/search'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: Container(
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: MidnightVelvetTokens.surfaceRecessed,
+                              borderRadius: BorderRadius.circular(
+                                MidnightVelvetTokens.radiusMd,
+                              ),
+                              border: Border.all(
+                                color: MidnightVelvetTokens.borderSubtle,
+                              ),
+                            ),
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (val) =>
+                                  setState(() => _searchQuery = val),
+                              style: MidnightVelvetTokens.bodyMedium.copyWith(
+                                color: MidnightVelvetTokens.textPrimary,
+                              ),
+                              cursorColor: MidnightVelvetTokens.warmChampagne,
+                              decoration: InputDecoration(
+                                hintText: 'Search liked songs...',
+                                hintStyle:
+                                    MidnightVelvetTokens.bodySmall.copyWith(
+                                  color: MidnightVelvetTokens.textMuted,
+                                ),
+                                prefixIcon: const Icon(
+                                  Icons.search_rounded,
+                                  size: 18,
+                                  color: MidnightVelvetTokens.textSecondary,
+                                ),
+                                suffixIcon: _searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          Icons.clear_rounded,
+                                          size: 16,
+                                          color:
+                                              MidnightVelvetTokens.textSecondary,
+                                        ),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _searchQuery = '');
+                                        },
+                                      )
+                                    : null,
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${filteredTracks.length} of ${favorites.length} tracks',
+                      style: MidnightVelvetTokens.monoTime.copyWith(
+                        color: MidnightVelvetTokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (filteredTracks.isEmpty)
+                  DesktopStateBox(
+                    icon: Icons.search_off_rounded,
+                    title: 'No liked songs matching "$_searchQuery"',
+                    subtitle: 'Try a different song title or artist name.',
+                    actionLabel: 'Clear filter',
+                    onAction: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  )
+                else
+                  Column(
+                    children: [
+                      for (var i = 0; i < filteredTracks.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 6),
+                        Builder(
+                          builder: (context) {
+                            final track = filteredTracks[i];
+                            final isActive = pb.isSameTrackId(
+                              playbackMeta.currentTrackId,
+                              track.id,
+                            );
+                            final isPlaying = isActive &&
+                                playbackMeta.status ==
+                                    pb.PlaybackStatus.playing;
+                            final isLoading = pb.isSameTrackId(
+                              playbackMeta.loadingTrackId,
+                              track.id,
+                            );
+                            return DesktopTrackRow(
+                              index: i + 1,
+                              track: track,
+                              isActive: isActive,
+                              isPlaying: isPlaying,
+                              isLoading: isLoading,
+                              isFavorited: true,
+                              onTap: () {
+                                ref
+                                    .read(playerControllerProvider.notifier)
+                                    .selectTrack(
+                                      track,
+                                      filteredTracks,
+                                      playingFrom: 'Liked Songs',
+                                    );
+                              },
+                              onFavoriteTap: () {
+                                ref
+                                    .read(favoritesProvider.notifier)
+                                    .removeFavorite(track.id);
+                              },
+                              onAddToQueueTap: () {
+                                ref
+                                    .read(playerControllerProvider.notifier)
+                                    .addTrackToQueue(track);
+                              },
+                              onMoreTap: () =>
+                                  showAddToPlaylistSheet(context, track),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+              ],
+              if (!_isDesktopPlatform()) const SizedBox(height: 88),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final activePlayingTrackId = ref.watch(
+      playerControllerProvider.select((s) =>
+          s.status == pb.PlaybackStatus.playing ? s.currentTrack?.id : null),
+    );
+    final isDesktop = MediaQuery.of(context).size.width >= 960;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go('/home');
-        }
+        _navigateBack(context);
       },
       child: Scaffold(
         backgroundColor: AppColors.vanillaCream,
@@ -77,21 +328,19 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                       color: AppColors.cocoaPlum,
                       size: 24,
                     ),
-                    onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/home');
-                      }
-                    },
+                    onPressed: () => _navigateBack(context),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Liked Songs',
-                    style: GoogleFonts.playfairDisplay(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                  Flexible(
+                    child: Text(
+                      'Liked Songs',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.cocoaPlum,
+                      ),
                     ),
                   ),
                   const Spacer(),
@@ -278,54 +527,59 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                       ),
                     ),
 
-                    const Spacer(),
+                    const SizedBox(width: 12),
 
                     // Search within liked songs
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: Container(
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.oatBeige),
-                        ),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (val) =>
-                              setState(() => _searchQuery = val),
-                          style: GoogleFonts.geist(
-                            fontSize: 13,
-                            color: AppColors.cocoaPlum,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search liked songs...',
-                            hintStyle: GoogleFonts.geist(
-                              fontSize: 12,
-                              color: AppColors.mutedMauve,
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: Container(
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.oatBeige),
                             ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: AppColors.mutedMauve,
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 16,
-                                      color: AppColors.mutedMauve,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (val) =>
+                                  setState(() => _searchQuery = val),
+                              style: GoogleFonts.geist(
+                                fontSize: 13,
+                                color: AppColors.cocoaPlum,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Search liked songs...',
+                                hintStyle: GoogleFonts.geist(
+                                  fontSize: 12,
+                                  color: AppColors.mutedMauve,
+                                ),
+                                prefixIcon: const Icon(
+                                  Icons.search_rounded,
+                                  size: 18,
+                                  color: AppColors.mutedMauve,
+                                ),
+                                suffixIcon: _searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          Icons.clear_rounded,
+                                          size: 16,
+                                          color: AppColors.mutedMauve,
+                                        ),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _searchQuery = '');
+                                        },
+                                      )
+                                    : null,
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 9,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -379,7 +633,8 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                       ),
                       const SizedBox(height: 20),
                       OutlinedButton.icon(
-                        onPressed: () => context.go('/search'),
+                        onPressed: () =>
+                            GoRouter.maybeOf(context)?.go('/search'),
                         icon: const Icon(Icons.search_rounded, size: 18),
                         label: Text(
                           'Discover Music',

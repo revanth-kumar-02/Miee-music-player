@@ -253,11 +253,14 @@ void main() {
       await tester.tap(addTrigger);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Midnight Echo').last);
+      final sheetSong = find.text('Midnight Echo').last;
+      await tester.ensureVisible(sheetSong);
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tap(sheetSong);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.textContaining('Add 1 Song'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       // Stage-scoped check so DesktopPlayerBar cannot mask /playlist/$createdId
       expect(
@@ -341,9 +344,9 @@ void main() {
       await tester.tap(find.text('15 min'));
       await tester.pump();
       expect(harness.container.read(sleepTimerProvider).isActive, isTrue);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       final connectBtn = findConnectButton(tester, within: bar);
       expect(connectBtn, findsOneWidget);
@@ -351,9 +354,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(ConnectSheet), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
       // 4. Settings UI switch & Clear Search History -> Disconnect Sign-Out
       await harness.go(tester, '/settings');
@@ -483,7 +486,13 @@ void main() {
       // Push detail route and tap UI Back button
       await harness.push(tester, '/artist/art_1');
       assertNordicCobaltAndroidTheme(tester);
-      final backBtn = find.byIcon(Icons.arrow_back);
+      final backBtn = find.byWidgetPredicate(
+        (w) =>
+            w is Icon &&
+            (w.icon == Icons.arrow_back ||
+                w.icon == Icons.arrow_back_rounded ||
+                w.icon == Icons.arrow_back_ios_new_rounded),
+      );
       expect(backBtn, findsWidgets);
       await tester.tap(backBtn.first);
       await tester.pump();
@@ -631,8 +640,8 @@ void main() {
         platform: TargetPlatform.android,
         platformBrightness: Brightness.dark,
         viewport: const Size(390, 844),
-        initialRoute: '/liked-songs',
-        seedFavorites: false,
+        initialRoute: '/playlist/missing_id',
+        seedPlaylists: true,
         initialQueue: <MusicItem>[track],
         initialPlayback: PlaybackState(
           status: PlaybackStatus.playing,
@@ -643,23 +652,22 @@ void main() {
 
       // 1. EmptyState under ThemeMode.dark must NOT render dark #131416 text on dark scaffold
       final emptyFinder = find.byType(EmptyState);
-      if (emptyFinder.evaluate().isNotEmpty) {
-        final emptyTitle = find.descendant(
-          of: emptyFinder,
-          matching: find.byType(Text),
-        );
-        expect(emptyTitle, findsWidgets);
-        final titleWidget = tester.widget<Text>(emptyTitle.first);
-        expect(
-          titleWidget.style?.color?.toARGB32(),
-          isNot(AppColors.onSurface.toARGB32()),
-          reason: 'EmptyState title must not use light-mode dark ink (#131416) under ThemeMode.dark.',
-        );
-      }
+      expect(emptyFinder, findsOneWidget);
+      final emptyTitle = find.descendant(
+        of: emptyFinder,
+        matching: find.byType(Text),
+      );
+      expect(emptyTitle, findsWidgets);
+      final titleWidget = tester.widget<Text>(emptyTitle.first);
+      expect(
+        titleWidget.style?.color?.toARGB32(),
+        isNot(AppColors.onSurface.toARGB32()),
+        reason:
+            'EmptyState title must not use light-mode dark ink (#131416) under ThemeMode.dark.',
+      );
 
-      // 2. SongTile under ThemeMode.dark
-      await harness.container.read(favoritesProvider.notifier).addFavorite(track);
-      await tester.pump();
+      // 2. SongTile under ThemeMode.dark (/playlist/pl_1 uses SongTile)
+      await harness.push(tester, '/playlist/pl_1');
       final tileFinder = find.byType(SongTile);
       expect(tileFinder, findsWidgets);
       final tileTitle = tester.widget<Text>(
@@ -679,7 +687,8 @@ void main() {
         expect(
           playerScaffold.backgroundColor!.toARGB32(),
           isNot(AppColors.chalkWhite.toARGB32()),
-          reason: 'PlayerPage under ThemeMode.dark must not force Chalk White (#F6F6F4).',
+          reason:
+              'PlayerPage under ThemeMode.dark must not force Chalk White (#F6F6F4).',
         );
       }
 

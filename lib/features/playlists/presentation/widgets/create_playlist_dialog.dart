@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_typography.dart';
+import '../../../../app/theme/midnight_velvet_tokens.dart';
+import '../../../library/providers/library_providers.dart';
 import '../../domain/playlist_model.dart';
 import '../../providers/playlist_providers.dart';
 
@@ -149,6 +151,7 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
       } else if (_coverCleared) {
         await ctrl.updateCoverPath(widget.existingId!, null);
       }
+      ref.invalidate(userPlaylistsProvider);
       if (mounted) Navigator.of(context).pop(widget.existingId);
     } else {
       // 1. Create playlist
@@ -161,6 +164,7 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
       if (_pickedCoverPath != null) {
         await ctrl.updateCoverPath(id, _pickedCoverPath);
       }
+      ref.invalidate(userPlaylistsProvider);
       if (mounted) Navigator.of(context).pop(id);
     }
   }
@@ -169,8 +173,188 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final canSubmit = _error == null && _controller.text.trim().isNotEmpty;
     final hasCover = _displayCoverUrl != null;
+
+    if (isDark) {
+      return AlertDialog(
+        backgroundColor: MidnightVelvetTokens.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MidnightVelvetTokens.radiusLg),
+          side: const BorderSide(color: MidnightVelvetTokens.borderStrong),
+        ),
+        title: Text(
+          _isRename ? 'Edit Playlist' : 'New Playlist',
+          style: MidnightVelvetTokens.sectionTitle.copyWith(
+            fontSize: 18,
+            color: MidnightVelvetTokens.textPrimary,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  GestureDetector(
+                    onTap: _pickCover,
+                    child: Container(
+                      width: 110.0,
+                      height: 110.0,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          MidnightVelvetTokens.radiusMd,
+                        ),
+                        border: Border.all(
+                          color: MidnightVelvetTokens.borderStrong,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: hasCover
+                          ? _buildCoverPreview(true)
+                          : _buildCoverPlaceholder(true),
+                    ),
+                  ),
+                  if (hasCover)
+                    Positioned(
+                      top: -7.0,
+                      right: -7.0,
+                      child: GestureDetector(
+                        onTap: _clearCover,
+                        child: Container(
+                          width: 22.0,
+                          height: 22.0,
+                          decoration: const BoxDecoration(
+                            color: MidnightVelvetTokens.statusError,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: MidnightVelvetTokens.onAccent,
+                            size: 13.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8.0),
+            Center(
+              child: Text(
+                hasCover
+                    ? 'Tap to change  ·  ✕ to remove'
+                    : 'Tap to add a cover photo',
+                style: MidnightVelvetTokens.bodySmall.copyWith(
+                  color: MidnightVelvetTokens.textSecondary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16.0),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              maxLength: 100,
+              style: MidnightVelvetTokens.bodyMedium.copyWith(
+                color: MidnightVelvetTokens.textPrimary,
+              ),
+              cursorColor: MidnightVelvetTokens.warmChampagne,
+              decoration: InputDecoration(
+                hintText: 'Playlist name',
+                hintStyle: MidnightVelvetTokens.bodyMedium.copyWith(
+                  color: MidnightVelvetTokens.textMuted,
+                ),
+                errorText: _error,
+                errorStyle: MidnightVelvetTokens.bodySmall.copyWith(
+                  color: MidnightVelvetTokens.statusError,
+                ),
+                counterText: '',
+                filled: true,
+                fillColor: MidnightVelvetTokens.surfaceRecessed,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(
+                    MidnightVelvetTokens.radiusMd,
+                  ),
+                  borderSide: const BorderSide(
+                    color: MidnightVelvetTokens.borderSubtle,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(
+                    MidnightVelvetTokens.radiusMd,
+                  ),
+                  borderSide: const BorderSide(
+                    color: MidnightVelvetTokens.borderFocus,
+                    width: 2.0,
+                  ),
+                ),
+                errorBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(
+                    MidnightVelvetTokens.radiusMd,
+                  ),
+                  borderSide: const BorderSide(
+                    color: MidnightVelvetTokens.statusError,
+                  ),
+                ),
+                focusedErrorBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(
+                    MidnightVelvetTokens.radiusMd,
+                  ),
+                  borderSide: const BorderSide(
+                    color: MidnightVelvetTokens.statusError,
+                    width: 2.0,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 12.0,
+                ),
+              ),
+              onSubmitted: (_) => canSubmit ? _submit() : null,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(null),
+            child: Text(
+              'Cancel',
+              style: MidnightVelvetTokens.bodyMedium.copyWith(
+                color: MidnightVelvetTokens.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          FilledButton(
+            onPressed: canSubmit ? _submit : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: MidnightVelvetTokens.velvetCrimson,
+              foregroundColor: MidnightVelvetTokens.onAccent,
+              disabledBackgroundColor: MidnightVelvetTokens.surfaceActive,
+              disabledForegroundColor: MidnightVelvetTokens.textDisabled,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  MidnightVelvetTokens.radiusSm,
+                ),
+              ),
+            ),
+            child: Text(
+              _isRename ? 'Save' : 'Create',
+              style: MidnightVelvetTokens.bodyMedium.copyWith(
+                color: canSubmit
+                    ? MidnightVelvetTokens.onAccent
+                    : MidnightVelvetTokens.textDisabled,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return AlertDialog(
       backgroundColor: AppColors.surfaceContainerLowest,
@@ -206,8 +390,8 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: hasCover
-                        ? _buildCoverPreview()
-                        : _buildCoverPlaceholder(),
+                        ? _buildCoverPreview(false)
+                        : _buildCoverPlaceholder(false),
                   ),
                 ),
 
@@ -305,7 +489,7 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
   // ── Cover helper builders ─────────────────────────────────────────────────
 
   /// Renders the chosen image with a semi-transparent edit overlay.
-  Widget _buildCoverPreview() {
+  Widget _buildCoverPreview(bool isDark) {
     final url = _displayCoverUrl!;
     final isNetwork = url.startsWith('http');
     final localPath = isNetwork
@@ -321,14 +505,14 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
                 fit: BoxFit.cover,
                 cacheWidth: 220,
                 cacheHeight: 220,
-                errorBuilder: (_, __, ___) => _buildCoverPlaceholder(),
+                errorBuilder: (_, __, ___) => _buildCoverPlaceholder(isDark),
               )
             : Image.file(
                 File(localPath),
                 fit: BoxFit.cover,
                 cacheWidth: 220,
                 cacheHeight: 220,
-                errorBuilder: (_, __, ___) => _buildCoverPlaceholder(),
+                errorBuilder: (_, __, ___) => _buildCoverPlaceholder(isDark),
               ),
         // Dim overlay so the edit icon is readable
         Positioned.fill(
@@ -338,15 +522,32 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
             ),
           ),
         ),
-        const Center(
-          child: Icon(Icons.edit_outlined, color: Colors.white, size: 26.0),
+        Center(
+          child: Icon(
+            Icons.edit_outlined,
+            color: isDark ? MidnightVelvetTokens.textPrimary : Colors.white,
+            size: 26.0,
+          ),
         ),
       ],
     );
   }
 
-  /// Dark gradient placeholder with a camera+ icon shown when no cover is set.
-  Widget _buildCoverPlaceholder() {
+  /// Placeholder shown when no cover is set.
+  Widget _buildCoverPlaceholder(bool isDark) {
+    if (isDark) {
+      return Container(
+        color: MidnightVelvetTokens.artworkFallbackBg,
+        child: const Center(
+          child: Icon(
+            Icons.add_photo_alternate_outlined,
+            color: MidnightVelvetTokens.textMuted,
+            size: 36.0,
+          ),
+        ),
+      );
+    }
+
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
