@@ -298,30 +298,23 @@ class _WaveformPainter extends CustomPainter {
 
     final double progress = progressListenable.value.clamp(0.0, 1.0);
 
-    void drawBars(Paint paint) {
-      for (int i = 0; i < count; i++) {
-        final double rawBase = baseHeights[i % baseHeights.length];
-        final double height = (rawBase * scale).clamp(3.0, size.height);
-        final double left = i * (barWidth + gap);
-        final double top = (size.height - height) / 2.0;
+    for (int i = 0; i < count; i++) {
+      final double barProgress = count > 1 ? i / (count - 1) : 0.0;
+      final bool isBarActive = progress > 0.0 && barProgress <= progress;
+      final paint = isBarActive ? activePaint : inactivePaint;
 
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(left, top, barWidth, height),
-            cornerRadius,
-          ),
-          paint,
-        );
-      }
-    }
+      final double rawBase = baseHeights[i % baseHeights.length];
+      final double height = (rawBase * scale).clamp(3.0, size.height);
+      final double left = i * (barWidth + gap);
+      final double top = (size.height - height) / 2.0;
 
-    drawBars(inactivePaint);
-
-    if (progress > 0.0) {
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
-      drawBars(activePaint);
-      canvas.restore();
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, barWidth, height),
+          cornerRadius,
+        ),
+        paint,
+      );
     }
   }
 

@@ -2007,13 +2007,6 @@ class _WaveformProgressSection extends ConsumerWidget {
               duration: effectiveDuration,
               trackKey: currentTrack?.id,
               activeProgress: progress,
-              customHeights: currentTrack != null
-                  ? WaveformWidget.heightsForTrack(
-                      currentTrack.id,
-                      title: currentTrack.title,
-                      artist: currentTrack.artist,
-                    )
-                  : null,
               activeColor: AppColors.electricCobalt,
               inactiveColor: AppColors.paleConcrete,
               onScrub: (val) {
