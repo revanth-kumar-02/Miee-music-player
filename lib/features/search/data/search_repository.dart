@@ -145,6 +145,7 @@ class SearchRepository {
     SearchRankingConfig? config,
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
+    void Function(List<YouTubeVideo>)? onPartialResults,
   }) async {
     final clean = query.trim();
     if (clean.isEmpty || (cancelToken?.isCancelled ?? false)) return const [];
@@ -169,6 +170,7 @@ class SearchRepository {
       config: config,
       enrichSynchronously: enrichSynchronously,
       cancelToken: cancelToken,
+      onPartialResults: onPartialResults,
     );
     _inFlightYouTubeSearches[cacheKey] = searchFuture;
 
@@ -196,31 +198,70 @@ class SearchRepository {
     SearchRankingConfig? config,
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
+    void Function(List<YouTubeVideo>)? onPartialResults,
   }) async {
     if (cancelToken?.isCancelled ?? false) return const [];
-    // 1. Stage B: Dual-Authority Music Discovery (MusicBrainz + Apple iTunes + Deezer Curated Artists)
-    // Run structured metadata lookups concurrently to discover both open canonical metadata (MBID/CAA)
-    // and commercial popularity / studio release prominence signals.
-    final mbFuture = musicBrainzService
-        .searchRecordings(clean, limit: 15)
-        .catchError((_) => <MusicBrainzRecording>[]);
+
+    // Launch all discovery sources in parallel so fast iTunes results emit
+    // immediately (~150-250ms) and YouTube results never wait behind MusicBrainz 503s.
+    final curatedTarget = DeezerArtistRepository.findCuratedByName(clean)?.name;
+
     final itunesFuture = itunesMetadataService
         .searchSongs(clean, limit: 15)
         .catchError((_) => <ItunesSong>[]);
+    final ytFuture = youtubeRepository
+        .search(clean)
+        .catchError((_) => <YouTubeVideo>[]);
+    final mbFuture = musicBrainzService
+        .searchRecordings(clean, limit: 15)
+        .timeout(
+          const Duration(milliseconds: 1000),
+          onTimeout: () => <MusicBrainzRecording>[],
+        )
+        .catchError((_) => <MusicBrainzRecording>[]);
     final artistsFuture =
         searchArtists(clean).catchError((_) => <ArtistModel>[]);
     final albumsFuture = itunesMetadataService
         .searchAlbums(clean, limit: 3)
         .catchError((_) => <ArtistAlbum>[]);
 
+    // Emit fast iTunes results immediately while YouTube/MusicBrainz finish
+    if (onPartialResults != null) {
+      itunesFuture.then((fastSongs) {
+        if ((cancelToken?.isCancelled ?? false) || fastSongs.isEmpty) return;
+        final fastPool = <YouTubeVideo>[];
+        for (final song in fastSongs) {
+          final itVideo = YouTubeVideo.fromItunesSong(song);
+          if (QueryRelevanceEvaluator.isCandidateRelevant(
+            itVideo,
+            query: clean,
+            expectedArtist: curatedTarget,
+          )) {
+            fastPool.add(itVideo);
+          }
+        }
+        if (fastPool.isNotEmpty) {
+          final partialRanked = CanonicalMusicRanker.rankVideos(
+            fastPool,
+            query: clean,
+            canonicalArtist: curatedTarget,
+          );
+          onPartialResults(partialRanked);
+        }
+      });
+    }
+
     final discovery = await Future.wait(
-        [mbFuture, itunesFuture, artistsFuture, albumsFuture]);
+        [mbFuture, itunesFuture, artistsFuture, albumsFuture, ytFuture]);
+    if (cancelToken?.isCancelled ?? false) return const [];
+
     final mbRecordings = discovery[0] as List<MusicBrainzRecording>;
     final itunesSongs = List<ItunesSong>.from(discovery[1] as List<ItunesSong>);
     final artists = discovery[2] as List<ArtistModel>;
     final albums = discovery[3] as List<ArtistAlbum>;
+    final ytVideos = discovery[4] as List<YouTubeVideo>;
 
-    // Detect whether the user query specifically targets a verified artist entity
+    // Detect whether the user query specifically targets a verified, prominent artist entity
     final targetedArtist =
         QueryRelevanceEvaluator.detectTargetedArtist(clean, artists);
 
@@ -329,23 +370,20 @@ class SearchRepository {
       });
 
       // If candidatePool lacks full query coverage OR lacks prominent/enough matches,
-      // query YouTube to discover authentic verified recordings matching the complete user query.
+      // merge already-fetched YouTube recordings matching the complete user query.
       if (!hasFullCoverage ||
           !hasProminentMatch ||
           (targetedArtist != null && candidatePool.length < 3)) {
-        try {
-          final ytVideos = await youtubeRepository.search(clean);
-          for (final yt in ytVideos) {
-            if (MusicResultClassifier.isValidMusicTrack(yt, query: clean) &&
-                QueryRelevanceEvaluator.isCandidateRelevant(
-                  yt,
-                  query: clean,
-                  expectedArtist: targetedArtist,
-                )) {
-              candidatePool.add(yt);
-            }
+        for (final yt in ytVideos) {
+          if (MusicResultClassifier.isValidMusicTrack(yt, query: clean) &&
+              QueryRelevanceEvaluator.isCandidateRelevant(
+                yt,
+                query: clean,
+                expectedArtist: targetedArtist,
+              )) {
+            candidatePool.add(yt);
           }
-        } catch (_) {}
+        }
       }
 
       if (candidatePool.isNotEmpty) {
@@ -411,35 +449,32 @@ class SearchRepository {
         if (rankedRecordings.length < 3 ||
             isSpecificVersionQuery ||
             lacksFullMatch) {
-          try {
-            final supplemental = await youtubeRepository.search(clean);
-            final validSupplemental = supplemental
-                .where((yt) {
-                  if (!MusicResultClassifier.isValidMusicTrack(yt,
-                      query: clean)) return false;
-                  if (!QueryRelevanceEvaluator.isCandidateRelevant(
-                    yt,
-                    query: clean,
-                    expectedArtist: targetedArtist,
-                  )) return false;
-                  for (final r in rankedRecordings) {
-                    if (SearchDeduplicator.isSameCanonicalSong(yt, r))
-                      return false;
-                  }
-                  return true;
-                })
-                .take(4)
-                .toList();
+          final validSupplemental = ytVideos
+              .where((yt) {
+                if (!MusicResultClassifier.isValidMusicTrack(yt,
+                    query: clean)) return false;
+                if (!QueryRelevanceEvaluator.isCandidateRelevant(
+                  yt,
+                  query: clean,
+                  expectedArtist: targetedArtist,
+                )) return false;
+                for (final r in rankedRecordings) {
+                  if (SearchDeduplicator.isSameCanonicalSong(yt, r))
+                    return false;
+                }
+                return true;
+              })
+              .take(4)
+              .toList();
 
-            if (validSupplemental.isNotEmpty) {
-              return CanonicalMusicRanker.rankVideos(
-                [...rankedRecordings, ...validSupplemental],
-                query: clean,
-                canonicalArtist: canonicalArtist,
-                prominentArtists: artists,
-              );
-            }
-          } catch (_) {}
+          if (validSupplemental.isNotEmpty) {
+            return CanonicalMusicRanker.rankVideos(
+              [...rankedRecordings, ...validSupplemental],
+              query: clean,
+              canonicalArtist: canonicalArtist,
+              prominentArtists: artists,
+            );
+          }
         }
 
         return rankedRecordings;
@@ -447,8 +482,8 @@ class SearchRepository {
     }
 
     // 2. Stage B Fallback: If structured open metadata discovery had 0 relevant recordings,
-    // fall back to YouTube search with strict music, artist, and query relevance filtering
-    final rawVideos = await youtubeRepository.search(clean);
+    // use already-fetched YouTube search results with strict music, artist, and query relevance filtering
+    final rawVideos = ytVideos;
     final validYt = rawVideos
         .where(
             (yt) => MusicResultClassifier.isValidMusicTrack(yt, query: clean))

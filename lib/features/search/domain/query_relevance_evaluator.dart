@@ -1,3 +1,4 @@
+import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
 import '../../youtube/domain/youtube_model.dart';
 import 'search_deduplicator.dart';
@@ -503,8 +504,12 @@ class QueryRelevanceEvaluator {
     return false;
   }
 
-  /// Identifies if [query] directly targets a specific verified artist from [artists]
-  /// (or curated catalog), returning that canonical artist name if matched.
+  /// Identifies if [query] directly targets a specific verified, prominent artist
+  /// from [artists] (or curated catalog), returning that canonical artist name if matched.
+  ///
+  /// Requires the matched artist to be curated or have >= 50,000 fans so obscure
+  /// homonym artists named after famous song titles (e.g. "Brooklyn Baby", "Vaseegara")
+  /// never hijack song searches.
   static String? detectTargetedArtist(
     String query,
     List<ArtistModel> artists,
@@ -515,6 +520,11 @@ class QueryRelevanceEvaluator {
 
     final queryAliases = expandArtistAliases(cleanQuery);
     for (final artist in artists) {
+      final isCurated =
+          DeezerArtistRepository.findCuratedByName(artist.name) != null;
+      if (!isCurated && artist.fanCount < 50000) {
+        continue;
+      }
       final normArtist = _normArtistKey(artist.name);
       final compactArtist = _compactAlphaNum(normArtist);
       if (queryAliases.contains(normArtist) ||

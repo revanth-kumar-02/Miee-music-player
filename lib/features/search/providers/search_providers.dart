@@ -260,8 +260,22 @@ class SearchNotifier extends StateNotifier<SearchState> {
       SearchDiagnostics().recordYouTubeRequestStart(reqId);
       final fromCache = _repo.isCached(query);
       try {
-        final youtube =
-            await _repo.searchYouTube(query, cancelToken: cancelToken);
+        final youtube = await _repo.searchYouTube(
+          query,
+          cancelToken: cancelToken,
+          onPartialResults: (partial) {
+            if (reqId == _searchRequestId &&
+                !cancelToken.isCancelled &&
+                partial.isNotEmpty) {
+              SearchDiagnostics().recordFirstResultRendered(reqId);
+              state = state.copyWith(
+                youtubeResults: partial,
+                isYouTubeLoading: false,
+                errorMessage: null,
+              );
+            }
+          },
+        );
         if (reqId == _searchRequestId) {
           SearchDiagnostics().recordYouTubeRequestEnd(
             reqId,
