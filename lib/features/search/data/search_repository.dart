@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:dio/dio.dart';
 import 'package:hive/hive.dart';
 import '../../../core/storage/hive_boxes.dart';
@@ -225,9 +226,9 @@ class SearchRepository {
         .searchAlbums(clean, limit: 3)
         .catchError((_) => <ArtistAlbum>[]);
 
-    // Emit fast iTunes results immediately while YouTube/MusicBrainz finish
+    // Emit fast iTunes results immediately while YouTube finishes
     if (onPartialResults != null) {
-      itunesFuture.then((fastSongs) {
+      unawaited(itunesFuture.then((fastSongs) {
         if ((cancelToken?.isCancelled ?? false) || fastSongs.isEmpty) return;
         final fastPool = <YouTubeVideo>[];
         for (final song in fastSongs) {
@@ -253,82 +254,87 @@ class SearchRepository {
             onPartialResults(partialRanked);
           }
         }
-      });
+      }));
     }
 
-    final discovery = await Future.wait(
-        [mbFuture, itunesFuture, artistsFuture, albumsFuture, ytFuture]);
+    final discovery = await Future.wait([itunesFuture, artistsFuture, ytFuture]);
     if (cancelToken?.isCancelled ?? false) return const [];
 
-    final mbRecordings = discovery[0] as List<MusicBrainzRecording>;
-    final itunesSongs = List<ItunesSong>.from(discovery[1] as List<ItunesSong>);
-    final artists = discovery[2] as List<ArtistModel>;
-    final albums = discovery[3] as List<ArtistAlbum>;
-    final ytVideos = discovery[4] as List<YouTubeVideo>;
+    final itunesSongs = List<ItunesSong>.from(discovery[0] as List<ItunesSong>);
+    final artists = discovery[1] as List<ArtistModel>;
+    final ytVideos = discovery[2] as List<YouTubeVideo>;
+
+    // Only await MusicBrainz if both iTunes and YouTube returned nothing,
+    // avoiding MusicBrainz 503 stalls on normal song searches.
+    final List<MusicBrainzRecording> mbRecordings =
+        (itunesSongs.isEmpty && ytVideos.isEmpty)
+            ? await mbFuture
+            : const <MusicBrainzRecording>[];
 
     // Detect whether the user query specifically targets a verified, prominent artist entity
     final targetedArtist =
         QueryRelevanceEvaluator.detectTargetedArtist(clean, artists);
 
-    // Bridge strongly relevant album tracks into itunesSongs (guarding against
-    // substring-matching unrelated albums or Various Artists compilation tracks)
-    final stronglyRelevantAlbums = <ArtistAlbum>[];
-    for (final alb in albums) {
-      final albTitle = alb.title.toLowerCase();
-      final matchesTargetedArtist = targetedArtist == null ||
-          QueryRelevanceEvaluator.matchesCreditedArtist(
-            alb.artistName,
-            targetedArtist,
-          );
-      if (!matchesTargetedArtist) continue;
-      if (albTitle == clean.toLowerCase() ||
-          albTitle.contains(clean.toLowerCase()) ||
-          QueryRelevanceEvaluator.hasFullQueryCoverage(
-            YouTubeVideo(
-              id: '',
-              title: alb.title,
-              channelTitle: alb.artistName,
-              thumbnailUrl: '',
-              duration: '',
-              viewCount: '',
-            ),
-            query: clean,
-          )) {
-        stronglyRelevantAlbums.add(alb);
-        if (stronglyRelevantAlbums.length >= 3) break;
+    // Bridge album tracks only for targeted artist queries (avoids up to 1.8s fan-out on song searches)
+    if (targetedArtist != null) {
+      final albums = await albumsFuture;
+      final stronglyRelevantAlbums = <ArtistAlbum>[];
+      for (final alb in albums) {
+        final albTitle = alb.title.toLowerCase();
+        final matchesTargetedArtist =
+            QueryRelevanceEvaluator.matchesCreditedArtist(
+          alb.artistName,
+          targetedArtist,
+        );
+        if (!matchesTargetedArtist) continue;
+        if (albTitle == clean.toLowerCase() ||
+            albTitle.contains(clean.toLowerCase()) ||
+            QueryRelevanceEvaluator.hasFullQueryCoverage(
+              YouTubeVideo(
+                id: '',
+                title: alb.title,
+                channelTitle: alb.artistName,
+                thumbnailUrl: '',
+                duration: '',
+                viewCount: '',
+              ),
+              query: clean,
+            )) {
+          stronglyRelevantAlbums.add(alb);
+          if (stronglyRelevantAlbums.length >= 3) break;
+        }
       }
-    }
 
-    if (stronglyRelevantAlbums.isNotEmpty) {
-      final collectionIds = stronglyRelevantAlbums
-          .map((a) => a.id.replaceFirst('itunes_', ''))
-          .where((id) => id.isNotEmpty)
-          .toSet();
+      if (stronglyRelevantAlbums.isNotEmpty) {
+        final collectionIds = stronglyRelevantAlbums
+            .map((a) => a.id.replaceFirst('itunes_', ''))
+            .where((id) => id.isNotEmpty)
+            .toSet();
 
-      if (collectionIds.isNotEmpty) {
-        try {
-          final trackFutures = collectionIds
-              .map((id) => itunesMetadataService.getAlbumTracks(id));
-          final trackLists = await Future.wait(trackFutures).timeout(
-            const Duration(milliseconds: 1800),
-            onTimeout: () => <List<ItunesSong>>[],
-          );
-          for (final tracks in trackLists) {
-            for (final song in tracks) {
-              if (targetedArtist != null &&
-                  !QueryRelevanceEvaluator.matchesCreditedArtist(
-                    song.artistName,
-                    targetedArtist,
-                    titleOrCredits: song.trackName,
-                  )) {
-                continue;
-              }
-              if (!itunesSongs.any((s) => s.trackId == song.trackId)) {
-                itunesSongs.add(song);
+        if (collectionIds.isNotEmpty) {
+          try {
+            final trackFutures = collectionIds
+                .map((id) => itunesMetadataService.getAlbumTracks(id));
+            final trackLists = await Future.wait(trackFutures).timeout(
+              const Duration(milliseconds: 1800),
+              onTimeout: () => <List<ItunesSong>>[],
+            );
+            for (final tracks in trackLists) {
+              for (final song in tracks) {
+                if (!QueryRelevanceEvaluator.matchesCreditedArtist(
+                  song.artistName,
+                  targetedArtist,
+                  titleOrCredits: song.trackName,
+                )) {
+                  continue;
+                }
+                if (!itunesSongs.any((s) => s.trackId == song.trackId)) {
+                  itunesSongs.add(song);
+                }
               }
             }
-          }
-        } catch (_) {}
+          } catch (_) {}
+        }
       }
     }
 
@@ -583,9 +589,16 @@ class SearchRepository {
           (titleLower.contains('16d') || titleLower.contains('8d audio'))) {
         return true;
       }
+      if (!intent.wantsSpedUp &&
+          (titleLower.contains('sped-up') || titleLower.contains('sped up'))) {
+        return true;
+      }
       if (!intent.wantsRemix &&
           (titleLower.contains('future trap') ||
               titleLower.contains('trap mix') ||
+              titleLower.contains('style mix') ||
+              titleLower.contains('club mix') ||
+              titleLower.contains('dj mix') ||
               titleLower.contains('lofi'))) {
         return true;
       }
