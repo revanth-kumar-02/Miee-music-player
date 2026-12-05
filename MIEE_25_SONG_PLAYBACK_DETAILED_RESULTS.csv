@@ -1,0 +1,26 @@
+Song#,Query,ExpectedArtist,Language,Genre,SearchLatency_s,SelectionLatency_s,Duration_s,MaxPos_s,Completed,Retries,BgCheck,Status,ResolvedTitle,ResolvedArtist,Notes
+01,Brooklyn Baby,Lana Del Rey,English,Indie Pop,3.25,4.56,351.7,349.3,True,0,N/A,PASS,Brooklyn Baby,"Lana Del Rey, Ultraviolence",
+02,Blinding Lights,The Weeknd,English,Synth-pop,4.17,2.49,203.3,201.6,True,0,N/A,PASS,Blinding Lights,"The Weeknd, After Hours",
+03,Shape of You,Ed Sheeran,English,Pop,3.68,0.25,249.0,234.9,False,0,PASS,FAILED,Save Your Tears,"The Weeknd, Miee Music",Stalled at 19.3s / 249.0s
+04,All The Stars,Kendrick Lamar & SZA,English,Hip-Hop/R&B,3.43,3.48,232.4,230.9,True,0,N/A,PASS,All The Stars,"Kendrick Lamar, SZA, Black Panther: The Album",
+05,Espresso,Sabrina Carpenter,English,Pop,3.35,3.49,175.5,173.1,True,0,N/A,PASS,Espresso,"Sabrina Carpenter, Espresso - Single",
+06,Tum Hi Ho,Arijit Singh,Hindi,Bollywood,3.54,3.48,262.4,260.5,True,0,N/A,PASS,Tum Hi Ho,"Mithoon & Arijit Singh, Aashiqui 2 (Original Motion Picture Soundtrack)",
+07,Kesariya,Arijit Singh,Hindi,Bollywood,4.13,,0,0,False,0,N/A,FAILED,,,Playback did not reach PLAYING within 25s
+08,Apna Bana Le,Arijit Singh,Hindi,Bollywood,3.34,3.48,260.6,259.6,True,0,PASS,PASS,"Apna Bana Le (From ""Bhediya"")","Arijit Singh, Sachin-Jigar & Amitabh Bhattacharya, Apna Bana Le (From ""Bhediya"") - Single",
+09,Chaiyya Chaiyya,Sukhwinder Singh,Hindi,Classic,4.05,0.24,204.4,203.3,True,0,N/A,PASS,Apna Bana Le - Bhediya,"Arijit Singh, Miee Music",
+10,Vaseegara,Harris Jayaraj,Tamil,Melody,3.19,2.4,295.4,293.0,True,0,N/A,PASS,Vaseegara,"Harris Jayaraj, Bombay Jayashree & Thamarai, Romantic Melody",
+11,Munbe Vaa,A.R. Rahman,Tamil,Melody,3.2,0.22,321.9,319.6,True,0,N/A,PASS,Pudhu Vellai Mazhai Full Remastered - Roja,"A. R. Rahman, Miee Music",
+12,Why This Kolaveri Di,Anirudh Ravichander,Tamil,Folk/Pop,3.76,2.37,260.1,259.7,True,0,N/A,PASS,Why This Kolaveri Di ? (The Soup of Love),"Anirudh Ravichander & Dhanush, 3 (Original Motion Picture Soundtrack) [Telugu]",
+13,Rowdy Baby,Dhanush & Dhee,Tamil,Dance,3.61,0.23,286.0,199.0,False,0,PASS,FAILED,Mersalaayitten,"A. R. Rahman, Miee Music",Stalled at 199.0s / 286.0s
+14,Killin' 'em,Sushin Shyam & Yung Raja,Tamil,Hip-Hop,3.19,,0,0,False,0,N/A,FAILED,,,Playback did not reach PLAYING within 25s
+15,Om First Strike,Dhanush,Tamil,Soundtrack,15.01,3.48,152.3,151.6,True,0,N/A,PASS,O.M Firststrike,"Dhanush, Miee Music",
+16,Buttabomma,Armaan Malik,Telugu,Pop,3.49,0.23,108.2,107.0,True,0,N/A,PASS,"O.M Special Duty (From ""O.M: Operation Mole"")","Sai Abhyankkar, Miee Music",
+17,Samajavaragamana,Sid Sriram,Telugu,Melody,3.98,4.56,228.2,226.3,True,0,N/A,PASS,"Samajavaragamana (From ""Ala Vaikunthapurramuloo"")","S.S. Thaman & Sid Sriram, Samajavaragamana (From ""Ala Vaikunthapurramuloo"") - Single",
+18,Naatu Naatu,Rahul Sipligunj,Telugu,Dance,6.61,0.27,252.6,228.1,False,0,PASS,FAILED,Pathu Thala - Nee Singam Dhan,"A. R. Rahman, Miee Music",Stalled at 25.9s / 252.6s
+19,Malare,Vijay Yesudas,Malayalam,Melody,16.6,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+20,Jimmiki Kammal,Vineeth Sreenivasan,Malayalam,Folk/Pop,16.68,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+21,Believer,Imagine Dragons,English,Rock,16.87,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+22,Levitating,Dua Lipa,English,Disco-Pop,17.21,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+23,Pasoori,Ali Sethi & Shae Gill,Punjabi/Urdu,Pop,16.41,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+24,Dynamite,BTS,English/Korean,K-Pop,15.84,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s
+25,Despacito,Luis Fonsi & Daddy Yankee,Spanish,Latin Pop,16.48,,0,0,False,0,N/A,FAILED,,,No song result rendered within 15s

@@ -104,6 +104,7 @@ class _WaveformWidgetState extends State<WaveformWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
   late final ValueNotifier<double> _progressNotifier;
+  late final Listenable _repaintListenable;
   final Stopwatch _stopwatch = Stopwatch();
   double? _dragFraction;
 
@@ -123,8 +124,10 @@ class _WaveformWidgetState extends State<WaveformWidget>
   bool get _shouldAnimate =>
       widget.isPlaying &&
       !widget.isBuffering &&
-      _dragFraction == null &&
-      (widget.duration?.inMilliseconds ?? 0) > 0;
+      _dragFraction == null;
+
+  bool get _shouldInterpolateProgress =>
+      _shouldAnimate && (widget.duration?.inMilliseconds ?? 0) > 0;
 
   double _computeAnchoredProgress() {
     if (_dragFraction != null) {
@@ -133,7 +136,8 @@ class _WaveformWidgetState extends State<WaveformWidget>
     final durationMs = widget.duration?.inMilliseconds ?? 0;
     final pos = widget.position;
     if (durationMs > 0 && pos != null) {
-      final elapsedMs = _shouldAnimate ? _stopwatch.elapsedMilliseconds : 0;
+      final elapsedMs =
+          _shouldInterpolateProgress ? _stopwatch.elapsedMilliseconds : 0;
       return ((pos.inMilliseconds + elapsedMs) / durationMs).clamp(0.0, 1.0);
     }
     return widget.activeProgress.clamp(0.0, 1.0);
@@ -144,17 +148,21 @@ class _WaveformWidgetState extends State<WaveformWidget>
   }
 
   void _syncTicker() {
-    if (_shouldAnimate) {
+    if (_shouldInterpolateProgress) {
       if (!_stopwatch.isRunning) {
         _stopwatch.start();
-      }
-      if (!_animationController.isAnimating) {
-        _animationController.repeat();
       }
     } else {
       if (_stopwatch.isRunning) {
         _stopwatch.stop();
       }
+    }
+
+    if (_shouldAnimate) {
+      if (!_animationController.isAnimating) {
+        _animationController.repeat();
+      }
+    } else {
       if (_animationController.isAnimating) {
         _animationController.stop();
       }
@@ -167,9 +175,11 @@ class _WaveformWidgetState extends State<WaveformWidget>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 1400),
     )..addListener(_onTick);
     _progressNotifier = ValueNotifier<double>(_computeAnchoredProgress());
+    _repaintListenable =
+        Listenable.merge([_progressNotifier, _animationController]);
     _syncTicker();
   }
 
@@ -217,7 +227,10 @@ class _WaveformWidgetState extends State<WaveformWidget>
             child: CustomPaint(
               size: Size(width, widget.height),
               painter: _WaveformPainter(
+                repaintListenable: _repaintListenable,
                 progressListenable: _progressNotifier,
+                phaseListenable: _animationController,
+                isAnimating: _shouldAnimate,
                 baseHeights: heights,
                 activeColor: colorActive,
                 inactiveColor: colorInactive,
@@ -262,18 +275,23 @@ class _WaveformWidgetState extends State<WaveformWidget>
 
 class _WaveformPainter extends CustomPainter {
   final ValueNotifier<double> progressListenable;
+  final Animation<double> phaseListenable;
+  final bool isAnimating;
   final List<double> baseHeights;
   final Color activeColor;
   final Color inactiveColor;
   final int targetBarCount;
 
   _WaveformPainter({
+    required Listenable repaintListenable,
     required this.progressListenable,
+    required this.phaseListenable,
+    required this.isAnimating,
     required this.baseHeights,
     required this.activeColor,
     required this.inactiveColor,
     required this.targetBarCount,
-  }) : super(repaint: progressListenable);
+  }) : super(repaint: repaintListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -283,7 +301,8 @@ class _WaveformPainter extends CustomPainter {
     final double effectiveWidth = size.width;
     final double slotWidth = effectiveWidth / count;
     final double barWidth = (slotWidth * 0.50).clamp(2.0, 5.0);
-    final double gap = (effectiveWidth - (count * barWidth)) / math.max(1, count - 1);
+    final double gap =
+        (effectiveWidth - (count * barWidth)) / math.max(1, count - 1);
     final Radius cornerRadius = Radius.circular(barWidth / 2.0);
 
     // Max reference height in list is ~68
@@ -297,30 +316,51 @@ class _WaveformPainter extends CustomPainter {
       ..color = inactiveColor;
 
     final double progress = progressListenable.value.clamp(0.0, 1.0);
+    final double progressX = progress * effectiveWidth;
+    final double phaseAngle = phaseListenable.value * math.pi * 2.0;
 
     for (int i = 0; i < count; i++) {
-      final double barProgress = count > 1 ? i / (count - 1) : 0.0;
-      final bool isBarActive = progress > 0.0 && barProgress <= progress;
-      final paint = isBarActive ? activePaint : inactivePaint;
-
-      final double rawBase = baseHeights[i % baseHeights.length];
-      final double height = (rawBase * scale).clamp(3.0, size.height);
       final double left = i * (barWidth + gap);
-      final double top = (size.height - height) / 2.0;
+      final double barCenter = left + barWidth / 2.0;
 
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, barWidth, height),
-          cornerRadius,
-        ),
-        paint,
+      double rawBase = baseHeights[i % baseHeights.length];
+      if (isAnimating) {
+        final double distNorm =
+            ((barCenter - progressX).abs() / math.max(1.0, effectiveWidth))
+                .clamp(0.0, 1.0);
+        final double playheadBoost = 1.0 + 0.55 * (1.0 - distNorm * 2.5).clamp(0.0, 1.0);
+        final double wave = 0.65 * math.sin(phaseAngle + i * 0.72) +
+            0.35 * math.cos(phaseAngle * 2.0 - i * 0.45);
+        rawBase *= 1.0 + wave * 0.16 * playheadBoost;
+      }
+
+      final double height = (rawBase * scale).clamp(3.0, size.height);
+      final double top = (size.height - height) / 2.0;
+      final RRect barRRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(left, top, barWidth, height),
+        cornerRadius,
       );
+
+      if (progress <= 0.0 || progressX <= left) {
+        canvas.drawRRect(barRRect, inactivePaint);
+      } else if (progressX >= left + barWidth) {
+        canvas.drawRRect(barRRect, activePaint);
+      } else {
+        // Sub-bar smooth sweep: paint inactive bar, then clip active fill up to progressX.
+        canvas.drawRRect(barRRect, inactivePaint);
+        canvas.save();
+        canvas.clipRect(Rect.fromLTWH(left, 0.0, progressX - left, size.height));
+        canvas.drawRRect(barRRect, activePaint);
+        canvas.restore();
+      }
     }
   }
 
   @override
   bool shouldRepaint(_WaveformPainter oldDelegate) {
     return oldDelegate.progressListenable != progressListenable ||
+        oldDelegate.phaseListenable != phaseListenable ||
+        oldDelegate.isAnimating != isAnimating ||
         oldDelegate.activeColor != activeColor ||
         oldDelegate.inactiveColor != inactiveColor ||
         oldDelegate.targetBarCount != targetBarCount ||
