@@ -73,9 +73,7 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       darkTheme: MidnightVelvetTokens.darkTheme,
-      themeMode: isNativeDesktop
-          ? ThemeMode.dark
-          : (kIsWeb ? ThemeMode.light : ThemeMode.system),
+      themeMode: isNativeDesktop ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
     );
   }

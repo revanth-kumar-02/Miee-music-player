@@ -39,7 +39,11 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final surfaceBg =
+        context.findAncestorWidgetOfExactType<Scaffold>()?.backgroundColor ??
+            theme.scaffoldBackgroundColor;
+    final isDark = surfaceBg.computeLuminance() < 0.5;
     final primaryText =
         isDark ? const Color(0xFFECE7E2) : AppColors.onSurface;
     final mutedText =
