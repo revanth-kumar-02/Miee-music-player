@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../../app/theme/app_typography.dart';
 
 
 /// Splash screen that handles branding visualization and triggers background cloud sync.
@@ -44,19 +44,16 @@ class _SplashPageState extends ConsumerState<SplashPage> {
     debugPrint('STARTUP: SplashPage.build() entered');
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0D0C0F),
+      backgroundColor: AppColors.vanillaCream,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text.rich(
               TextSpan(
-                text: 'miee',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 40,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
-                  color: AppColors.white,
+                text: 'Miee',
+                style: AppTypography.displayLarge.copyWith(
+                  color: AppColors.onSurface,
                 ),
                 children: const [
                   TextSpan(
