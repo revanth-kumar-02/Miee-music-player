@@ -226,8 +226,12 @@ class SearchRepository {
         .catchError((_) => <MusicBrainzRecording>[]);
     final artistsFuture =
         searchArtists(clean).catchError((_) => <ArtistModel>[]);
+    final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(clean);
     final albumsFuture = itunesMetadataService
-        .searchAlbums(clean, limit: 3)
+        .searchAlbums(
+          coreAlbumQuery.isNotEmpty ? coreAlbumQuery : clean,
+          limit: 4,
+        )
         .catchError((_) => <ArtistAlbum>[]);
 
     // Emit fast iTunes results immediately while YouTube finishes
