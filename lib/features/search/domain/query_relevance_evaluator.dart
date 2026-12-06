@@ -2,6 +2,23 @@ import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
 import '../../youtube/domain/youtube_model.dart';
 import 'search_deduplicator.dart';
+import 'search_diagnostics.dart';
+
+class RelevanceEvaluation {
+  final bool accepted;
+  final String matchType;
+  final List<String> matchedTokens;
+  final double score;
+  final String? rejectionReason;
+
+  const RelevanceEvaluation({
+    required this.accepted,
+    required this.matchType,
+    this.matchedTokens = const [],
+    this.score = 0.0,
+    this.rejectionReason,
+  });
+}
 
 /// Evaluates relevance between search queries and music candidate items.
 ///
@@ -383,17 +400,14 @@ class QueryRelevanceEvaluator {
     final candidateCombined =
         '$candidateTitle $candidateArtist $candidateAlbum';
 
-    // 1. Exact or substring match of entire query in title/artist
-    if (candidateTitle.contains(cleanQuery) ||
-        candidateArtist.contains(cleanQuery)) {
+    // 1. Exact or whole-phrase match (for queries >= 4 chars) in title
+    if (cleanQuery.length >= 4 && candidateTitle.contains(cleanQuery)) {
       return true;
     }
 
-    // 2. Exact match of core entity
+    // 2. Exact match of core entity in title (when coreEntity >= 4 chars)
     final coreEntity = extractCoreEntity(cleanQuery);
-    if (coreEntity.isNotEmpty &&
-        (candidateTitle.contains(coreEntity) ||
-            candidateArtist.contains(coreEntity))) {
+    if (coreEntity.length >= 4 && candidateTitle.contains(coreEntity)) {
       return true;
     }
 
@@ -467,6 +481,175 @@ class QueryRelevanceEvaluator {
     }
 
     return matchCount >= (effectiveTokens.length / 2).ceil();
+  }
+
+  /// Evaluates song relevance with explainable diagnostics recorded in [SearchDiagnostics].
+  static RelevanceEvaluation evaluateSongRelevance(
+    YouTubeVideo candidate, {
+    required String query,
+    QueryIntent? intent,
+    String? expectedArtist,
+  }) {
+    final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    final queryTokens = _tokenize(cleanQuery)
+        .where((t) => !collectionStopWords.contains(t))
+        .toList();
+    final title = (candidate.canonicalTitle ?? candidate.title);
+    final artist = (candidate.canonicalArtist ?? candidate.channelTitle);
+    final album = candidate.albumName ?? '';
+    final candidateTokens = {
+      ..._tokenize(title.toLowerCase()),
+      ..._tokenize(artist.toLowerCase()),
+      ..._tokenize(album.toLowerCase()),
+    };
+    final matched = _matchedTokenSet(
+      queryTokens,
+      candidateTokens,
+      '${title.toLowerCase()} ${artist.toLowerCase()} ${album.toLowerCase()}',
+    ).toList();
+
+    final accepted = isCandidateRelevant(
+      candidate,
+      query: query,
+      intent: intent,
+      expectedArtist: expectedArtist,
+    );
+    final matchType = !accepted
+        ? 'rejected'
+        : (title.toLowerCase() == cleanQuery
+            ? 'exact_title'
+            : (matched.length >= queryTokens.length
+                ? 'full_token_coverage'
+                : 'partial_token_match'));
+    final score = accepted
+        ? (title.toLowerCase() == cleanQuery ? 100.0 : 50.0 + matched.length * 15.0)
+        : 0.0;
+    final reason = accepted
+        ? null
+        : (expectedArtist != null &&
+                !matchesCreditedArtist(artist, expectedArtist,
+                    titleOrCredits: candidate.rawTitle ?? title)
+            ? 'artist_mismatch'
+            : 'insufficient_token_overlap (${matched.length}/${queryTokens.length})');
+
+    SearchDiagnostics().recordRelevanceDecision(
+      RelevanceDecisionRecord(
+        title: title,
+        category: 'song',
+        artist: artist,
+        album: album,
+        provider: candidate.metadataProvider ?? 'youtube',
+        normalizedQuery: cleanQuery,
+        matchedTokens: matched,
+        matchType: matchType,
+        score: score,
+        accepted: accepted,
+        rejectionReason: reason,
+      ),
+    );
+    return RelevanceEvaluation(
+      accepted: accepted,
+      matchType: matchType,
+      matchedTokens: matched,
+      score: score,
+      rejectionReason: reason,
+    );
+  }
+
+  /// Category-aware album relevance check.
+  ///
+  /// Rejects fuzzy iTunes homonym albums (e.g. "Athiran" when searching "aathiram")
+  /// unless the album title genuinely matches the query tokens/transliteration,
+  /// belongs to an explicitly targeted artist, or contains a verified song match.
+  static RelevanceEvaluation evaluateAlbumRelevance(
+    ArtistAlbum album, {
+    required String query,
+    String? targetedArtist,
+    List<String> matchedSongAlbums = const [],
+  }) {
+    final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (cleanQuery.isEmpty) {
+      return const RelevanceEvaluation(accepted: true, matchType: 'empty_query');
+    }
+
+    final coreQuery = extractCoreEntity(cleanQuery);
+    final queryTokens = _tokenize(coreQuery.isNotEmpty ? coreQuery : cleanQuery)
+        .where((t) => !collectionStopWords.contains(t))
+        .toList();
+    final effectiveTokens =
+        queryTokens.isNotEmpty ? queryTokens : _tokenize(cleanQuery);
+
+    final albumTitleLower = album.title.trim().toLowerCase();
+    final albumTitleTokens = _tokenize(albumTitleLower).toSet();
+
+    // 1. Exact or full-token album title match (using strict transliterationKeys)
+    final matchedTitleTokens = _matchedTokenSet(
+      effectiveTokens,
+      albumTitleTokens,
+      albumTitleLower,
+    ).toList();
+
+    bool accepted = false;
+    String matchType = 'rejected';
+    double score = 0.0;
+    String? rejectionReason;
+
+    if (albumTitleLower == cleanQuery || albumTitleLower == coreQuery) {
+      accepted = true;
+      matchType = 'exact_album_title';
+      score = 100.0;
+    } else if (effectiveTokens.isNotEmpty &&
+        matchedTitleTokens.length >=
+            (effectiveTokens.length == 1
+                ? 1
+                : (effectiveTokens.length * 0.65).ceil())) {
+      accepted = true;
+      matchType = 'album_title_token_match';
+      score = 70.0 + matchedTitleTokens.length * 10.0;
+    } else if (targetedArtist != null &&
+        targetedArtist.trim().isNotEmpty &&
+        matchesCreditedArtist(album.artistName, targetedArtist)) {
+      accepted = true;
+      matchType = 'targeted_artist_discography';
+      score = 65.0;
+    } else if (matchedSongAlbums.any((sa) {
+      final saLower = sa.trim().toLowerCase();
+      return saLower.isNotEmpty &&
+          (saLower == albumTitleLower ||
+              albumTitleLower.contains(saLower) ||
+              saLower.contains(albumTitleLower));
+    })) {
+      accepted = true;
+      matchType = 'contains_matched_song';
+      score = 60.0;
+    } else {
+      rejectionReason =
+          'album_title_and_artist_mismatch ("${album.title}" by "${album.artistName}" for "$cleanQuery")';
+    }
+
+    SearchDiagnostics().recordRelevanceDecision(
+      RelevanceDecisionRecord(
+        title: album.title,
+        category: 'album',
+        artist: album.artistName,
+        album: album.title,
+        provider: album.id.startsWith('itunes_') ? 'itunes' : 'deezer',
+        normalizedQuery: cleanQuery,
+        matchedTokens: matchedTitleTokens,
+        matchType: matchType,
+        score: score,
+        accepted: accepted,
+        rejectionReason: rejectionReason,
+      ),
+    );
+
+    return RelevanceEvaluation(
+      accepted: accepted,
+      matchType: matchType,
+      matchedTokens: matchedTitleTokens,
+      score: score,
+      rejectionReason: rejectionReason,
+    );
   }
 
   /// Checks whether [candidate] has 100% token coverage for the effective tokens in [query]

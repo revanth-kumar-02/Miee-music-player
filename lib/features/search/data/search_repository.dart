@@ -1065,35 +1065,65 @@ class SearchRepository {
         ? matchedArtists
         : await searchArtists(cleanQuery);
 
+    final targetedArtist =
+        QueryRelevanceEvaluator.detectTargetedArtist(cleanQuery, artists);
+    final cachedSongs = _searchCache[cleanQuery]?.results ?? const [];
+    final matchedSongAlbums = cachedSongs
+        .map((v) => v.albumName ?? '')
+        .where((a) => a.trim().isNotEmpty)
+        .toList();
+
     final resultAlbums = <ArtistAlbum>[];
     final seenAlbumTitles = <String>{};
 
-    // 1. Direct Apple iTunes Album Search for verified studio releases
+    // 1. Direct Apple iTunes Album Search for verified studio releases,
+    // strictly filtered for category-aware album relevance.
     try {
-      final itunesAlbums =
-          await itunesMetadataService.searchAlbums(cleanQuery, limit: 6);
+      final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(cleanQuery);
+      final itunesAlbums = await itunesMetadataService.searchAlbums(
+        coreAlbumQuery.isNotEmpty ? coreAlbumQuery : cleanQuery,
+        limit: 6,
+      );
       for (final alb in itunesAlbums) {
+        final eval = QueryRelevanceEvaluator.evaluateAlbumRelevance(
+          alb,
+          query: cleanQuery,
+          targetedArtist: targetedArtist,
+          matchedSongAlbums: matchedSongAlbums,
+        );
+        if (!eval.accepted) continue;
         if (seenAlbumTitles.add(alb.title.toLowerCase())) {
           resultAlbums.add(alb);
         }
       }
     } catch (_) {}
 
-    // 2. Artist Discography Albums via Deezer
-    for (final artist in artists.take(2)) {
-      try {
-        final deezerId = (int.tryParse(artist.id) != null)
-            ? artist.id
-            : (DeezerArtistRepository.findCuratedByName(artist.name)?.id ?? '');
-        if (deezerId.isNotEmpty) {
-          final albums = await artistRepository.getArtistAlbums(deezerId);
-          for (final alb in albums) {
-            if (seenAlbumTitles.add(alb.title.toLowerCase())) {
-              resultAlbums.add(alb);
+    // 2. Artist Discography Albums via Deezer (only when the query explicitly targets
+    // an artist, or when an album passes strict album relevance).
+    if (targetedArtist != null) {
+      for (final artist in artists.take(2)) {
+        try {
+          final deezerId = (int.tryParse(artist.id) != null)
+              ? artist.id
+              : (DeezerArtistRepository.findCuratedByName(artist.name)?.id ??
+                  '');
+          if (deezerId.isNotEmpty) {
+            final albums = await artistRepository.getArtistAlbums(deezerId);
+            for (final alb in albums) {
+              final eval = QueryRelevanceEvaluator.evaluateAlbumRelevance(
+                alb,
+                query: cleanQuery,
+                targetedArtist: targetedArtist,
+                matchedSongAlbums: matchedSongAlbums,
+              );
+              if (!eval.accepted) continue;
+              if (seenAlbumTitles.add(alb.title.toLowerCase())) {
+                resultAlbums.add(alb);
+              }
             }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
 
     return resultAlbums;

@@ -1,5 +1,33 @@
 import 'package:flutter/foundation.dart';
 
+class RelevanceDecisionRecord {
+  final String title;
+  final String category;
+  final String artist;
+  final String album;
+  final String provider;
+  final String normalizedQuery;
+  final List<String> matchedTokens;
+  final String matchType;
+  final double score;
+  final bool accepted;
+  final String? rejectionReason;
+
+  const RelevanceDecisionRecord({
+    required this.title,
+    required this.category,
+    required this.artist,
+    required this.album,
+    required this.provider,
+    required this.normalizedQuery,
+    required this.matchedTokens,
+    required this.matchType,
+    required this.score,
+    required this.accepted,
+    this.rejectionReason,
+  });
+}
+
 /// Comprehensive performance and quality diagnostic tracer for search workflows.
 ///
 /// Traces:
@@ -23,6 +51,26 @@ class SearchDiagnostics {
   SearchTiming? _activeTiming;
   int _totalSearches = 0;
   int _totalCacheHits = 0;
+  final List<RelevanceDecisionRecord> _recentDecisions = [];
+  static const int _maxDecisionRecords = 200;
+
+  List<RelevanceDecisionRecord> get recentDecisions =>
+      List.unmodifiable(_recentDecisions);
+
+  void clearDecisions() => _recentDecisions.clear();
+
+  void recordRelevanceDecision(RelevanceDecisionRecord record) {
+    if (_recentDecisions.length >= _maxDecisionRecords) {
+      _recentDecisions.removeAt(0);
+    }
+    _recentDecisions.add(record);
+    if (!record.accepted && kDebugMode) {
+      debugPrint(
+        '[SearchRelevance] REJECTED ${record.category}: "${record.title}" '
+        '(provider=${record.provider}, query="${record.normalizedQuery}") -> ${record.rejectionReason}',
+      );
+    }
+  }
 
   double get globalCacheHitRate =>
       _totalSearches > 0 ? (_totalCacheHits / _totalSearches) : 0.0;

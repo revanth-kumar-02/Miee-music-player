@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'youtube_model.dart';
 import '../../search/domain/online_playlist.dart';
 import '../../search/domain/query_relevance_evaluator.dart';
+import '../../search/domain/search_diagnostics.dart';
 
 /// Level of confidence that a YouTube result represents a genuine, playable music track.
 enum MusicTrackConfidence {
@@ -2032,6 +2033,7 @@ class MusicResultClassifier {
       'deleted scenes',
       'short film',
       'short films',
+      'full movie',
       'web series',
       'gameplay',
       'walkthrough',
@@ -2054,6 +2056,27 @@ class MusicResultClassifier {
       'vlogs',
       'news live',
       'match highlights',
+      'recipe',
+      'recipes',
+      'cooking',
+      'kitchen',
+      'healthy food',
+      'snack',
+      'snacks',
+      'sweets',
+      'dessert',
+      'desserts',
+      'baking',
+      'whatsapp status',
+      'status video',
+      'youtube shorts',
+      'dance performance',
+      'folk band',
+      'temple festival',
+      'interview',
+      'interviews',
+      'trailer',
+      'teaser',
     ];
 
     for (final pattern in hardNonMusicPlaylistPatterns) {
@@ -2140,11 +2163,31 @@ class MusicResultClassifier {
   }) {
     if (playlists.isEmpty) return const [];
 
-    final valid =
-        playlists.where((p) => isValidMusicPlaylist(p, query: query)).toList();
+    final valid = <OnlinePlaylist>[];
+    final cleanQuery = (query ?? '').trim().toLowerCase();
+    for (final p in playlists) {
+      if (isValidMusicPlaylist(p, query: query)) {
+        valid.add(p);
+      } else {
+        SearchDiagnostics().recordRelevanceDecision(
+          RelevanceDecisionRecord(
+            title: p.title,
+            category: 'playlist',
+            artist: p.author,
+            album: '',
+            provider: 'youtube',
+            normalizedQuery: cleanQuery,
+            matchedTokens: const [],
+            matchType: 'rejected',
+            score: 0.0,
+            accepted: false,
+            rejectionReason: 'non_music_playlist_pattern',
+          ),
+        );
+      }
+    }
     if (valid.isEmpty) return const [];
 
-    final cleanQuery = (query ?? '').trim().toLowerCase();
     if (cleanQuery.isEmpty) {
       return valid.take(maxResults).toList();
     }
@@ -2162,6 +2205,34 @@ class MusicResultClassifier {
     }
 
     final scored = <({OnlinePlaylist playlist, int score, int index})>[];
+    final isCollection = QueryRelevanceEvaluator.isCollectionQuery(cleanQuery);
+
+    bool hasMusicAuthorOrTitleCue(OnlinePlaylist p, String titleLower) {
+      if (_hasExplicitMusicKeyword(titleLower) ||
+          titleLower.contains('hits') ||
+          titleLower.contains('playlist') ||
+          titleLower.contains('jukebox') ||
+          titleLower.contains('songs') ||
+          titleLower.contains('song') ||
+          titleLower.contains('music') ||
+          titleLower.contains('audio') ||
+          titleLower.contains('album') ||
+          titleLower.contains('ost') ||
+          titleLower.contains('soundtrack') ||
+          titleLower.contains('lofi') ||
+          titleLower.contains('remix') ||
+          titleLower.contains('unplugged')) {
+        return true;
+      }
+      final authorLower = p.author.trim().toLowerCase();
+      if (authorLower.isEmpty) return false;
+      return _isOfficialMusicLabel(authorLower) ||
+          authorLower.endsWith('- topic') ||
+          authorLower.contains('music') ||
+          authorLower.contains('records') ||
+          authorLower.contains('audio') ||
+          authorLower.contains('vevo');
+    }
 
     for (int i = 0; i < valid.length; i++) {
       final p = valid[i];
@@ -2171,6 +2242,7 @@ class MusicResultClassifier {
           .where((t) => t.isNotEmpty)
           .toSet();
 
+      final matchedTokensList = <String>[];
       int matchedCount = 0;
       if (queryTokens.isNotEmpty) {
         for (final qTok in queryTokens) {
@@ -2180,14 +2252,57 @@ class MusicResultClassifier {
             final cKeys = QueryRelevanceEvaluator.transliterationKeys(cTok);
             return qKeys.any(cKeys.contains);
           });
-          if (hit) matchedCount++;
+          if (hit) {
+            matchedCount++;
+            matchedTokensList.add(qTok);
+          }
         }
 
         final minRequired =
-            queryTokens.length == 1 ? 1 : (queryTokens.length * 0.5).ceil();
+            queryTokens.length == 1 ? 1 : (queryTokens.length * 0.65).ceil();
         if (matchedCount < minRequired) {
+          SearchDiagnostics().recordRelevanceDecision(
+            RelevanceDecisionRecord(
+              title: p.title,
+              category: 'playlist',
+              artist: p.author,
+              album: '',
+              provider: 'youtube',
+              normalizedQuery: cleanQuery,
+              matchedTokens: matchedTokensList,
+              matchType: 'rejected',
+              score: 0.0,
+              accepted: false,
+              rejectionReason:
+                  'insufficient_playlist_title_overlap ($matchedCount/$minRequired)',
+            ),
+          );
           continue;
         }
+      }
+
+      // Single-token / ambiguous queries must NOT admit random non-music playlists
+      // (e.g. cooking/lifestyle/clip playlists sharing an ambiguous word) unless
+      // the playlist carries explicit music cues in its title or channel/author.
+      final hasMusicCue = hasMusicAuthorOrTitleCue(p, titleLower);
+      if (queryTokens.length <= 1 && !isCollection && !hasMusicCue) {
+        SearchDiagnostics().recordRelevanceDecision(
+          RelevanceDecisionRecord(
+            title: p.title,
+            category: 'playlist',
+            artist: p.author,
+            album: '',
+            provider: 'youtube',
+            normalizedQuery: cleanQuery,
+            matchedTokens: matchedTokensList,
+            matchType: 'rejected',
+            score: 0.0,
+            accepted: false,
+            rejectionReason:
+                'ambiguous_single_token_playlist_lacks_music_cues',
+          ),
+        );
+        continue;
       }
 
       int score = matchedCount * 100;
@@ -2199,16 +2314,29 @@ class MusicResultClassifier {
       } else if (titleLower.startsWith(cleanQuery)) {
         score += 100;
       }
-      if (_hasExplicitMusicKeyword(titleLower) ||
-          titleLower.contains('hits') ||
-          titleLower.contains('playlist') ||
-          titleLower.contains('jukebox')) {
+      if (hasMusicCue) {
         score += 30;
       }
       if (p.trackCount >= 5 && p.trackCount <= 80) {
         score += 20;
       }
 
+      SearchDiagnostics().recordRelevanceDecision(
+        RelevanceDecisionRecord(
+          title: p.title,
+          category: 'playlist',
+          artist: p.author,
+          album: '',
+          provider: 'youtube',
+          normalizedQuery: cleanQuery,
+          matchedTokens: matchedTokensList,
+          matchType: titleLower == cleanQuery
+              ? 'exact_playlist_title'
+              : 'music_playlist_match',
+          score: score.toDouble(),
+          accepted: true,
+        ),
+      );
       scored.add((playlist: p, score: score, index: i));
     }
 

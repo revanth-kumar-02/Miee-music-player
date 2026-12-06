@@ -4,7 +4,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/features/media/domain/models.dart';
-import 'package:Miee/features/media/providers/media_providers.dart';
 import 'package:Miee/features/metadata/data/itunes_metadata_service.dart';
 import 'package:Miee/features/metadata/data/musicbrainz_service.dart';
 import 'package:Miee/features/metadata/domain/itunes_song.dart';
@@ -14,6 +13,8 @@ import 'package:Miee/features/onboarding/domain/artist_model.dart';
 import 'package:Miee/features/search/data/local_search_service.dart';
 import 'package:Miee/features/search/data/search_repository.dart';
 import 'package:Miee/features/search/domain/search_deduplicator.dart';
+import 'package:Miee/features/search/domain/search_diagnostics.dart';
+import 'package:Miee/features/youtube/domain/music_result_classifier.dart';
 import 'package:Miee/features/search/domain/online_playlist.dart';
 import 'package:Miee/features/search/domain/query_relevance_evaluator.dart';
 import 'package:Miee/features/search/providers/search_providers.dart';
@@ -73,6 +74,13 @@ class _FakeMusicBrainzService implements MusicBrainzService {
     String query, {
     int limit = 6,
     bool forceRefresh = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<ArtistModel>> searchArtistsAsArtistModels(
+    String query, {
+    int limit = 10,
   }) async =>
       const [];
 
@@ -363,6 +371,92 @@ void main() {
       final finalResults = container.read(searchNotifierProvider).youtubeResults;
       expect(finalResults.length, 1);
       expect(finalResults.first.id, 'new_1');
+    });
+  });
+
+  group('Category-Aware Relevance & False-Positive Elimination', () {
+    test('Rejects unrelated fuzzy albums (e.g. Athiran for aathiram/athiram) while keeping matching albums', () async {
+      SearchDiagnostics().clearDecisions();
+      final itunes = _FakeItunesService(
+        albums: const [
+          ArtistAlbum(
+            id: 'itunes_1',
+            title: 'Pavizha Mazha (From "Athiran")',
+            artistName: 'P.S. Jayhari',
+            coverUrl: '',
+            releaseDate: '2019',
+          ),
+          ArtistAlbum(
+            id: 'itunes_2',
+            title: 'Aattuthottil (From "Athiran")',
+            artistName: 'P.S. Jayhari',
+            coverUrl: '',
+            releaseDate: '2019',
+          ),
+          ArtistAlbum(
+            id: 'itunes_3',
+            title: 'Aathiram - Single',
+            artistName: 'Sushin Shyam',
+            coverUrl: '',
+            releaseDate: '2024',
+          ),
+        ],
+      );
+      final repo = SearchRepository(
+        youtubeRepository: _FakeYouTubeRepo(),
+        itunesMetadataService: itunes,
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+
+      final albums = await repo.searchAlbums('aathiram');
+      expect(albums.map((a) => a.title).toList(), ['Aathiram - Single']);
+      expect(
+        SearchDiagnostics()
+            .recentDecisions
+            .any((d) => d.category == 'album' && !d.accepted),
+        isTrue,
+      );
+    });
+
+    test('Rejects food/ambiguous single-token playlists without music cues while keeping genuine music playlists', () {
+      SearchDiagnostics().clearDecisions();
+      final playlists = [
+        const OnlinePlaylist(
+          id: 'pl_food',
+          title: 'Athiram',
+          author: 'Healthy Food Kitchen',
+          thumbnailUrl: '',
+          trackCount: 21,
+        ),
+        const OnlinePlaylist(
+          id: 'pl_clip',
+          title: 'Athiram',
+          author: 'Random Clips',
+          thumbnailUrl: '',
+          trackCount: 10,
+        ),
+        const OnlinePlaylist(
+          id: 'pl_music',
+          title: 'Aathiram Hits Playlist',
+          author: 'Sushin Shyam Music',
+          thumbnailUrl: '',
+          trackCount: 15,
+        ),
+      ];
+
+      final filtered = MusicResultClassifier.filterAndRankMusicPlaylists(
+        playlists,
+        query: 'athiram',
+      );
+      expect(filtered.map((p) => p.id).toList(), ['pl_music']);
+      expect(
+        SearchDiagnostics()
+            .recentDecisions
+            .where((d) => d.category == 'playlist' && !d.accepted)
+            .length,
+        2,
+      );
     });
   });
 }
