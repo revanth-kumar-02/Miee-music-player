@@ -75,16 +75,19 @@ class SearchRepository {
         playbackSourceResolver =
             playbackSourceResolver ?? PlaybackSourceResolver();
 
+  static String _normalizeWhitespace(String query) =>
+      query.trim().replaceAll(RegExp(r'\s+'), ' ');
+
   /// Checks if valid unexpired search results are cached for [query].
   bool isCached(String query) {
-    final clean = query.trim().toLowerCase();
+    final clean = _normalizeWhitespace(query).toLowerCase();
     final cached = _searchCache[clean];
     return cached != null && !cached.isExpired(_cacheTtl);
   }
 
   /// Updates or overwrites cached results for [query] (e.g. after background enrichment).
   void updateCachedResults(String query, List<YouTubeVideo> results) {
-    final key = query.trim().toLowerCase();
+    final key = _normalizeWhitespace(query).toLowerCase();
     if (key.isNotEmpty && results.isNotEmpty) {
       _cacheResults(key, results);
     }
@@ -127,8 +130,9 @@ class SearchRepository {
 
   /// Remove single query entry.
   Future<void> removeRecentSearch(String query) async {
+    final norm = _normalizeWhitespace(query).toLowerCase();
     final list = List<String>.from(getRecentSearches())
-      ..removeWhere((q) => q == query);
+      ..removeWhere((q) => _normalizeWhitespace(q).toLowerCase() == norm);
     await _box.put(_prefKey, list);
   }
 
@@ -148,7 +152,7 @@ class SearchRepository {
     CancelToken? cancelToken,
     void Function(List<YouTubeVideo>)? onPartialResults,
   }) async {
-    final clean = query.trim();
+    final clean = _normalizeWhitespace(query);
     if (clean.isEmpty || (cancelToken?.isCancelled ?? false)) return const [];
     final cacheKey = clean.toLowerCase();
 
@@ -274,21 +278,33 @@ class SearchRepository {
     // Detect whether the user query specifically targets a verified, prominent artist entity
     final targetedArtist =
         QueryRelevanceEvaluator.detectTargetedArtist(clean, artists);
+    final coreEntity = QueryRelevanceEvaluator.extractCoreEntity(clean);
+    final coreLower = coreEntity.toLowerCase();
+    final isCollectionOrMovie = QueryRelevanceEvaluator.isCollectionQuery(clean);
 
-    // Bridge album tracks only for targeted artist queries (avoids up to 1.8s fan-out on song searches)
-    if (targetedArtist != null) {
-      final albums = await albumsFuture;
+    // Bridge album tracks for targeted artist queries OR movie/album/soundtrack queries
+    if (targetedArtist != null ||
+        isCollectionOrMovie ||
+        (coreLower.length >= 3 && itunesSongs.length < 5)) {
+      final albums = await albumsFuture.timeout(
+        const Duration(milliseconds: 1200),
+        onTimeout: () => <ArtistAlbum>[],
+      );
+      if (cancelToken?.isCancelled ?? false) return const [];
       final stronglyRelevantAlbums = <ArtistAlbum>[];
       for (final alb in albums) {
         final albTitle = alb.title.toLowerCase();
-        final matchesTargetedArtist =
-            QueryRelevanceEvaluator.matchesCreditedArtist(
-          alb.artistName,
-          targetedArtist,
-        );
-        if (!matchesTargetedArtist) continue;
-        if (albTitle == clean.toLowerCase() ||
+        if (targetedArtist != null &&
+            !QueryRelevanceEvaluator.matchesCreditedArtist(
+              alb.artistName,
+              targetedArtist,
+            )) {
+          continue;
+        }
+        final matchesTitle = albTitle == clean.toLowerCase() ||
             albTitle.contains(clean.toLowerCase()) ||
+            (coreLower.isNotEmpty &&
+                (albTitle == coreLower || albTitle.contains(coreLower))) ||
             QueryRelevanceEvaluator.hasFullQueryCoverage(
               YouTubeVideo(
                 id: '',
@@ -299,9 +315,10 @@ class SearchRepository {
                 viewCount: '',
               ),
               query: clean,
-            )) {
+            );
+        if (matchesTitle) {
           stronglyRelevantAlbums.add(alb);
-          if (stronglyRelevantAlbums.length >= 3) break;
+          if (stronglyRelevantAlbums.length >= 2) break;
         }
       }
 
@@ -316,16 +333,17 @@ class SearchRepository {
             final trackFutures = collectionIds
                 .map((id) => itunesMetadataService.getAlbumTracks(id));
             final trackLists = await Future.wait(trackFutures).timeout(
-              const Duration(milliseconds: 1800),
+              const Duration(milliseconds: 1500),
               onTimeout: () => <List<ItunesSong>>[],
             );
             for (final tracks in trackLists) {
               for (final song in tracks) {
-                if (!QueryRelevanceEvaluator.matchesCreditedArtist(
-                  song.artistName,
-                  targetedArtist,
-                  titleOrCredits: song.trackName,
-                )) {
+                if (targetedArtist != null &&
+                    !QueryRelevanceEvaluator.matchesCreditedArtist(
+                      song.artistName,
+                      targetedArtist,
+                      titleOrCredits: song.trackName,
+                    )) {
                   continue;
                 }
                 if (!itunesSongs.any((s) => s.trackId == song.trackId)) {
@@ -384,7 +402,8 @@ class SearchRepository {
       // merge already-fetched YouTube recordings matching the complete user query.
       if (!hasFullCoverage ||
           !hasProminentMatch ||
-          (targetedArtist != null && candidatePool.length < 3)) {
+          isCollectionOrMovie ||
+          candidatePool.length < 5) {
         for (final yt in ytVideos) {
           if (MusicResultClassifier.isValidMusicTrack(yt, query: clean) &&
               QueryRelevanceEvaluator.isCandidateRelevant(
@@ -736,7 +755,7 @@ class SearchRepository {
     String query, {
     CancelToken? cancelToken,
   }) async {
-    final cleanQuery = query.trim();
+    final cleanQuery = _normalizeWhitespace(query);
     if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];
     }
@@ -1001,7 +1020,7 @@ class SearchRepository {
     List<ArtistModel>? matchedArtists,
     CancelToken? cancelToken,
   }) async {
-    final cleanQuery = query.trim().toLowerCase();
+    final cleanQuery = _normalizeWhitespace(query).toLowerCase();
     if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];
     }
@@ -1081,7 +1100,7 @@ class SearchRepository {
     String query, {
     CancelToken? cancelToken,
   }) async {
-    final cleanQuery = query.trim();
+    final cleanQuery = _normalizeWhitespace(query);
     if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];
     }
@@ -1133,7 +1152,7 @@ class SearchRepository {
     List<MediaPlaylist> localPlaylists = const [],
     CancelToken? cancelToken,
   }) async {
-    final cleanQuery = query.trim();
+    final cleanQuery = _normalizeWhitespace(query);
     if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];
     }

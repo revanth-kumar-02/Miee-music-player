@@ -90,7 +90,7 @@ class YouTubeRepository {
     bool forceFresh = false,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
-    final cleanQuery = query.trim();
+    final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (cleanQuery.isEmpty) return [];
 
     final normQuery = cleanQuery.toLowerCase();
@@ -519,9 +519,10 @@ class YouTubeRepository {
     final candidateVideos = <YouTubeVideo>[];
     final seenVideoIds = <String>{};
 
+    final activeKey = cleanQuery.toLowerCase();
     if (page <= 1) {
       final searchList = await _yt.search.search(cleanQuery);
-      _activeSearchLists[cleanQuery] = searchList;
+      _activeSearchLists[activeKey] = searchList;
 
       for (final video in searchList) {
         if (video.id.value.isEmpty || !seenVideoIds.add(video.id.value)) {
@@ -535,11 +536,11 @@ class YouTubeRepository {
       }
     } else {
       // Page > 1 continuation:
-      if (_activeSearchLists.containsKey(cleanQuery)) {
+      if (_activeSearchLists.containsKey(activeKey)) {
         try {
-          final nextList = await _activeSearchLists[cleanQuery]!.nextPage();
+          final nextList = await _activeSearchLists[activeKey]!.nextPage();
           if (nextList != null && nextList.isNotEmpty) {
-            _activeSearchLists[cleanQuery] = nextList;
+            _activeSearchLists[activeKey] = nextList;
             for (final video in nextList) {
               if (video.id.value.isEmpty || !seenVideoIds.add(video.id.value)) {
                 continue;

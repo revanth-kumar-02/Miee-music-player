@@ -10,7 +10,7 @@ class LocalSearchService {
 
   /// Searches active songs list.
   List<MediaSong> searchSongs(List<MediaSong> songs, String query) {
-    final cleanQuery = query.toLowerCase().trim();
+    final cleanQuery = query.toLowerCase().trim().replaceAll(_spaceSplitRegex, ' ');
     if (cleanQuery.isEmpty || songs.isEmpty) return const [];
 
     final queryWords = cleanQuery
@@ -25,7 +25,7 @@ class LocalSearchService {
 
   /// Searches active albums list.
   List<MediaAlbum> searchAlbums(List<MediaAlbum> albums, String query) {
-    final cleanQuery = query.toLowerCase().trim();
+    final cleanQuery = query.toLowerCase().trim().replaceAll(_spaceSplitRegex, ' ');
     if (cleanQuery.isEmpty || albums.isEmpty) return const [];
 
     final queryWords = cleanQuery
@@ -40,7 +40,7 @@ class LocalSearchService {
 
   /// Searches active artists list.
   List<MediaArtist> searchArtists(List<MediaArtist> artists, String query) {
-    final cleanQuery = query.toLowerCase().trim();
+    final cleanQuery = query.toLowerCase().trim().replaceAll(_spaceSplitRegex, ' ');
     if (cleanQuery.isEmpty || artists.isEmpty) return const [];
 
     final queryWords = cleanQuery
@@ -55,7 +55,7 @@ class LocalSearchService {
 
   /// Searches active playlists list.
   List<MediaPlaylist> searchPlaylists(List<MediaPlaylist> playlists, String query) {
-    final cleanQuery = query.toLowerCase().trim();
+    final cleanQuery = query.toLowerCase().trim().replaceAll(_spaceSplitRegex, ' ');
     if (cleanQuery.isEmpty || playlists.isEmpty) return const [];
 
     final queryWords = cleanQuery

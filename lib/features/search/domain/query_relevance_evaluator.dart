@@ -32,6 +32,15 @@ class QueryRelevanceEvaluator {
     'tracks',
     'of',
     'the',
+    'movie',
+    'movies',
+    'film',
+    'films',
+    'soundtrack',
+    'bgm',
+    'motion',
+    'picture',
+    'cinema',
   };
 
   /// Common language markers that indicate target language / regional music.
@@ -61,7 +70,12 @@ class QueryRelevanceEvaluator {
           token == 'discography' ||
           token == 'hits' ||
           token == 'hit' ||
-          token == 'collection') {
+          token == 'collection' ||
+          token == 'movie' ||
+          token == 'movies' ||
+          token == 'soundtrack' ||
+          token == 'ost' ||
+          token == 'bgm') {
         return true;
       }
     }

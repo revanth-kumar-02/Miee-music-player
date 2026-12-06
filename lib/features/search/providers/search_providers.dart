@@ -27,6 +27,10 @@ class SearchNotifier extends StateNotifier<SearchState> {
   CancelToken? _activeSearchCancelToken;
   CancelToken? _activeSuggestionCancelToken;
   int _searchRequestId = 0;
+  String _lastNormalizedQuery = '';
+
+  static String normalizeQuery(String input) =>
+      input.trim().replaceAll(RegExp(r'\s+'), ' ');
 
   SearchNotifier(this._repo, this._ref) : super(const SearchState()) {
     _loadRecentSearches();
@@ -43,15 +47,15 @@ class SearchNotifier extends StateNotifier<SearchState> {
 
   /// Updates search text query, running debounced suggestions (120ms) and searches (250ms).
   void updateQuery(String query) {
-    _debounceTimer?.cancel();
-    _suggestionDebounceTimer?.cancel();
-    _activeSearchCancelToken?.cancel('Superseded by new query');
-    _activeSearchCancelToken = null;
-    _activeSuggestionCancelToken?.cancel('Superseded by new query');
-    _activeSuggestionCancelToken = null;
-
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
+    final normalized = normalizeQuery(query);
+    if (normalized.isEmpty) {
+      _debounceTimer?.cancel();
+      _suggestionDebounceTimer?.cancel();
+      _activeSearchCancelToken?.cancel('Superseded by empty query');
+      _activeSearchCancelToken = null;
+      _activeSuggestionCancelToken?.cancel('Superseded by empty query');
+      _activeSuggestionCancelToken = null;
+      _lastNormalizedQuery = '';
       _searchRequestId++;
       state = state.copyWith(
         query: '',
@@ -75,19 +79,39 @@ class SearchNotifier extends StateNotifier<SearchState> {
       return;
     }
 
+    // Trailing/leading/repeated whitespace that leaves the normalized query unchanged
+    // must NOT wipe active results, cancel in-flight requests, or re-trigger debounce.
+    if (normalized == _lastNormalizedQuery &&
+        (state.youtubeResults.isNotEmpty ||
+            state.isYouTubeLoading ||
+            state.liveSuggestions.isNotEmpty)) {
+      if (state.query != query) {
+        state = state.copyWith(query: query);
+      }
+      return;
+    }
+
+    _debounceTimer?.cancel();
+    _suggestionDebounceTimer?.cancel();
+    _activeSearchCancelToken?.cancel('Superseded by new query');
+    _activeSearchCancelToken = null;
+    _activeSuggestionCancelToken?.cancel('Superseded by new query');
+    _activeSuggestionCancelToken = null;
+    _lastNormalizedQuery = normalized;
+
     final currentReqId = ++_searchRequestId;
     SearchDiagnostics().recordInput(query: query, reqId: currentReqId);
 
     // Fast local scan for instant feedback while typing
     final library = _ref.read(mediaLibraryServiceProvider);
     final instantLocalSongs =
-        _repo.localSearch.searchSongs(library.songs, trimmed);
+        _repo.localSearch.searchSongs(library.songs, normalized);
     final instantLocalArtists =
-        _repo.localSearch.searchArtists(library.artists, trimmed);
+        _repo.localSearch.searchArtists(library.artists, normalized);
     final instantLocalAlbums =
-        _repo.localSearch.searchAlbums(library.albums, trimmed);
+        _repo.localSearch.searchAlbums(library.albums, normalized);
     final instantLocalPlaylists =
-        _repo.localSearch.searchPlaylists(library.playlists, trimmed);
+        _repo.localSearch.searchPlaylists(library.playlists, normalized);
 
     final initialSuggestions = <MusicSuggestion>[];
     for (final a in instantLocalArtists.take(2)) {
@@ -126,10 +150,10 @@ class SearchNotifier extends StateNotifier<SearchState> {
       ));
     }
     initialSuggestions.add(MusicSuggestion(
-      id: 'search_query_$trimmed',
-      title: 'Search for "$trimmed"',
+      id: 'search_query_$normalized',
+      title: 'Search for "$normalized"',
       type: SuggestionType.searchQuery,
-      entity: trimmed,
+      entity: normalized,
     ));
 
     state = state.copyWith(
@@ -159,7 +183,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
       _activeSuggestionCancelToken = suggestionCancelToken;
       try {
         final liveMusic = await _repo.getLiveMusicSuggestions(
-          query: trimmed,
+          query: normalized,
           localSongs: instantLocalSongs,
           localArtists: instantLocalArtists,
           localAlbums: instantLocalAlbums,
@@ -184,7 +208,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
     _debounceTimer = Timer(const Duration(milliseconds: 250), () {
       if (currentReqId != _searchRequestId) return;
       SearchDiagnostics().recordDebounceComplete(currentReqId);
-      _runSearch(trimmed, currentReqId);
+      _runSearch(normalized, currentReqId);
     });
   }
 
@@ -197,19 +221,21 @@ class SearchNotifier extends StateNotifier<SearchState> {
     _activeSuggestionCancelToken?.cancel('Superseded by immediate search');
     _activeSuggestionCancelToken = null;
 
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
+    final normalized = normalizeQuery(query);
+    if (normalized.isEmpty) {
+      _lastNormalizedQuery = '';
       _searchRequestId++;
       state = const SearchState();
       return;
     }
 
+    _lastNormalizedQuery = normalized;
     final currentReqId = ++_searchRequestId;
-    SearchDiagnostics().recordInput(query: query, reqId: currentReqId);
+    SearchDiagnostics().recordInput(query: normalized, reqId: currentReqId);
     SearchDiagnostics().recordDebounceComplete(currentReqId);
 
     state = state.copyWith(
-      query: query,
+      query: normalized,
       liveSuggestions: const [],
       localSongs: const [],
       localAlbums: const [],
@@ -227,8 +253,8 @@ class SearchNotifier extends StateNotifier<SearchState> {
       errorMessage: null,
     );
 
-    _runSearch(trimmed, currentReqId);
-    addHistory(trimmed);
+    _runSearch(normalized, currentReqId);
+    addHistory(normalized);
   }
 
   Future<void> _runSearch(String query, int reqId) async {

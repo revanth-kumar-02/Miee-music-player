@@ -1,0 +1,368 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:Miee/features/media/domain/models.dart';
+import 'package:Miee/features/media/providers/media_providers.dart';
+import 'package:Miee/features/metadata/data/itunes_metadata_service.dart';
+import 'package:Miee/features/metadata/data/musicbrainz_service.dart';
+import 'package:Miee/features/metadata/domain/itunes_song.dart';
+import 'package:Miee/features/metadata/domain/musicbrainz_models.dart';
+import 'package:Miee/features/onboarding/data/artist_discovery_repository.dart';
+import 'package:Miee/features/onboarding/domain/artist_model.dart';
+import 'package:Miee/features/search/data/local_search_service.dart';
+import 'package:Miee/features/search/data/search_repository.dart';
+import 'package:Miee/features/search/domain/search_deduplicator.dart';
+import 'package:Miee/features/search/domain/online_playlist.dart';
+import 'package:Miee/features/search/domain/query_relevance_evaluator.dart';
+import 'package:Miee/features/search/providers/search_providers.dart';
+import 'package:Miee/features/youtube/data/youtube_repository.dart';
+import 'package:Miee/features/youtube/domain/youtube_model.dart';
+import 'package:Miee/core/network/network_request_coordinator.dart';
+
+class _FakeItunesService implements ItunesMetadataService {
+  final List<ItunesSong> songs;
+  final List<ArtistAlbum> albums;
+  final Map<String, List<ItunesSong>> albumTracks;
+  int getAlbumTracksCalls = 0;
+
+  _FakeItunesService({
+    this.songs = const [],
+    this.albums = const [],
+    this.albumTracks = const {},
+  });
+
+  @override
+  Future<List<ItunesSong>> searchSongs(
+    String query, {
+    int limit = 10,
+    bool forceRefresh = false,
+  }) async =>
+      songs;
+
+  @override
+  Future<List<ArtistAlbum>> searchAlbums(String query, {int limit = 6}) async =>
+      albums;
+
+  @override
+  Future<List<ItunesSong>> getAlbumTracks(String collectionId) async {
+    getAlbumTracksCalls++;
+    return albumTracks[collectionId] ?? const [];
+  }
+
+  @override
+  Future<List<ArtistModel>> searchArtists(String query, {int limit = 6}) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeMusicBrainzService implements MusicBrainzService {
+  @override
+  Future<List<MusicBrainzRecording>> searchRecordings(
+    String query, {
+    int limit = 10,
+    bool forceRefresh = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<MusicBrainzArtist>> searchArtists(
+    String query, {
+    int limit = 6,
+    bool forceRefresh = false,
+  }) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeArtistRepo extends DeezerArtistRepository {
+  @override
+  Future<List<ArtistModel>> searchArtists(
+    String query, {
+    String? language,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<ArtistAlbum>> getArtistAlbums(String artistId) async => const [];
+}
+
+class _FakeYouTubeRepo extends YouTubeRepository {
+  final Map<String, List<YouTubeVideo>> responses;
+  int searchCalls = 0;
+
+  _FakeYouTubeRepo({this.responses = const {}});
+
+  @override
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
+    searchCalls++;
+    return responses[query.trim().toLowerCase()] ?? const [];
+  }
+
+  @override
+  Future<List<OnlinePlaylist>> searchPlaylists(
+    String query, {
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async =>
+      const [];
+}
+
+class _FakeSearchRepo extends SearchRepository {
+  int youtubeSearchCalls = 0;
+  final Map<String, Completer<List<YouTubeVideo>>> pending = {};
+
+  _FakeSearchRepo({
+    required super.youtubeRepository,
+    required super.itunesMetadataService,
+    required super.musicBrainzService,
+    required super.artistRepository,
+  });
+
+  @override
+  List<String> getRecentSearches() => const [];
+
+  @override
+  Future<void> addRecentSearch(String query) async {}
+
+  @override
+  Future<List<YouTubeVideo>> searchYouTube(
+    String query, {
+    SearchRankingConfig? config,
+    bool enrichSynchronously = false,
+    CancelToken? cancelToken,
+    void Function(List<YouTubeVideo>)? onPartialResults,
+  }) async {
+    youtubeSearchCalls++;
+    final clean = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (pending.containsKey(clean)) {
+      return pending[clean]!.future;
+    }
+    return super.searchYouTube(
+      query,
+      config: config,
+      enrichSynchronously: enrichSynchronously,
+      cancelToken: cancelToken,
+      onPartialResults: onPartialResults,
+    );
+  }
+}
+
+void main() {
+  group('Movie & Album Search Discovery', () {
+    test('QueryRelevanceEvaluator treats movie/soundtrack terms as collection stopwords', () {
+      expect(QueryRelevanceEvaluator.isCollectionQuery('Scene movie songs'), isTrue);
+      expect(QueryRelevanceEvaluator.isCollectionQuery('Vikram soundtrack'), isTrue);
+      expect(QueryRelevanceEvaluator.extractCoreEntity('Scene movie songs'), 'scene');
+      expect(QueryRelevanceEvaluator.extractCoreEntity('Vikram movie songs'), 'vikram');
+
+      const track = YouTubeVideo(
+        id: 'yt_1',
+        title: 'Aeroplane (From "Scene")',
+        channelTitle: 'Sushin Shyam',
+        canonicalTitle: 'Aeroplane (From "Scene")',
+        canonicalArtist: 'Sushin Shyam',
+        albumName: 'Scene (Original Motion Picture Soundtrack)',
+        thumbnailUrl: '',
+        duration: '2:45',
+        viewCount: '1M',
+      );
+      expect(
+        QueryRelevanceEvaluator.isCandidateRelevant(
+          track,
+          query: 'Scene movie songs',
+        ),
+        isTrue,
+      );
+    });
+
+    test('SearchRepository bridges album tracks for movie queries without targetedArtist', () async {
+      final itunes = _FakeItunesService(
+        songs: const [],
+        albums: const [
+          ArtistAlbum(
+            id: 'itunes_999',
+            title: 'Scene (Original Motion Picture Soundtrack)',
+            artistName: 'Sushin Shyam',
+            coverUrl: 'https://example.com/scene.jpg',
+            releaseDate: '2024',
+          ),
+        ],
+        albumTracks: {
+          '999': const [
+            ItunesSong(
+              trackId: 101,
+              trackName: 'Aathiram',
+              artistName: 'Sushin Shyam',
+              collectionName: 'Scene (Original Motion Picture Soundtrack)',
+              artworkUrl100: 'https://example.com/a.jpg',
+              trackTimeMillis: 118000,
+            ),
+            ItunesSong(
+              trackId: 102,
+              trackName: "Killin' 'em",
+              artistName: 'Sushin Shyam & Yung Raja',
+              collectionName: 'Scene (Original Motion Picture Soundtrack)',
+              artworkUrl100: 'https://example.com/k.jpg',
+              trackTimeMillis: 94000,
+            ),
+          ],
+        },
+      );
+      final repo = SearchRepository(
+        youtubeRepository: _FakeYouTubeRepo(),
+        itunesMetadataService: itunes,
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+
+      final results = await repo.searchYouTube('Scene movie songs');
+      expect(itunes.getAlbumTracksCalls, 1);
+      expect(results.map((r) => r.title), containsAll(['Aathiram', "Killin' 'em"]));
+    });
+  });
+
+  group('Trailing Space, Whitespace Normalization & Stale Response Protection', () {
+    test('LocalSearchService collapses repeated internal spaces', () {
+      final service = LocalSearchService();
+      const songs = [
+        MediaSong(
+          id: '1',
+          title: "Killin' 'em",
+          artist: 'Sushin Shyam',
+          album: 'Scene',
+          duration: '1:34',
+          durationMs: 94000,
+          filePath: '',
+          artworkPath: '',
+        ),
+      ];
+      expect(service.searchSongs(songs, '  sushin   shyam  ').length, 1);
+    });
+
+    test('Apostrophes and punctuation match normalized queries', () {
+      const track = YouTubeVideo(
+        id: 'yt_k',
+        title: "Killin' 'em",
+        channelTitle: 'Sushin Shyam',
+        canonicalTitle: "Killin' 'em",
+        canonicalArtist: 'Sushin Shyam',
+        thumbnailUrl: '',
+        duration: '1:34',
+        viewCount: '1M',
+      );
+      expect(QueryRelevanceEvaluator.isCandidateRelevant(track, query: 'killin em'), isTrue);
+      expect(QueryRelevanceEvaluator.isCandidateRelevant(track, query: "Killin 'em "), isTrue);
+    });
+
+    test('SearchNotifier preserves results on trailing/repeated spaces without re-querying', () async {
+      final repo = _FakeSearchRepo(
+        youtubeRepository: _FakeYouTubeRepo(
+          responses: {
+            'killin': const [
+              YouTubeVideo(
+                id: 'yt_1',
+                title: 'Killin It',
+                channelTitle: 'Artist',
+                thumbnailUrl: '',
+                duration: '2:10',
+                viewCount: '100K',
+                metadataProvider: 'itunes',
+              ),
+            ],
+          },
+        ),
+        itunesMetadataService: _FakeItunesService(),
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(searchNotifierProvider.notifier);
+      notifier.updateQuery('killin');
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(container.read(searchNotifierProvider).youtubeResults.length, 1);
+      final callsBeforeSpace = repo.youtubeSearchCalls;
+
+      // Trailing space & repeated spaces must NOT wipe results or re-fetch
+      notifier.updateQuery('killin ');
+      notifier.updateQuery('  killin   ');
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      final stateAfterSpace = container.read(searchNotifierProvider);
+      expect(stateAfterSpace.youtubeResults.length, 1);
+      expect(stateAfterSpace.isYouTubeLoading, isFalse);
+      expect(repo.youtubeSearchCalls, callsBeforeSpace);
+    });
+
+    test('Stale out-of-order responses do not overwrite newer queries', () async {
+      final slowCompleter = Completer<List<YouTubeVideo>>();
+      final fastCompleter = Completer<List<YouTubeVideo>>();
+      final repo = _FakeSearchRepo(
+        youtubeRepository: _FakeYouTubeRepo(),
+        itunesMetadataService: _FakeItunesService(),
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+      repo.pending['first'] = slowCompleter;
+      repo.pending['second'] = fastCompleter;
+
+      final container = ProviderContainer(
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(searchNotifierProvider.notifier);
+      notifier.searchNow('first');
+      notifier.searchNow('second');
+
+      fastCompleter.complete(const [
+        YouTubeVideo(
+          id: 'new_1',
+          title: 'Second Song',
+          channelTitle: 'Artist B',
+          thumbnailUrl: '',
+          duration: '3:00',
+          viewCount: '1M',
+          metadataProvider: 'itunes',
+        ),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      slowCompleter.complete(const [
+        YouTubeVideo(
+          id: 'old_1',
+          title: 'First Song',
+          channelTitle: 'Artist A',
+          thumbnailUrl: '',
+          duration: '3:00',
+          viewCount: '1M',
+          metadataProvider: 'itunes',
+        ),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final finalResults = container.read(searchNotifierProvider).youtubeResults;
+      expect(finalResults.length, 1);
+      expect(finalResults.first.id, 'new_1');
+    });
+  });
+}

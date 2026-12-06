@@ -79,12 +79,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 
   void _handleSearchQueryChange() {
+    final nextText = _searchController.text;
+    if (nextText == _searchQuery) return;
     setState(() {
-      _searchQuery = _searchController.text;
+      _searchQuery = nextText;
     });
     ref
         .read(searchNotifierProvider.notifier)
-        .updateQuery(_searchController.text);
+        .updateQuery(nextText);
   }
 
   void _handleSearchSubmit(String query) {
