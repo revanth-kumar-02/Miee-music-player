@@ -72,6 +72,30 @@ class MockArtistRepository implements ArtistRepository {
       ['All', 'Tamil', 'Hindi', 'English', 'Telugu'];
 }
 
+class _SixArtistMockRepository extends MockArtistRepository {
+  @override
+  Future<List<ArtistModel>> getPopularArtists({String? language}) async {
+    return [
+      ...await super.getPopularArtists(language: language),
+      const ArtistModel(
+        id: '6',
+        name: 'Lana Del Rey',
+        imageUrl: '',
+        languages: ['English'],
+      ),
+    ];
+  }
+
+  @override
+  Future<List<ArtistModel>> searchArtists(String query,
+      {String? language}) async {
+    final all = await getPopularArtists(language: language);
+    return all
+        .where((a) => a.name.toLowerCase().contains(query.toLowerCase()))
+        .toList();
+  }
+}
+
 class MockUserProfileRepository implements UserProfileRepository {
   UserProfile? storedProfile;
 
@@ -219,6 +243,97 @@ void main() {
 
     // Verify repository received the 3 artists
     expect(mockRepo.storedProfile?.selectedArtists.length, equals(3));
+  });
+
+  testWidgets(
+      'FavouriteArtistsPage Spotify-style circular grid: selection, chips, language filter, search, max limit, persistence, and small Android screen scroll',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final repoWithSix = _SixArtistMockRepository();
+    const initialArtists = [
+      ArtistSummary(id: '1', name: 'A. R. Rahman', imageUrl: '', languages: ['Tamil', 'Hindi']),
+    ];
+    final profile = UserProfile(
+      uid: 'user_123',
+      displayName: 'Test User',
+      email: 'test@example.com',
+      selectedArtists: initialArtists,
+      selectedArtistIds: const ['1'],
+      onboardingCompleted: true,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+    final mockRepo = MockUserProfileRepository(profile);
+
+    Widget buildScreen() => ProviderScope(
+          overrides: [
+            artistRepositoryProvider.overrideWithValue(repoWithSix),
+            userProfileRepositoryProvider.overrideWithValue(mockRepo),
+            userProfileNotifierProvider.overrideWith(
+              (ref) => MockUserProfileNotifier(mockRepo.storedProfile!, mockRepo),
+            ),
+          ],
+          child: const MaterialApp(home: FavouriteArtistsPage()),
+        );
+
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+
+    // 1. Initial state: 1 selected, checkmark badge rendered
+    expect(find.text('1 of 5 selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    // 2. Select 4 more artists up to max limit (5 of 5)
+    for (final name in ['Sai Abhyankkar', 'Jonita Gandhi', 'Anirudh Ravichander', 'Yuvan Shankar Raja']) {
+      await tester.scrollUntilVisible(find.text(name), 150, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('5 of 5 selected'), findsOneWidget);
+    expect(find.text('Save Preferences (5 of 5)'), findsOneWidget);
+
+    // 3. Attempting to select a 6th artist respects max limit
+    await tester.scrollUntilVisible(find.text('Lana Del Rey'), 150, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Lana Del Rey'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 of 5 selected'), findsOneWidget);
+    expect(find.text('You can select up to 5 favorite artists.'), findsOneWidget);
+
+    // 4. Language filter preserves selection state
+    await tester.tap(find.text('Hindi'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 of 5 selected'), findsOneWidget);
+    expect(find.text('A. R. Rahman'), findsWidgets);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+
+    // 5. Removing via chip immediately updates count & grid
+    await tester.tap(find.byIcon(Icons.close_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('4 of 5 selected'), findsOneWidget);
+
+    // 6. Search preserves selection indicators
+    await tester.enterText(find.byType(TextField), 'Jonita');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Jonita Gandhi'), findsWidgets);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    // Clear search, save preferences, and reopen to verify persistence
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Preferences (4 of 5)'));
+    await tester.pumpAndSettle();
+    expect(mockRepo.storedProfile?.selectedArtists.length, equals(4));
+
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+    expect(find.text('4 of 5 selected'), findsOneWidget);
   });
 
   testWidgets(

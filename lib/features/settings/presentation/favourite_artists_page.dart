@@ -5,11 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../shared/widgets/app_header.dart';
 import '../../../shared/widgets/artist_avatar.dart';
 import '../../auth/providers/auth_providers.dart';
-import '../../desktop/presentation/widgets/desktop_components.dart';
 import '../../onboarding/domain/artist_model.dart';
 import '../../onboarding/providers/onboarding_providers.dart';
 import '../../profile/domain/user_profile.dart';
@@ -355,14 +353,18 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Current Selection',
-                style: GoogleFonts.geist(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: primaryText,
+              Flexible(
+                child: Text(
+                  'Current Selection',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.geist(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: primaryText,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -393,7 +395,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
           const SizedBox(height: 10),
           if (_selectedArtists.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Text(
                 'Select 1 to 5 artists to personalize your daily mixes and recommendations.',
                 style: GoogleFonts.geist(fontSize: 13, color: secondaryText),
@@ -401,14 +403,14 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
             )
           else
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
+              runSpacing: 6,
               children: _selectedArtists.map((artist) {
                 return Chip(
                   avatar: ArtistAvatar(
                     name: artist.name,
                     imageUrl: artist.imageUrl,
-                    radius: 12,
+                    radius: 11,
                   ),
                   label: Text(
                     artist.shortDisplayName,
@@ -421,12 +423,14 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                   deleteIcon: Icon(Icons.close_rounded,
                       size: 14, color: secondaryText),
                   onDeleted: () => _removeSelectedArtist(artist),
-                  backgroundColor: AppColors.primary.withOpacity(0.08),
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.08),
                   side: BorderSide(
-                    color: AppColors.primary.withOpacity(0.25),
+                    color: AppColors.primary.withValues(alpha: 0.25),
                   ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                 );
               }).toList(),
             ),
@@ -552,94 +556,113 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
       );
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenBg = isDark ? const Color(0xFF131418) : AppColors.vanillaCream;
+
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      controller: _gridScrollController,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       physics: const BouncingScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: isDesktop ? 4 : 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: isDesktop ? 1.4 : 1.25,
+        crossAxisCount: isDesktop ? 5 : 3,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 12,
+        mainAxisExtent: isDesktop ? 162 : 154,
       ),
       itemCount: artists.length,
       itemBuilder: (context, index) {
         final artist = artists[index];
         final isSelected = _selectedArtists.any((a) => a.id == artist.id);
+        const double avatarRadius = 38;
 
-        return Material(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          label: artist.name,
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             onTap: () => _toggleArtist(artist),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isSelected
-                      ? AppColors.primary
-                      : borderColor,
-                  width: isSelected ? 2.0 : 1.0,
-                ),
-              ),
-              padding: const EdgeInsets.all(10),
-              child: Stack(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // Circular portrait with cobalt-blue selection ring & top-right checkmark badge
+                  Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
                     children: [
-                      ArtistAvatar(
-                        name: artist.name,
-                        imageUrl: artist.imageUrl,
-                        radius: 26,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        artist.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.geist(
-                          fontSize: 13,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
-                          color: isSelected ? AppColors.primary : primaryText,
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
+                        ),
+                        child: ArtistAvatar(
+                          name: artist.name,
+                          imageUrl: artist.imageUrl,
+                          radius: avatarRadius,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        artist.languages.isNotEmpty
-                            ? artist.languages.join(' · ')
-                            : (artist.fanCount > 0
-                                ? '${(artist.fanCount / 1000).toStringAsFixed(0)}k fans'
-                                : 'Artist'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.geist(
-                          fontSize: 11,
-                          color: secondaryText,
+                      if (isSelected)
+                        Positioned(
+                          top: 2,
+                          right: 2,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: screenBg,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.check_rounded,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                      ),
                     ],
                   ),
-                  if (isSelected)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check,
-                          size: 12,
-                          color: Colors.white,
-                        ),
-                      ),
+                  const SizedBox(height: 8),
+                  Text(
+                    artist.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.geist(
+                      fontSize: 12.5,
+                      height: 1.2,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w600,
+                      color: isSelected ? AppColors.primary : primaryText,
                     ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    artist.languages.isNotEmpty
+                        ? artist.languages.take(2).join(' · ')
+                        : (artist.fanCount > 0
+                            ? '${(artist.fanCount / 1000).toStringAsFixed(0)}k fans'
+                            : 'Artist'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.geist(
+                      fontSize: 10.5,
+                      color: secondaryText.withValues(alpha: 0.85),
+                    ),
+                  ),
                 ],
               ),
             ),
