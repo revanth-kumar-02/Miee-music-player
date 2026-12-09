@@ -13,6 +13,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../providers/search_providers.dart';
 import '../domain/search_state.dart';
 import '../domain/search_deduplicator.dart';
+import '../domain/top_result_selector.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
 import '../../youtube/presentation/widgets/youtube_result_tile.dart';
@@ -1281,56 +1282,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final activeTrackId = ref.watch(playerControllerProvider.select(
         (s) => s.status == PlaybackStatus.playing ? s.currentTrack?.id : null));
 
-    final cleanQuery = state.query.trim().toLowerCase();
-    String normalizeWords(String s) => s
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final normQueryWords = normalizeWords(cleanQuery);
-
-    // Exact or direct artist match
-    final matchingArtist = allArtists.cast<ArtistModel?>().firstWhere(
-      (a) {
-        if (a == null) return false;
-        final aNorm = normalizeWords(a.name);
-        return aNorm == normQueryWords ||
-            a.name.toLowerCase() == cleanQuery ||
-            (a.name.toLowerCase().startsWith(cleanQuery) &&
-                a.fanCount >= 50000);
-      },
-      orElse: () => (filter == 'Artists' && allArtists.isNotEmpty
-          ? allArtists.first
-          : null),
+    final topSelection = TopResultSelector.select(
+      query: state.query,
+      filter: filter,
+      artists: allArtists,
+      songs: state.youtubeResults,
+      isSongsLoading: state.isYouTubeLoading,
     );
-
-    final matchingSong = state.youtubeResults.cast<YouTubeVideo?>().firstWhere(
-      (v) {
-        if (v == null) return false;
-        final t = (v.canonicalTitle ?? v.title).toLowerCase();
-        final tNorm = normalizeWords(t);
-        return tNorm == normQueryWords ||
-            t == cleanQuery ||
-            t.startsWith(cleanQuery) ||
-            cleanQuery.startsWith(t);
-      },
-      orElse: () =>
-          (state.youtubeResults.isNotEmpty ? state.youtubeResults.first : null),
-    );
-
-    final hasExactArtistQuery = matchingArtist != null &&
-        normalizeWords(matchingArtist.name) == normQueryWords &&
-        (DeezerArtistRepository.findCuratedByName(matchingArtist.name) !=
-                null ||
-            matchingArtist.fanCount >= 50000);
-
-    final hasSongMatch = matchingSong != null;
-
-    // Prefer Song as Top Result for song/track queries unless the user specifically
-    // queried a prominent artist name or is on the Artists tab.
-    final preferSongTopResult = filter == 'Songs' ||
-        (!hasExactArtistQuery && hasSongMatch) ||
-        (filter != 'Artists' && hasSongMatch && !hasExactArtistQuery);
+    final matchingArtist = topSelection.artist;
+    final matchingSong = topSelection.song;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1371,7 +1331,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         // 1. Top Result Card (Rendered in 'All' overview tab or 'Artists' tab for top artist)
         if (filter == 'All' ||
             (filter == 'Artists' && matchingArtist != null)) ...[
-          if (filter == 'Artists' && matchingArtist != null) ...[
+          if (topSelection.kind == TopResultKind.artist &&
+              matchingArtist != null) ...[
             _buildTopResultCard(
               name: matchingArtist.name,
               subtitle: matchingArtist.fanCount > 0
@@ -1394,46 +1355,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               },
             ),
             const SizedBox(height: 28),
-          ] else if (preferSongTopResult && matchingSong != null) ...[
-            _buildTopResultCard(
-              name: matchingSong.displayTitle,
-              subtitle:
-                  matchingSong.canonicalArtist ?? matchingSong.channelTitle,
-              imageUrl:
-                  matchingSong.highResArtworkUrl ?? matchingSong.thumbnailUrl,
-              isSong: true,
-              onTap: () {
-                _playYouTubeResult(matchingSong);
-              },
-              onPlay: () {
-                _playYouTubeResult(matchingSong);
-              },
-            ),
-            const SizedBox(height: 28),
-          ] else if (matchingArtist != null) ...[
-            _buildTopResultCard(
-              name: matchingArtist.name,
-              subtitle: matchingArtist.fanCount > 0
-                  ? '${_formatNumber(matchingArtist.fanCount)} fans'
-                  : 'Artist',
-              imageUrl: matchingArtist.imageUrl,
-              onTap: () => _navigateToArtist(context, matchingArtist),
-              onPlay: () {
-                if (state.youtubeResults.isNotEmpty) {
-                  final artistNorm =
-                      SearchDeduplicator.normalizeArtist(matchingArtist.name);
-                  final artistTrack = state.youtubeResults.firstWhere(
-                    (v) =>
-                        SearchDeduplicator.normalizeArtist(v.channelTitle) ==
-                        artistNorm,
-                    orElse: () => state.youtubeResults.first,
-                  );
-                  _playYouTubeResult(artistTrack);
-                }
-              },
-            ),
-            const SizedBox(height: 28),
-          ] else if (matchingSong != null) ...[
+          ] else if (topSelection.kind == TopResultKind.song &&
+              matchingSong != null) ...[
             _buildTopResultCard(
               name: matchingSong.displayTitle,
               subtitle:

@@ -74,8 +74,12 @@ class ArtistModel {
   final int fanCount;
   final List<String> genres;
   final List<String> languages;
-
   final String? bio;
+  final String? provider;
+  final String? entityType;
+  final String? country;
+  final bool verified;
+  final Map<String, String> alternateProviderIds;
 
   const ArtistModel({
     required this.id,
@@ -85,7 +89,25 @@ class ArtistModel {
     this.genres = const [],
     this.languages = const [],
     this.bio,
+    this.provider,
+    this.entityType,
+    this.country,
+    this.verified = false,
+    this.alternateProviderIds = const {},
   });
+
+  /// Canonical provider name inferred from [provider] or [id] prefix.
+  String get resolvedProvider {
+    if (provider != null && provider!.trim().isNotEmpty) {
+      return provider!.trim().toLowerCase();
+    }
+    if (id.startsWith('mb_')) return 'musicbrainz';
+    if (id.startsWith('itunes_')) return 'itunes';
+    if (id.startsWith('UC') && id.length >= 20) return 'youtube';
+    if (id.startsWith('local_')) return 'local';
+    if (int.tryParse(id) != null) return 'deezer';
+    return 'unknown';
+  }
 
   ArtistModel copyWith({
     String? id,
@@ -95,6 +117,11 @@ class ArtistModel {
     List<String>? genres,
     List<String>? languages,
     String? bio,
+    String? provider,
+    String? entityType,
+    String? country,
+    bool? verified,
+    Map<String, String>? alternateProviderIds,
   }) {
     return ArtistModel(
       id: id ?? this.id,
@@ -104,6 +131,11 @@ class ArtistModel {
       genres: genres ?? this.genres,
       languages: languages ?? this.languages,
       bio: bio ?? this.bio,
+      provider: provider ?? this.provider,
+      entityType: entityType ?? this.entityType,
+      country: country ?? this.country,
+      verified: verified ?? this.verified,
+      alternateProviderIds: alternateProviderIds ?? this.alternateProviderIds,
     );
   }
 
@@ -148,6 +180,9 @@ class ArtistModel {
       imageUrl: img,
       fanCount: (json['nb_fan'] as num?)?.toInt() ?? 0,
       languages: languages,
+      provider: 'deezer',
+      entityType: 'Artist',
+      verified: (json['nb_fan'] as num?)?.toInt() != null && (json['nb_fan'] as num).toInt() > 0,
     );
   }
 

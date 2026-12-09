@@ -196,7 +196,7 @@ class ItunesMetadataService {
           if (name.isNotEmpty && (wrapperType == 'artist' || artistType == 'artist')) {
             final curated = DeezerArtistRepository.findCuratedByName(name);
             final imageUrl = curated?.imageUrl ?? '';
-            final fanCount = curated?.fanCount ?? 5000;
+            final fanCount = curated?.fanCount ?? 0;
             final languages = curated?.languages ?? (genre.isNotEmpty ? [genre] : const <String>[]);
 
             artists.add(
@@ -207,6 +207,9 @@ class ItunesMetadataService {
                 fanCount: fanCount,
                 genres: genre.isNotEmpty ? [genre] : const [],
                 languages: languages,
+                provider: 'itunes',
+                entityType: artistType ?? wrapperType ?? 'Artist',
+                verified: curated != null,
               ),
             );
           }

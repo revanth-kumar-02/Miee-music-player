@@ -17,6 +17,8 @@ import 'package:Miee/features/search/domain/search_diagnostics.dart';
 import 'package:Miee/features/youtube/domain/music_result_classifier.dart';
 import 'package:Miee/features/search/domain/online_playlist.dart';
 import 'package:Miee/features/search/domain/query_relevance_evaluator.dart';
+import 'package:Miee/features/search/domain/top_result_selector.dart';
+import 'package:Miee/features/search/domain/music_suggestion.dart';
 import 'package:Miee/features/search/providers/search_providers.dart';
 import 'package:Miee/features/youtube/data/youtube_repository.dart';
 import 'package:Miee/features/youtube/domain/youtube_model.dart';
@@ -89,12 +91,16 @@ class _FakeMusicBrainzService implements MusicBrainzService {
 }
 
 class _FakeArtistRepo extends DeezerArtistRepository {
+  final List<ArtistModel> artists;
+
+  _FakeArtistRepo({this.artists = const []});
+
   @override
   Future<List<ArtistModel>> searchArtists(
     String query, {
     String? language,
   }) async =>
-      const [];
+      artists;
 
   @override
   Future<List<ArtistAlbum>> getArtistAlbums(String artistId) async => const [];
@@ -457,6 +463,160 @@ void main() {
             .length,
         2,
       );
+    });
+
+    test('aeroplane regression: exact song match beats unrelated artist-name match and preserves live suggestions', () async {
+      const aeroplaneSong = YouTubeVideo(
+        id: 'scene_aero_1',
+        title: 'Aeroplane (From "Scene")',
+        channelTitle: 'Sushin Shyam, Gana Bala',
+        canonicalTitle: 'Aeroplane (From "Scene")',
+        canonicalArtist: 'Sushin Shyam, Gana Bala',
+        thumbnailUrl: 'https://example.com/scene.jpg',
+        duration: '3:15',
+        viewCount: '2500000',
+        metadataProvider: 'itunes',
+      );
+      const unrelatedArtist22k = ArtistModel(
+        id: '123456',
+        name: 'Aeroplane',
+        imageUrl: 'https://cdn-images.dzcdn.net/aeroplane.jpg',
+        fanCount: 22000,
+        provider: 'deezer',
+        verified: true,
+      );
+      const unrelatedArtist60k = ArtistModel(
+        id: '123457',
+        name: 'Aeroplane',
+        imageUrl: 'https://cdn-images.dzcdn.net/aeroplane2.jpg',
+        fanCount: 60000,
+        provider: 'deezer',
+        verified: true,
+      );
+
+      // 1. TopResultSelector must pick the exact song match over 22K or 60K homonym artist
+      final sel22k = TopResultSelector.select(
+        query: 'aeroplane',
+        filter: 'All',
+        artists: const [unrelatedArtist22k],
+        songs: const [aeroplaneSong],
+      );
+      expect(sel22k.kind, TopResultKind.song);
+      expect(sel22k.song?.id, 'scene_aero_1');
+
+      final sel60k = TopResultSelector.select(
+        query: 'aeroplane',
+        filter: 'All',
+        artists: const [unrelatedArtist60k],
+        songs: const [aeroplaneSong],
+      );
+      expect(sel60k.kind, TopResultKind.song);
+      expect(sel60k.song?.id, 'scene_aero_1');
+
+      // 2. While songs are still loading, a 22K homonym artist must not flash as Top Result
+      final selLoading = TopResultSelector.select(
+        query: 'aeroplane',
+        filter: 'All',
+        artists: const [unrelatedArtist22k],
+        songs: const [],
+        isSongsLoading: true,
+      );
+      expect(selLoading.kind, TopResultKind.none);
+
+      // 3. Live music suggestions must not drop "Aeroplane (From \"Scene\")" due to homonym artist
+      final ytRepo = _FakeYouTubeRepo(
+        responses: {'aeroplane': const [aeroplaneSong]},
+      );
+      final artistRepo = _FakeArtistRepo(
+        artists: const [unrelatedArtist22k],
+      );
+      final repo = SearchRepository(
+        youtubeRepository: ytRepo,
+        itunesMetadataService: _FakeItunesService(),
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: artistRepo,
+      );
+
+      final suggestions = await repo.getLiveMusicSuggestions(query: 'aeroplane');
+      expect(
+        suggestions.any((s) =>
+            s.type == SuggestionType.song &&
+            s.title.contains('Aeroplane')),
+        isTrue,
+      );
+      // Legitimate artist whose name matches song title is still preserved
+      expect(
+        suggestions.any((s) =>
+            s.type == SuggestionType.artist && s.title == 'Aeroplane'),
+        isTrue,
+      );
+    });
+
+    test('aeroplane regression: deduplicates cross-provider duplicates while preserving distinct same-name artists and provider IDs', () {
+      // Cross-provider same artist: Deezer + imageless MusicBrainz + iTunes -> merges to 1, preserves all provider IDs
+      const deezerAero = ArtistModel(
+        id: '123456',
+        name: 'Aeroplane',
+        imageUrl: 'https://cdn-images.dzcdn.net/aeroplane.jpg',
+        fanCount: 22000,
+        provider: 'deezer',
+        verified: true,
+      );
+      const mbAeroSame = ArtistModel(
+        id: 'mb_1111',
+        name: 'Aeroplane',
+        imageUrl: '',
+        fanCount: 0,
+        genres: ['nu-disco'],
+        provider: 'musicbrainz',
+      );
+      const itunesAeroSame = ArtistModel(
+        id: 'itunes_999',
+        name: 'Aeroplane',
+        imageUrl: '',
+        fanCount: 0,
+        provider: 'itunes',
+      );
+
+      final crossMerged = SearchRepository.mergeAndDeduplicateArtists(
+        curatedAndDeezer: const [deezerAero, mbAeroSame],
+        itunesArtists: const [itunesAeroSame],
+        query: 'aeroplane',
+      );
+      expect(crossMerged.length, 1);
+      expect(crossMerged.first.id, '123456');
+      expect(crossMerged.first.alternateProviderIds['deezer'], '123456');
+      expect(crossMerged.first.alternateProviderIds['musicbrainz'], 'mb_1111');
+      expect(crossMerged.first.alternateProviderIds['itunes'], 'itunes_999');
+      expect(crossMerged.first.genres, contains('nu-disco'));
+
+      // Distinct same-name artists with conflicting identity evidence must NOT be collapsed
+      const mbBelgian = ArtistModel(
+        id: 'mb_be',
+        name: 'Aeroplane',
+        imageUrl: '',
+        fanCount: 0,
+        bio: 'Belgian nu-disco duo',
+        country: 'BE',
+        genres: ['electronic'],
+        provider: 'musicbrainz',
+      );
+      const mbJapanese = ArtistModel(
+        id: 'mb_jp',
+        name: 'Aeroplane',
+        imageUrl: '',
+        fanCount: 0,
+        bio: 'Japanese rock band',
+        country: 'JP',
+        genres: ['rock'],
+        provider: 'musicbrainz',
+      );
+      final distinctMerged = SearchRepository.mergeAndDeduplicateArtists(
+        curatedAndDeezer: const [mbBelgian, mbJapanese],
+        query: 'aeroplane',
+      );
+      expect(distinctMerged.length, 2);
+      expect(distinctMerged.map((a) => a.id).toSet(), {'mb_be', 'mb_jp'});
     });
   });
 }

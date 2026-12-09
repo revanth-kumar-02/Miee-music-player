@@ -830,7 +830,11 @@ class SearchRepository {
               final resolved = await artistRepository
                   .searchArtists(song.artistName)
                   .catchError((_) => <ArtistModel>[]);
-              if (resolved.isNotEmpty) {
+              if (resolved.isNotEmpty &&
+                  QueryRelevanceEvaluator.matchesCreditedArtist(
+                    resolved.first.name,
+                    song.artistName,
+                  )) {
                 inferredSongArtists.add(resolved.first);
                 verifiedInferredIds.add(resolved.first.id);
               }
@@ -852,10 +856,108 @@ class SearchRepository {
     );
   }
 
+  /// Returns true when two artist records with the same canonical name carry
+  /// positive, conflicting identity evidence (meaning they are distinct artists).
+  static bool _hasConflictingArtistIdentity(ArtistModel a, ArtistModel b) {
+    if (a.id == b.id) return false;
+
+    final aBio = (a.bio ?? '').trim().toLowerCase();
+    final bBio = (b.bio ?? '').trim().toLowerCase();
+    if (aBio.isNotEmpty &&
+        bBio.isNotEmpty &&
+        aBio != bBio &&
+        !aBio.contains(bBio) &&
+        !bBio.contains(aBio)) {
+      return true;
+    }
+
+    final aCountry = (a.country ?? '').trim().toUpperCase();
+    final bCountry = (b.country ?? '').trim().toUpperCase();
+    if (aCountry.isNotEmpty && bCountry.isNotEmpty && aCountry != bCountry) {
+      return true;
+    }
+
+    if (a.genres.isNotEmpty && b.genres.isNotEmpty) {
+      final aGenres = a.genres.map((g) => g.trim().toLowerCase()).toSet();
+      final bGenres = b.genres.map((g) => g.trim().toLowerCase()).toSet();
+      if (aGenres.intersection(bGenres).isEmpty) {
+        return true;
+      }
+    }
+
+    // Same-provider records with different stable IDs are distinct artists
+    // unless both are unverified, imageless, 0-fan stubs with no metadata.
+    final aProv = a.resolvedProvider;
+    final bProv = b.resolvedProvider;
+    if (aProv != 'unknown' && aProv == bProv) {
+      final aHasSignal = a.hasValidImage ||
+          a.fanCount > 0 ||
+          aBio.isNotEmpty ||
+          aCountry.isNotEmpty ||
+          a.genres.isNotEmpty;
+      final bHasSignal = b.hasValidImage ||
+          b.fanCount > 0 ||
+          bBio.isNotEmpty ||
+          bCountry.isNotEmpty ||
+          b.genres.isNotEmpty;
+      if (aHasSignal && bHasSignal) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Merges [secondary] into [primary], preserving stable provider IDs and
+  /// combining non-conflicting metadata.
+  static ArtistModel _mergeArtistRecords(
+    ArtistModel primary,
+    ArtistModel secondary,
+  ) {
+    final altIds = <String, String>{
+      ...primary.alternateProviderIds,
+      ...secondary.alternateProviderIds,
+    };
+    if (primary.id.isNotEmpty) {
+      altIds[primary.resolvedProvider] = primary.id;
+    }
+    if (secondary.id.isNotEmpty && secondary.id != primary.id) {
+      altIds.putIfAbsent(secondary.resolvedProvider, () => secondary.id);
+    }
+
+    final mergedGenres = <String>{...primary.genres, ...secondary.genres}.toList();
+    final mergedLanguages =
+        <String>{...primary.languages, ...secondary.languages}.toList();
+
+    return primary.copyWith(
+      imageUrl: primary.hasValidImage
+          ? primary.imageUrl
+          : (secondary.hasValidImage ? secondary.imageUrl : primary.imageUrl),
+      fanCount: primary.fanCount >= secondary.fanCount
+          ? primary.fanCount
+          : secondary.fanCount,
+      genres: mergedGenres,
+      languages: mergedLanguages,
+      bio: (primary.bio != null && primary.bio!.trim().isNotEmpty)
+          ? primary.bio
+          : secondary.bio,
+      entityType:
+          (primary.entityType != null && primary.entityType!.trim().isNotEmpty)
+              ? primary.entityType
+              : secondary.entityType,
+      country: (primary.country != null && primary.country!.trim().isNotEmpty)
+          ? primary.country
+          : secondary.country,
+      verified: primary.verified || secondary.verified,
+      alternateProviderIds: altIds,
+    );
+  }
+
   /// Merges and deduplicates artist results across providers:
-  /// - Preserves stable identities (Deezer ID, iTunes ID).
-  /// - Enriches portrait URLs when verified curated images exist.
-  /// - Deduplicates identical canonical entities without merging distinct artists.
+  /// - Preserves stable identities (Deezer ID, MusicBrainz MBID, iTunes ID).
+  /// - Enriches portrait URLs and metadata when compatible cross-provider records match.
+  /// - Never assumes two artists with identical names are the same person when
+  ///   provider IDs and identity evidence conflict.
   static List<ArtistModel> mergeAndDeduplicateArtists({
     required List<ArtistModel> curatedAndDeezer,
     List<ArtistModel> itunesArtists = const [],
@@ -864,7 +966,6 @@ class SearchRepository {
     Set<String> verifiedInferredArtistIds = const {},
   }) {
     final seenIds = <String>{};
-    final seenCanonicalNames = <String>{};
     final merged = <ArtistModel>[];
 
     String canonical(String s) =>
@@ -872,7 +973,47 @@ class SearchRepository {
     final cleanQuery = query.trim().toLowerCase();
     final queryCanonical = canonical(cleanQuery);
 
-    // 1. Process Curated / Deezer artists first (they have verified discography metadata & fan counts)
+    void addOrMergeArtist(ArtistModel candidate) {
+      if (candidate.id.isEmpty) return;
+      if (!seenIds.add(candidate.id)) return;
+
+      var effective = candidate;
+      final curated = DeezerArtistRepository.findCuratedByName(candidate.name);
+      if (curated != null) {
+        effective = effective.copyWith(
+          imageUrl:
+              curated.hasValidImage ? curated.imageUrl : effective.imageUrl,
+          languages: curated.languages.isNotEmpty
+              ? curated.languages
+              : effective.languages,
+          fanCount: curated.fanCount > 0 ? curated.fanCount : effective.fanCount,
+          verified: true,
+        );
+      }
+
+      final cName = canonical(effective.name);
+      if (cName.isNotEmpty) {
+        for (int i = 0; i < merged.length; i++) {
+          final existing = merged[i];
+          if (canonical(existing.name) != cName) continue;
+          if (!_hasConflictingArtistIdentity(existing, effective)) {
+            merged[i] = _mergeArtistRecords(existing, effective);
+            return;
+          }
+        }
+      }
+
+      merged.add(
+        effective.copyWith(
+          alternateProviderIds: {
+            ...effective.alternateProviderIds,
+            if (effective.id.isNotEmpty) effective.resolvedProvider: effective.id,
+          },
+        ),
+      );
+    }
+
+    // 1. Process Curated / Deezer / MusicBrainz artists
     for (final artist in curatedAndDeezer) {
       if (artist.id.isEmpty) continue;
       final isCurated =
@@ -890,20 +1031,7 @@ class SearchRepository {
       )) {
         continue;
       }
-      final cName = canonical(artist.name);
-
-      var effectiveArtist = artist;
-      if (!artist.hasValidImage) {
-        final curated = DeezerArtistRepository.findCuratedByName(artist.name);
-        if (curated != null && curated.hasValidImage) {
-          effectiveArtist = artist.copyWith(imageUrl: curated.imageUrl);
-        }
-      }
-
-      if (seenIds.add(effectiveArtist.id)) {
-        if (cName.isNotEmpty) seenCanonicalNames.add(cName);
-        merged.add(effectiveArtist);
-      }
+      addOrMergeArtist(artist);
     }
 
     // 2. Process Apple iTunes artists
@@ -920,36 +1048,7 @@ class SearchRepository {
       )) {
         continue;
       }
-      final cName = canonical(itArtist.name);
-
-      // If an artist with the exact same canonical name is already present from Deezer/curated
-      if (cName.isNotEmpty && seenCanonicalNames.contains(cName)) {
-        final index = merged.indexWhere((a) => canonical(a.name) == cName);
-        if (index >= 0 &&
-            !merged[index].hasValidImage &&
-            itArtist.hasValidImage) {
-          merged[index] = merged[index].copyWith(imageUrl: itArtist.imageUrl);
-        }
-        continue;
-      }
-
-      var effectiveArtist = itArtist;
-      final curated = DeezerArtistRepository.findCuratedByName(itArtist.name);
-      if (curated != null) {
-        effectiveArtist = itArtist.copyWith(
-          imageUrl:
-              curated.hasValidImage ? curated.imageUrl : itArtist.imageUrl,
-          languages: curated.languages.isNotEmpty
-              ? curated.languages
-              : itArtist.languages,
-          fanCount: curated.fanCount > 0 ? curated.fanCount : itArtist.fanCount,
-        );
-      }
-
-      if (seenIds.add(effectiveArtist.id)) {
-        if (cName.isNotEmpty) seenCanonicalNames.add(cName);
-        merged.add(effectiveArtist);
-      }
+      addOrMergeArtist(itArtist);
     }
 
     // 3. Process any legacy YouTube artists (only if valid music artists)
@@ -961,14 +1060,7 @@ class SearchRepository {
       )) {
         continue;
       }
-      final cName = canonical(ytArtist.name);
-      if (cName.isNotEmpty && seenCanonicalNames.contains(cName)) {
-        continue;
-      }
-      if (seenIds.add(ytArtist.id)) {
-        if (cName.isNotEmpty) seenCanonicalNames.add(cName);
-        merged.add(ytArtist);
-      }
+      addOrMergeArtist(ytArtist);
     }
 
     // Prioritize prominent artists and verified curated artists over obscure homonyms
@@ -1332,11 +1424,25 @@ class SearchRepository {
         prefixArtistMatch ??
         (onlineArtists.isNotEmpty ? onlineArtists.first : null);
 
+    final hasExactSongTitleMatch = onlineVideos.any((v) {
+      final rawTitle = (v.canonicalTitle ?? v.title)
+          .replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '')
+          .trim()
+          .toLowerCase();
+      return rawTitle == lowerQuery ||
+          rawTitle.replaceAll(RegExp(r'[^a-z0-9]'), '') == normQuery;
+    });
+
+    final isProminentArtist = topArtist != null &&
+        (DeezerArtistRepository.findCuratedByName(topArtist.name) != null ||
+            topArtist.fanCount >= 50000);
     final isArtistQuery = topArtist != null &&
+        isProminentArtist &&
+        (!hasExactSongTitleMatch ||
+            DeezerArtistRepository.findCuratedByName(topArtist.name) != null) &&
         (topArtist == exactArtistMatch ||
             topArtist == prefixArtistMatch ||
-            DeezerArtistRepository.findCuratedByName(topArtist.name) != null ||
-            topArtist.fanCount >= 5000);
+            DeezerArtistRepository.findCuratedByName(topArtist.name) != null);
     final targetedArtist = isArtistQuery ? topArtist.name : null;
 
     if (cancelToken?.isCancelled ?? false) return const [];

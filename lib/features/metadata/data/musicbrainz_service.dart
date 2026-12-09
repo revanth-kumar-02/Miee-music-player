@@ -231,7 +231,7 @@ class MusicBrainzService {
   Future<List<MusicBrainzArtist>> _executeArtistSearch(String clean, int limit) async {
     return _rateLimiter.schedule(() async {
       try {
-        final luceneQuery = 'artist:"$clean"^3 OR "$clean"';
+        final luceneQuery = 'artist:"$clean"^3 OR artist:$clean';
         final response = await _dio.get<dynamic>(
           'https://musicbrainz.org/ws/2/artist',
           queryParameters: {
@@ -273,11 +273,21 @@ class MusicBrainzService {
   Future<List<ArtistModel>> searchArtistsAsArtistModels(String query, {int limit = 10}) async {
     final mbArtists = await searchArtists(query, limit: limit);
     final models = <ArtistModel>[];
+    final cleanQuery = query.trim().toLowerCase();
 
     for (final a in mbArtists) {
       final curated = DeezerArtistRepository.findCuratedByName(a.name);
+      final isExactName = a.name.trim().toLowerCase() == cleanQuery;
+
+      // Filter out low-confidence Lucene hits and non-musical character entities
+      if (curated == null) {
+        if (a.type?.toLowerCase() == 'character') continue;
+        if (a.score < 70 && !isExactName) continue;
+      }
+
       final imageUrl = curated?.imageUrl ?? '';
-      final fanCount = curated != null && curated.fanCount > 0 ? curated.fanCount : (a.score * 100);
+      // Never fabricate fanCount from Lucene match score (e.g. score * 100 -> "10K fans")
+      final fanCount = curated != null && curated.fanCount > 0 ? curated.fanCount : 0;
       final languages = curated?.languages ?? const <String>[];
 
       models.add(
@@ -289,6 +299,10 @@ class MusicBrainzService {
           genres: a.genres,
           languages: languages,
           bio: a.disambiguation,
+          provider: 'musicbrainz',
+          entityType: a.type ?? 'Artist',
+          country: a.country,
+          verified: curated != null,
         ),
       );
     }
