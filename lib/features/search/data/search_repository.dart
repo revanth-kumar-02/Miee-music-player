@@ -54,6 +54,9 @@ class SearchRepository {
 
   /// In-flight deduplication to avoid redundant parallel network requests.
   final Map<String, Future<List<YouTubeVideo>>> _inFlightYouTubeSearches = {};
+  final Map<String, List<void Function(List<YouTubeVideo>)>>
+      _inFlightPartialCallbacks = {};
+  final Map<String, List<YouTubeVideo>> _inFlightPartialResults = {};
   final Map<String, Future<List<ArtistModel>>> _inFlightArtistSearches = {};
   final Map<String, Future<List<ArtistAlbum>>> _inFlightAlbumSearches = {};
   final Map<String, Future<List<OnlinePlaylist>>> _inFlightPlaylistSearches =
@@ -165,9 +168,36 @@ class SearchRepository {
       _searchCache.remove(cacheKey);
     }
 
-    // 2. Prevent duplicate in-flight requests for identical queries
+    // 2. Prevent duplicate in-flight requests for identical queries while still
+    // forwarding partial results to newly joined callers (e.g. searchNow after debounce).
     if (_inFlightYouTubeSearches.containsKey(cacheKey)) {
+      if (onPartialResults != null) {
+        final alreadyEmitted = _inFlightPartialResults[cacheKey];
+        if (alreadyEmitted != null && alreadyEmitted.isNotEmpty) {
+          onPartialResults(alreadyEmitted);
+        }
+        _inFlightPartialCallbacks
+            .putIfAbsent(cacheKey, () => [])
+            .add(onPartialResults);
+      }
       return await _inFlightYouTubeSearches[cacheKey]!;
+    }
+
+    if (onPartialResults != null) {
+      _inFlightPartialCallbacks
+          .putIfAbsent(cacheKey, () => [])
+          .add(onPartialResults);
+    }
+
+    void dispatchPartial(List<YouTubeVideo> partial) {
+      if (partial.isEmpty) return;
+      _inFlightPartialResults[cacheKey] = partial;
+      final callbacks = _inFlightPartialCallbacks[cacheKey];
+      if (callbacks != null) {
+        for (final cb in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
+          cb(partial);
+        }
+      }
     }
 
     final searchFuture = _executeYouTubeSearch(
@@ -175,7 +205,7 @@ class SearchRepository {
       config: config,
       enrichSynchronously: enrichSynchronously,
       cancelToken: cancelToken,
-      onPartialResults: onPartialResults,
+      onPartialResults: dispatchPartial,
     );
     _inFlightYouTubeSearches[cacheKey] = searchFuture;
 
@@ -187,6 +217,8 @@ class SearchRepository {
       return results;
     } finally {
       _inFlightYouTubeSearches.remove(cacheKey); // ignore: unawaited_futures
+      _inFlightPartialCallbacks.remove(cacheKey);
+      _inFlightPartialResults.remove(cacheKey);
     }
   }
 
@@ -213,24 +245,33 @@ class SearchRepository {
 
     final itunesFuture = itunesMetadataService
         .searchSongs(clean, limit: 15)
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => <ItunesSong>[],
+        )
         .catchError((_) => <ItunesSong>[]);
     final ytFuture = youtubeRepository
         .search(clean)
-        .catchError((_) => <YouTubeVideo>[]);
-    final mbFuture = musicBrainzService
-        .searchRecordings(clean, limit: 15)
         .timeout(
-          const Duration(milliseconds: 1000),
-          onTimeout: () => <MusicBrainzRecording>[],
+          const Duration(seconds: 6),
+          onTimeout: () => <YouTubeVideo>[],
         )
-        .catchError((_) => <MusicBrainzRecording>[]);
-    final artistsFuture =
-        searchArtists(clean).catchError((_) => <ArtistModel>[]);
+        .catchError((_) => <YouTubeVideo>[]);
+    final artistsFuture = searchArtists(clean)
+        .timeout(
+          const Duration(milliseconds: 1500),
+          onTimeout: () => <ArtistModel>[],
+        )
+        .catchError((_) => <ArtistModel>[]);
     final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(clean);
     final albumsFuture = itunesMetadataService
         .searchAlbums(
           coreAlbumQuery.isNotEmpty ? coreAlbumQuery : clean,
           limit: 4,
+        )
+        .timeout(
+          const Duration(milliseconds: 1500),
+          onTimeout: () => <ArtistAlbum>[],
         )
         .catchError((_) => <ArtistAlbum>[]);
 
@@ -272,11 +313,17 @@ class SearchRepository {
     final artists = discovery[1] as List<ArtistModel>;
     final ytVideos = discovery[2] as List<YouTubeVideo>;
 
-    // Only await MusicBrainz if both iTunes and YouTube returned nothing,
-    // avoiding MusicBrainz 503 stalls on normal song searches.
+    // Only query MusicBrainz lazily when both iTunes and YouTube returned nothing,
+    // avoiding MusicBrainz 1 req/s rate-limiter contention on normal song searches.
     final List<MusicBrainzRecording> mbRecordings =
         (itunesSongs.isEmpty && ytVideos.isEmpty)
-            ? await mbFuture
+            ? await musicBrainzService
+                .searchRecordings(clean, limit: 15)
+                .timeout(
+                  const Duration(milliseconds: 1500),
+                  onTimeout: () => <MusicBrainzRecording>[],
+                )
+                .catchError((_) => <MusicBrainzRecording>[])
             : const <MusicBrainzRecording>[];
 
     // Detect whether the user query specifically targets a verified, prominent artist entity
@@ -794,12 +841,24 @@ class SearchRepository {
     final results = await Future.wait([
       artistRepository
           .searchArtists(cleanQuery)
+          .timeout(
+            const Duration(milliseconds: 2500),
+            onTimeout: () => <ArtistModel>[],
+          )
           .catchError((_) => <ArtistModel>[]),
       musicBrainzService
           .searchArtistsAsArtistModels(cleanQuery)
+          .timeout(
+            const Duration(milliseconds: 1500),
+            onTimeout: () => <ArtistModel>[],
+          )
           .catchError((_) => <ArtistModel>[]),
       itunesMetadataService
           .searchArtists(cleanQuery)
+          .timeout(
+            const Duration(milliseconds: 2000),
+            onTimeout: () => <ArtistModel>[],
+          )
           .catchError((_) => <ArtistModel>[]),
     ]);
 
@@ -821,19 +880,31 @@ class SearchRepository {
           if (song.artistName.isNotEmpty &&
               QueryRelevanceEvaluator.isCandidateRelevant(itVideo,
                   query: cleanQuery)) {
+            final primaryArtist = song.artistName
+                .split(RegExp(r'\s*(?:,|/|&|\bfeat\.?\b|\bft\.?\b)\s*',
+                    caseSensitive: false))
+                .first
+                .trim();
+            final lookupName =
+                primaryArtist.isNotEmpty ? primaryArtist : song.artistName;
             final curated =
-                DeezerArtistRepository.findCuratedByName(song.artistName);
+                DeezerArtistRepository.findCuratedByName(lookupName) ??
+                    DeezerArtistRepository.findCuratedByName(song.artistName);
             if (curated != null) {
               inferredSongArtists.add(curated);
               verifiedInferredIds.add(curated.id);
             } else {
               final resolved = await artistRepository
-                  .searchArtists(song.artistName)
+                  .searchArtists(lookupName)
+                  .timeout(
+                    const Duration(milliseconds: 1500),
+                    onTimeout: () => <ArtistModel>[],
+                  )
                   .catchError((_) => <ArtistModel>[]);
               if (resolved.isNotEmpty &&
                   QueryRelevanceEvaluator.matchesCreditedArtist(
                     resolved.first.name,
-                    song.artistName,
+                    lookupName,
                   )) {
                 inferredSongArtists.add(resolved.first);
                 verifiedInferredIds.add(resolved.first.id);

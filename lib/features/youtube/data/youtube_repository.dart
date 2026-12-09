@@ -521,7 +521,9 @@ class YouTubeRepository {
 
     final activeKey = cleanQuery.toLowerCase();
     if (page <= 1) {
-      final searchList = await _yt.search.search(cleanQuery);
+      final searchList = await _yt.search
+          .search(cleanQuery)
+          .timeout(const Duration(seconds: 6));
       _activeSearchLists[activeKey] = searchList;
 
       for (final video in searchList) {

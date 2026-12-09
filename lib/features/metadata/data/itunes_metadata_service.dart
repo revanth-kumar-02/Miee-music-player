@@ -55,6 +55,9 @@ class ItunesMetadataService {
   final Map<String, List<ItunesSong>> _albumTracksCache = {};
   static const int _maxAlbumTracksCache = 100;
 
+  /// In-flight request deduplication map for song searches.
+  final Map<String, Future<List<ItunesSong>>> _inFlightSongSearches = {};
+
   /// In-flight request deduplication map for matching.
   final Map<String, Future<MetadataMatchResult>> _inFlightMatches = {};
 
@@ -101,6 +104,24 @@ class ItunesMetadataService {
       return _termSearchCache[cacheKey]!;
     }
 
+    if (!forceRefresh && _inFlightSongSearches.containsKey(cacheKey)) {
+      return await _inFlightSongSearches[cacheKey]!;
+    }
+
+    final future = _executeSearchSongs(cleanTerm, limit, cacheKey);
+    _inFlightSongSearches[cacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightSongSearches.remove(cacheKey);
+    }
+  }
+
+  Future<List<ItunesSong>> _executeSearchSongs(
+    String cleanTerm,
+    int limit,
+    String cacheKey,
+  ) async {
     try {
       final response = await _dio.get<dynamic>(
         'https://itunes.apple.com/search',
