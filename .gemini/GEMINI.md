@@ -9,6 +9,7 @@
 ## Canonical Rules
 
 **All canonical rules are in [PROJECT_RULES.md](../PROJECT_RULES.md).**
+For Miee's Ponytail quality enforcement, high-risk regression zones, and bug-fix reporting workflow, see [miee-engineering-workflow.md](../.agents/rules/miee-engineering-workflow.md).
 
 This file provides Gemini-specific integration. For the complete methodology, see PROJECT_RULES.md.
 
