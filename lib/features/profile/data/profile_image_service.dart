@@ -46,6 +46,14 @@ class ProfileImageService {
   /// Maximum allowed raw image size before rejection (15 MB)
   static const int maxFileSizeBytes = 15 * 1024 * 1024;
 
+  /// Appends a version query parameter so replacement avatars bypass stale URL caches.
+  @visibleForTesting
+  static String appendCacheBuster(String url, {int? version}) {
+    final v = version ?? DateTime.now().millisecondsSinceEpoch;
+    final separator = url.contains('?') ? '&' : '?';
+    return '$url${separator}v=$v';
+  }
+
   /// Launches the image picker, validates the selected image, opens the interactive
   /// crop dialog, persists the resulting cropped JPEG, and synchronizes profile state.
   static Future<ProfileImageResult> selectAndCropProfilePicture({
@@ -147,8 +155,9 @@ class ProfileImageService {
                 ),
               );
 
-          final publicUrl =
+          final basePublicUrl =
               client.storage.from('avatars').getPublicUrl(cloudFileName);
+          final publicUrl = appendCacheBuster(basePublicUrl);
 
           // Update cloud UserProfile record
           final userProfileRepo = ref.read(userProfileRepositoryProvider);
@@ -194,10 +203,53 @@ class ProfileImageService {
   }
 
   /// Removes the custom profile photo and restores default avatar.
-  static Future<void> removeProfilePicture(WidgetRef ref) async {
+  /// Returns true if removal succeeded, or false if remote synchronization failed
+  /// (leaving local state intact to avoid inconsistent profile state).
+  static Future<bool> removeProfilePicture(
+    WidgetRef ref, {
+    @visibleForTesting Future<void> Function(String cloudFileName)? removeRemoteStorageFile,
+    @visibleForTesting bool? cloudSyncEnabledOverride,
+  }) async {
     final currentPath = ref.read(profileProvider).profilePicturePath;
+    final authUser = ref.read(currentAuthUserProvider);
+    final shouldSyncCloud =
+        authUser != null && (cloudSyncEnabledOverride ?? SupabaseConfig.hasActiveSupabase);
 
-    // Delete local file on non-web if present
+    // 1. Update remote storage and profile record first so local state is not
+    // cleared if the remote profile update fails.
+    if (shouldSyncCloud) {
+      final cloudFileName = 'avatar_${authUser.uid}.jpg';
+      try {
+        if (removeRemoteStorageFile != null) {
+          await removeRemoteStorageFile(cloudFileName);
+        } else {
+          await Supabase.instance.client.storage
+              .from('avatars')
+              .remove([cloudFileName]);
+        }
+      } catch (e) {
+        debugPrint('[ProfileImageService] Cloud avatar storage delete warning: $e');
+      }
+
+      try {
+        final userProfileRepo = ref.read(userProfileRepositoryProvider);
+        final existingCloud = await userProfileRepo.getUserProfile(authUser.uid);
+        final targetProfile =
+            existingCloud ?? ref.read(userProfileNotifierProvider).profile;
+        if (targetProfile != null) {
+          final updatedCloud = targetProfile.copyWith(clearAvatarUrl: true);
+          await userProfileRepo.saveUserProfile(updatedCloud);
+          ref
+              .read(userProfileNotifierProvider.notifier)
+              .updateProfileLocally(updatedCloud);
+        }
+      } catch (e) {
+        debugPrint('[ProfileImageService] Cloud profile avatar clear failed: $e');
+        return false;
+      }
+    }
+
+    // 2. Delete local file on non-web if present
     if (!kIsWeb &&
         currentPath != null &&
         currentPath.isNotEmpty &&
@@ -206,24 +258,17 @@ class ProfileImageService {
       await PlatformFileHelper.delete(currentPath);
     }
 
-    // Reset local profile
+    // 3. Reset local profile state
     await ref.read(profileProvider.notifier).removeProfilePicture();
 
-    // Reset cloud profile avatarUrl if authenticated
-    final authUser = ref.read(currentAuthUserProvider);
-    if (authUser != null && SupabaseConfig.hasActiveSupabase) {
-      try {
-        final userProfileRepo = ref.read(userProfileRepositoryProvider);
-        final existingCloud =
-            await userProfileRepo.getUserProfile(authUser.uid);
-        if (existingCloud != null) {
-          final updatedCloud = existingCloud.copyWith(avatarUrl: null);
-          await userProfileRepo.saveUserProfile(updatedCloud);
-          ref
-              .read(userProfileNotifierProvider.notifier)
-              .updateProfileLocally(updatedCloud);
-        }
-      } catch (_) {}
+    // Ensure in-memory cloud profile state is also cleared when offline
+    final cloudProfileState = ref.read(userProfileNotifierProvider).profile;
+    if (cloudProfileState != null && cloudProfileState.avatarUrl != null) {
+      ref.read(userProfileNotifierProvider.notifier).updateProfileLocally(
+            cloudProfileState.copyWith(clearAvatarUrl: true),
+          );
     }
+
+    return true;
   }
 }
