@@ -19,6 +19,7 @@ import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/media/providers/media_providers.dart';
+import 'package:Miee/features/artwork/domain/artwork_source.dart';
 import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
 import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
 
