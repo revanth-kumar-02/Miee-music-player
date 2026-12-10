@@ -158,6 +158,27 @@ void main() {
     });
   });
 
+  // Helper to generate a distinct 4-quadrant test PNG/JPEG image for framing parity checks
+  Uint8List generateQuadrantImageBytes({required int width, required int height}) {
+    final image = img.Image(width: width, height: height);
+    final halfW = width ~/ 2;
+    final halfH = height ~/ 2;
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        if (y < halfH && x < halfW) {
+          image.setPixelRgba(x, y, 240, 20, 20, 255); // Top-left: Red
+        } else if (y < halfH && x >= halfW) {
+          image.setPixelRgba(x, y, 20, 220, 20, 255); // Top-right: Green
+        } else if (y >= halfH && x < halfW) {
+          image.setPixelRgba(x, y, 20, 20, 240, 255); // Bottom-left: Blue
+        } else {
+          image.setPixelRgba(x, y, 240, 220, 20, 255); // Bottom-right: Yellow
+        }
+      }
+    }
+    return Uint8List.fromList(img.encodePng(image));
+  }
+
   group('Profile Model & Persistence Invariants', () {
     test('ProfileModel maintains profilePicturePath and supports clearing', () {
       final profile = ProfileModel.defaultProfile();
@@ -176,6 +197,203 @@ void main() {
 
       final tooSmallBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
       expect(tooSmallBytes.lengthInBytes < 16, isTrue);
+    });
+  });
+
+  group('ProfilePictureCropDialog Preview, Pan/Zoom & Export Parity', () {
+    Future<void> pumpCropDialog(
+      WidgetTester tester,
+      Uint8List bytes, {
+      Size screenSize = const Size(800, 520), // 520 - 220 = 300.0 viewport edge case
+    }) async {
+      tester.view.physicalSize = screenSize;
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfilePictureCropDialog(rawImageBytes: bytes),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Landscape image at 300.0 viewport preserves aspect ratio with cover sizing and zero boundaryMargin', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final bytes = generateQuadrantImageBytes(width: 800, height: 400); // 2:1 landscape
+
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 520));
+
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      expect(viewer.constrained, isFalse);
+      expect(viewer.boundaryMargin, equals(EdgeInsets.zero));
+      expect(viewer.minScale, equals(1.0));
+      expect(viewer.maxScale, equals(3.5));
+
+      final sizedBox = tester.widget<SizedBox>(
+        find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(SizedBox)).first,
+      );
+      // 300.0 viewport -> shorter side (height) = 300, width = 600
+      expect(sizedBox.width, closeTo(600.0, 0.5));
+      expect(sizedBox.height, closeTo(300.0, 0.5));
+
+      final image = tester.widget<Image>(
+        find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(Image)),
+      );
+      expect(image.fit, equals(BoxFit.contain));
+
+      // Initial transform centers horizontally: tx = (300 - 600)/2 = -150, ty = 0
+      final matrix = viewer.transformationController!.value;
+      expect(matrix.storage[12], closeTo(-150.0, 0.5));
+      expect(matrix.storage[13], closeTo(0.0, 0.5));
+    });
+
+    testWidgets('Portrait image preserves aspect ratio with cover sizing', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final bytes = generateQuadrantImageBytes(width: 400, height: 800); // 1:2 portrait
+
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 520));
+
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      final sizedBox = tester.widget<SizedBox>(
+        find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(SizedBox)).first,
+      );
+      // 300.0 viewport -> shorter side (width) = 300, height = 600
+      expect(sizedBox.width, closeTo(300.0, 0.5));
+      expect(sizedBox.height, closeTo(600.0, 0.5));
+
+      final matrix = viewer.transformationController!.value;
+      expect(matrix.storage[12], closeTo(0.0, 0.5));
+      expect(matrix.storage[13], closeTo(-150.0, 0.5));
+    });
+
+    testWidgets('Square image fills viewport 1:1 with zero initial offset', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final bytes = generateQuadrantImageBytes(width: 600, height: 600);
+
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 520));
+
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      final sizedBox = tester.widget<SizedBox>(
+        find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(SizedBox)).first,
+      );
+      expect(sizedBox.width, closeTo(300.0, 0.5));
+      expect(sizedBox.height, closeTo(300.0, 0.5));
+
+      final matrix = viewer.transformationController!.value;
+      expect(matrix.storage[12], closeTo(0.0, 0.5));
+      expect(matrix.storage[13], closeTo(0.0, 0.5));
+    });
+
+    testWidgets('Minimum/maximum zoom and pan boundaries prevent empty background gaps', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final bytes = generateQuadrantImageBytes(width: 800, height: 400);
+
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 520));
+
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      final controller = viewer.transformationController!;
+
+      // Zoom to max (3.5) via slider
+      final sliderFinder = find.byType(Slider);
+      final slider = tester.widget<Slider>(sliderFinder);
+      slider.onChanged!(5.0); // Exceeds max -> should clamp to 3.5
+      await tester.pump();
+      expect(controller.value.getMaxScaleOnAxis(), closeTo(3.5, 0.01));
+
+      // Pan to top-left edge (tx=0, ty=0) and then zoom back down to min (1.0)
+      controller.value = Matrix4.identity()
+        ..setEntry(0, 0, 3.5)
+        ..setEntry(1, 1, 3.5);
+      await tester.pump();
+
+      tester.widget<Slider>(sliderFinder).onChanged!(0.2); // Below min -> should clamp to 1.0
+      await tester.pump();
+
+      final minScale = controller.value.getMaxScaleOnAxis();
+      final tx = controller.value.storage[12];
+      final ty = controller.value.storage[13];
+      expect(minScale, closeTo(1.0, 0.01));
+      // Translation must stay within [viewportSize - layoutDim, 0] so no background gap is exposed
+      expect(tx, inInclusiveRange(-300.0, 0.0));
+      expect(ty, closeTo(0.0, 0.01));
+    });
+
+    testWidgets('Viewport resizing recalculates cover dimensions and re-centers image', (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final bytes = generateQuadrantImageBytes(width: 800, height: 400);
+
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 520)); // 300 viewport
+      await pumpCropDialog(tester, bytes, screenSize: const Size(800, 900)); // desktop -> 360 viewport
+
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      final sizedBox = tester.widget<SizedBox>(
+        find.descendant(of: find.byType(InteractiveViewer), matching: find.byType(SizedBox)).first,
+      );
+      expect(sizedBox.width, closeTo(720.0, 0.5));
+      expect(sizedBox.height, closeTo(360.0, 0.5));
+      expect(viewer.transformationController!.value.storage[12], closeTo(-180.0, 0.5));
+    });
+
+    test('Export produces 512x512 square matching preview framing and handles edge rounding without aspect distortion', () {
+      // 800x400 landscape: viewport=300 -> layout=600x300
+      final landscapeBytes = generateQuadrantImageBytes(width: 800, height: 400);
+
+      // Centered crop: tx = -150, ty = 0, scale = 1.0 -> crops center [200..600, 0..400]
+      final centeredOut = ProfilePictureCropDialog.executeCropForTesting(
+        imageBytes: landscapeBytes,
+        viewportSize: 300.0,
+        layoutWidth: 600.0,
+        layoutHeight: 300.0,
+        scale: 1.0,
+        tx: -150.0,
+        ty: 0.0,
+      );
+      final centeredImg = img.decodeImage(centeredOut)!;
+      expect(centeredImg.width, equals(512));
+      expect(centeredImg.height, equals(512));
+      // Top-left quadrant of centered crop should be red, top-right green, bottom-left blue, bottom-right yellow
+      final tl = centeredImg.getPixel(128, 128);
+      final tr = centeredImg.getPixel(384, 128);
+      final bl = centeredImg.getPixel(128, 384);
+      final br = centeredImg.getPixel(384, 384);
+      expect(tl.r, greaterThan(180));
+      expect(tr.g, greaterThan(180));
+      expect(bl.b, greaterThan(180));
+      expect(br.r, greaterThan(180));
+      expect(br.g, greaterThan(180));
+
+      // Edge-clamped crop (tx slightly past right boundary due to rounding) must remain 512x512 without error
+      final edgeOut = ProfilePictureCropDialog.executeCropForTesting(
+        imageBytes: landscapeBytes,
+        viewportSize: 300.0,
+        layoutWidth: 600.0,
+        layoutHeight: 300.0,
+        scale: 1.0,
+        tx: -301.0,
+        ty: -1.0,
+      );
+      final edgeImg = img.decodeImage(edgeOut)!;
+      expect(edgeImg.width, equals(512));
+      expect(edgeImg.height, equals(512));
+      // Rightmost half of landscape is green (top) / yellow (bottom)
+      expect(edgeImg.getPixel(128, 128).g, greaterThan(180));
+      expect(edgeImg.getPixel(128, 384).r, greaterThan(180));
     });
   });
 }

@@ -27,6 +27,32 @@ class ProfilePictureCropDialog extends StatefulWidget {
     );
   }
 
+  /// Exposes the exact crop execution used on save for deterministic unit tests.
+  @visibleForTesting
+  static Uint8List executeCropForTesting({
+    required Uint8List imageBytes,
+    required double viewportSize,
+    required double layoutWidth,
+    required double layoutHeight,
+    required double scale,
+    required double tx,
+    required double ty,
+    int targetResolution = 512,
+  }) {
+    return _executeCrop(
+      _CropParameters(
+        imageBytes: imageBytes,
+        viewportSize: viewportSize,
+        layoutWidth: layoutWidth,
+        layoutHeight: layoutHeight,
+        scale: scale,
+        tx: tx,
+        ty: ty,
+        targetResolution: targetResolution,
+      ),
+    );
+  }
+
   @override
   State<ProfilePictureCropDialog> createState() => _ProfilePictureCropDialogState();
 }
@@ -47,6 +73,8 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
   double _viewportSize = 300.0;
   double _layoutWidth = 300.0;
   double _layoutHeight = 300.0;
+  double? _lastLayoutViewportSize;
+  double? _pendingLayoutViewportSize;
 
   @override
   void initState() {
@@ -108,21 +136,29 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
 
   void _calculateLayout(double viewportSize) {
     if (_decodedImage == null) return;
-    _viewportSize = viewportSize;
 
     final imgW = _decodedImage!.width.toDouble();
     final imgH = _decodedImage!.height.toDouble();
 
     // Scale image so its shorter dimension exactly fills the circular viewport at 1.0x
     final scale = viewportSize / min(imgW, imgH);
-    _layoutWidth = imgW * scale;
-    _layoutHeight = imgH * scale;
+    final nextLayoutWidth = imgW * scale;
+    final nextLayoutHeight = imgH * scale;
 
     // Center the image initially inside the viewport
-    final initialTx = (viewportSize - _layoutWidth) / 2;
-    final initialTy = (viewportSize - _layoutHeight) / 2;
+    final initialTx = (viewportSize - nextLayoutWidth) / 2;
+    final initialTy = (viewportSize - nextLayoutHeight) / 2;
 
-    _transformController.value = _buildMatrix(initialTx, initialTy, 1.0);
+    setState(() {
+      _viewportSize = viewportSize;
+      _lastLayoutViewportSize = viewportSize;
+      _pendingLayoutViewportSize = null;
+      _layoutWidth = nextLayoutWidth;
+      _layoutHeight = nextLayoutHeight;
+      _currentZoom = _minZoom;
+    });
+
+    _transformController.value = _buildMatrix(initialTx, initialTy, _minZoom);
   }
 
   Matrix4 _buildMatrix(double tx, double ty, double scale) {
@@ -141,13 +177,15 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
 
     final scaleFactor = zoom / oldScale;
 
-    // Zoom relative to the center of the viewport
+    // Zoom relative to the center of the viewport, then clamp so no background gap appears
     final center = Offset(_viewportSize / 2, _viewportSize / 2);
     final currentTx = matrix.storage[12];
     final currentTy = matrix.storage[13];
 
-    final newTx = center.dx - (center.dx - currentTx) * scaleFactor;
-    final newTy = center.dy - (center.dy - currentTy) * scaleFactor;
+    final minTx = min(0.0, _viewportSize - _layoutWidth * zoom);
+    final minTy = min(0.0, _viewportSize - _layoutHeight * zoom);
+    final newTx = (center.dx - (center.dx - currentTx) * scaleFactor).clamp(minTx, 0.0);
+    final newTy = (center.dy - (center.dy - currentTy) * scaleFactor).clamp(minTy, 0.0);
 
     _transformController.value = _buildMatrix(newTx, newTy, zoom);
 
@@ -187,7 +225,7 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
         targetResolution: 512,
       );
 
-      final croppedBytes = _executeCrop(cropParams);
+      final croppedBytes = await compute(_executeCrop, cropParams);
 
       if (mounted) {
         Navigator.of(context).pop(croppedBytes);
@@ -301,7 +339,9 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
                             )
                           : LayoutBuilder(
                               builder: (ctx, constraints) {
-                                if (_viewportSize != targetViewportSize) {
+                                if (_lastLayoutViewportSize != targetViewportSize &&
+                                    _pendingLayoutViewportSize != targetViewportSize) {
+                                  _pendingLayoutViewportSize = targetViewportSize;
                                   WidgetsBinding.instance.addPostFrameCallback((_) {
                                     if (mounted) _calculateLayout(targetViewportSize);
                                   });
@@ -313,29 +353,30 @@ class _ProfilePictureCropDialogState extends State<ProfilePictureCropDialog> {
                                     // Interactive image viewer
                                     InteractiveViewer(
                                       transformationController: _transformController,
+                                      constrained: false,
                                       minScale: _minZoom,
                                       maxScale: _maxZoom,
                                       panEnabled: true,
                                       scaleEnabled: true,
-                                      clipBehavior: Clip.none,
-                                      boundaryMargin: EdgeInsets.all(targetViewportSize * 0.4),
+                                      clipBehavior: Clip.hardEdge,
+                                      boundaryMargin: EdgeInsets.zero,
                                       child: SizedBox(
                                         width: _layoutWidth,
                                         height: _layoutHeight,
                                         child: Image.memory(
                                           widget.rawImageBytes,
-                                          fit: BoxFit.fill,
+                                          fit: BoxFit.contain,
                                           filterQuality: FilterQuality.medium,
                                         ),
                                       ),
                                     ),
 
-                                    // Circular mask overlay with darkened edges
+                                    // Circular mask overlay matching the 100% exported crop bounds
                                     IgnorePointer(
                                       child: CustomPaint(
                                         size: Size(targetViewportSize, targetViewportSize),
                                         painter: _CircularHoleMaskPainter(
-                                          holeRadius: targetViewportSize * 0.46,
+                                          holeRadius: targetViewportSize * 0.5,
                                           borderColor: Colors.white.withValues(alpha: 0.85),
                                           maskColor: const Color(0x991A0F12),
                                         ),
@@ -591,29 +632,19 @@ Uint8List _executeCrop(_CropParameters params) {
   var cropW = (cropWInLayout * xRatio).round();
   var cropH = (cropHInLayout * yRatio).round();
 
-  // Enforce square aspect ratio
-  final squareSize = min(cropW, cropH);
+  // Enforce square aspect ratio and clamp within source bounds without distorting 1:1 ratio
+  var squareSize = min(cropW, cropH);
+  if (squareSize <= 0) {
+    squareSize = min(image.width, image.height);
+    cropX = (image.width - squareSize) ~/ 2;
+    cropY = (image.height - squareSize) ~/ 2;
+  } else {
+    squareSize = min(squareSize, min(image.width, image.height));
+    cropX = cropX.clamp(0, image.width - squareSize);
+    cropY = cropY.clamp(0, image.height - squareSize);
+  }
   cropW = squareSize;
   cropH = squareSize;
-
-  // Clamp safely within source bounds
-  if (cropX < 0) cropX = 0;
-  if (cropY < 0) cropY = 0;
-  if (cropX + cropW > image.width) {
-    cropW = image.width - cropX;
-  }
-  if (cropY + cropH > image.height) {
-    cropH = image.height - cropY;
-  }
-
-  // Minimum valid crop dimension guard
-  if (cropW <= 0 || cropH <= 0) {
-    final side = min(image.width, image.height);
-    cropX = (image.width - side) ~/ 2;
-    cropY = (image.height - side) ~/ 2;
-    cropW = side;
-    cropH = side;
-  }
 
   // Crop square region
   final cropped = img.copyCrop(
