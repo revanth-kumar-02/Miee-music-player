@@ -19,6 +19,8 @@ import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/features/library/providers/library_providers.dart';
 import 'package:Miee/features/media/providers/media_providers.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
 
 class MockPlayerController extends StateNotifier<PlaybackState> implements PlayerController {
   MockPlayerController() : super(PlaybackState.initial());
@@ -273,6 +275,13 @@ void main() {
             artistsProvider.overrideWith((ref) => []),
             albumsProvider.overrideWith((ref) => []),
             searchNotifierProvider.overrideWith((ref) => notifier),
+            resolvedArtworkProvider.overrideWith(
+              (_, __) async => ResolvedArtwork(
+                imageUrl: '',
+                source: ArtworkSource.values.first,
+                confidence: 0.0,
+              ),
+            ),
           ],
           child: const MaterialApp(
             home: SearchPage(),
@@ -315,6 +324,13 @@ void main() {
             artistsProvider.overrideWith((ref) => []),
             albumsProvider.overrideWith((ref) => []),
             searchNotifierProvider.overrideWith((ref) => notifier),
+            resolvedArtworkProvider.overrideWith(
+              (_, __) async => ResolvedArtwork(
+                imageUrl: '',
+                source: ArtworkSource.values.first,
+                confidence: 0.0,
+              ),
+            ),
           ],
           child: const MaterialApp(
             home: SearchPage(),

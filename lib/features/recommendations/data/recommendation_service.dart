@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/network_request_coordinator.dart';
 import '../../../shared/models/music_item.dart';
@@ -11,6 +12,7 @@ import '../../profile/domain/user_profile.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
 import '../../search/domain/search_deduplicator.dart';
+import '../../search/domain/query_relevance_evaluator.dart';
 import '../../youtube/data/youtube_repository.dart';
 import '../../../core/audio/queue_diagnostics.dart';
 import 'taste_profile_repository.dart';
@@ -857,7 +859,10 @@ class RecommendationService {
     );
 
     final currentArtist = currentTrack.artist.trim();
-    final currentArtistNorm = SearchDeduplicator.normalizeArtist(currentArtist);
+    final creditedArtists = _extractIndividualArtists(currentArtist);
+    final primaryArtistQuery = creditedArtists.firstOrNull ?? currentArtist;
+    final currentArtistNorm =
+        SearchDeduplicator.normalizeArtist(primaryArtistQuery);
 
     final currentBaseTitle = SearchDeduplicator.normalizeBaseTitle(
       currentTrack.title,
@@ -1020,11 +1025,13 @@ class RecommendationService {
         seedVideoId = currentTrack.sourceId!.trim();
       }
       if (seedVideoId.length != 11 && currentTrack.title.trim().isNotEmpty) {
-        final lookupQuery =
-            currentArtist.isNotEmpty && currentArtist.toLowerCase() != 'unknown'
-                ? '${currentTrack.title} $currentArtist'
-                : currentTrack.title;
-        final resolved = await _youtubeRepo.search(lookupQuery);
+        final lookupQuery = primaryArtistQuery.isNotEmpty &&
+                primaryArtistQuery.toLowerCase() != 'unknown'
+            ? '${currentTrack.title} $primaryArtistQuery'
+            : currentTrack.title;
+        final resolved = await _youtubeRepo
+            .search(lookupQuery)
+            .timeout(const Duration(seconds: 5), onTimeout: () => const []);
         final bestSeed = resolved
             .where((v) => isLegitimateSong(v) && v.id.length == 11)
             .firstOrNull;
@@ -1034,45 +1041,65 @@ class RecommendationService {
       }
 
       if (seedVideoId.length == 11) {
-        final seed = YouTubeVideo(
-          id: seedVideoId,
-          title: currentTrack.title,
-          channelTitle: currentTrack.artist,
-          thumbnailUrl: currentTrack.imageUrl,
-          duration: currentTrack.duration,
-          viewCount: '',
-        );
-        final relatedVideos =
-            await _youtubeRepo.getRelatedTracks(seed, limit: limit * 2);
-        for (final v in relatedVideos) {
-          if (isLegitimateSong(v)) {
-            collectCandidate(
-              v.toTrack(),
-              baseRelevanceScore: 100.0,
-              sourceReason: 'Related to "${currentTrack.title}"',
-            );
+        try {
+          final seed = YouTubeVideo(
+            id: seedVideoId,
+            title: currentTrack.title,
+            channelTitle: primaryArtistQuery.isNotEmpty
+                ? primaryArtistQuery
+                : currentTrack.artist,
+            thumbnailUrl: currentTrack.imageUrl,
+            duration: currentTrack.duration,
+            viewCount: '',
+          );
+          final relatedVideos = await _youtubeRepo
+              .getRelatedTracks(seed, limit: limit * 2)
+              .timeout(const Duration(seconds: 6), onTimeout: () => const []);
+          for (final v in relatedVideos) {
+            if (isLegitimateSong(v)) {
+              collectCandidate(
+                v.toTrack(),
+                baseRelevanceScore: 100.0,
+                sourceReason: 'Related to "${currentTrack.title}"',
+              );
+            }
           }
+        } on TimeoutException catch (e) {
+          debugPrint('[RecommendationService] Related tracks timed out: $e');
+        } catch (e) {
+          debugPrint('[RecommendationService] Related tracks error: $e');
         }
       }
 
-      // 2. Secondary: Same-artist catalog (capped contribution so one artist never dominates)
-      if (currentArtist.isNotEmpty &&
-          currentArtist.toLowerCase() != 'unknown' &&
-          currentArtist.toLowerCase() != 'various artists') {
-        final artistTracks = await _youtubeRepo.getArtistTracks(
-          currentArtist,
-          page: 1,
-          limit: 5,
-          preferredLanguages: preferredLanguages,
-        );
-        for (final v in artistTracks) {
-          if (isLegitimateSong(v)) {
-            collectCandidate(
-              v.toTrack(reliableArtist: currentArtist),
-              baseRelevanceScore: 70.0,
-              sourceReason: 'Same artist catalog: "$currentArtist"',
-            );
+      // 2. Secondary: Same-artist catalog using extracted primary/collaborator artists
+      for (final artistQuery in creditedArtists.take(2)) {
+        if (artistQuery.isEmpty ||
+            artistQuery.toLowerCase() == 'unknown' ||
+            artistQuery.toLowerCase() == 'various artists') {
+          continue;
+        }
+        try {
+          final artistTracks = await _youtubeRepo
+              .getArtistTracks(
+                artistQuery,
+                page: 1,
+                limit: 5,
+                preferredLanguages: preferredLanguages,
+              )
+              .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+          for (final v in artistTracks) {
+            if (isLegitimateSong(v)) {
+              collectCandidate(
+                v.toTrack(reliableArtist: artistQuery),
+                baseRelevanceScore: 70.0,
+                sourceReason: 'Same artist catalog: "$artistQuery"',
+              );
+            }
           }
+        } on TimeoutException catch (e) {
+          debugPrint('[RecommendationService] Artist tracks timed out: $e');
+        } catch (e) {
+          debugPrint('[RecommendationService] Artist tracks error: $e');
         }
       }
 
@@ -1080,19 +1107,27 @@ class RecommendationService {
       if (currentTrack is Track &&
           currentTrack.albumName != null &&
           currentTrack.albumName!.isNotEmpty) {
-        final albumTracks = await _youtubeRepo.search(
-          '${currentTrack.artist} ${currentTrack.albumName}',
-        );
-        for (final v in albumTracks) {
-          if (isLegitimateSong(v)) {
-            collectCandidate(
-              v.toTrack(reliableArtist: currentTrack.artist),
-              baseRelevanceScore: 85.0,
-              sourceReason: 'Same album: "${currentTrack.albumName}"',
-            );
+        try {
+          final albumTracks = await _youtubeRepo
+              .search('$primaryArtistQuery ${currentTrack.albumName}'.trim())
+              .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+          for (final v in albumTracks) {
+            if (isLegitimateSong(v)) {
+              collectCandidate(
+                v.toTrack(reliableArtist: primaryArtistQuery),
+                baseRelevanceScore: 85.0,
+                sourceReason: 'Same album: "${currentTrack.albumName}"',
+              );
+            }
           }
+        } on TimeoutException catch (e) {
+          debugPrint('[RecommendationService] Album tracks timed out: $e');
+        } catch (e) {
+          debugPrint('[RecommendationService] Album tracks error: $e');
         }
       }
+    } on TimeoutException catch (e) {
+      debugPrint('[RecommendationService] Upcoming queue expansion timed out: $e');
     } catch (e) {
       debugPrint('[RecommendationService] Upcoming queue expansion error: $e');
     }
@@ -1119,12 +1154,12 @@ class RecommendationService {
     // If diverse candidates didn't reach [limit], perform bounded related-artist
     // discovery (max 2 related artists) instead of repeating the same artist.
     if (upcoming.length < limit &&
-        currentArtist.isNotEmpty &&
-        currentArtist.toLowerCase() != 'unknown' &&
-        currentArtist.toLowerCase() != 'various artists') {
+        primaryArtistQuery.isNotEmpty &&
+        primaryArtistQuery.toLowerCase() != 'unknown' &&
+        primaryArtistQuery.toLowerCase() != 'various artists') {
       try {
         final matchedArtists = await _artistRepo
-            .searchArtists(currentArtist,
+            .searchArtists(primaryArtistQuery,
                 language: seedLanguage != 'Unknown' ? seedLanguage : null)
             .timeout(const Duration(seconds: 3), onTimeout: () => const []);
         final primaryArtist = matchedArtists.firstOrNull;
@@ -1196,5 +1231,25 @@ class RecommendationService {
     if (upcoming.isEmpty) return const [];
 
     return upcoming;
+  }
+
+  static List<String> _extractIndividualArtists(String rawArtist) {
+    final clean = rawArtist.trim();
+    if (clean.isEmpty) return const [];
+    final curated = DeezerArtistRepository.findCuratedByName(clean);
+    if (curated != null && curated.name.toLowerCase() == clean.toLowerCase()) {
+      return [clean];
+    }
+    final credits = QueryRelevanceEvaluator.extractCreditedArtists(clean);
+    final candidates = credits.length > 1 ? credits.skip(1) : credits;
+    final seen = <String>{};
+    final result = <String>[];
+    for (final artist in candidates) {
+      final norm = SearchDeduplicator.normalizeArtist(artist);
+      if (norm.isNotEmpty && seen.add(norm)) {
+        result.add(artist.trim());
+      }
+    }
+    return result;
   }
 }

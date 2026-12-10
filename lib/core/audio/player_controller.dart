@@ -55,9 +55,10 @@ class PlayerController extends StateNotifier<PlaybackState> {
   int _queueGenerationToken = 0;
   int get queueGenerationToken => _queueGenerationToken;
 
-  /// Guard to prevent concurrent in-flight queue expansion operations.
+  /// Guard to prevent concurrent or duplicate in-flight queue expansion operations.
   bool _isExpandingQueue = false;
   Completer<void>? _expandingCompleter;
+  String? _lastExpandedQueueKey;
 
   /// Active artist name if the current queue represents an artist's songs.
   String? _activeArtistContext;
@@ -483,6 +484,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
           _lastRecordedTrackKey = trackKey;
           _recordRecentlyPlayed(currentTrack);
         }
+        _maybeTriggerProactiveQueueExpansion(currentTrack);
       }
       _analyticsTracker.onPlaybackStatusChanged(status, state.currentTrack);
 
@@ -666,13 +668,22 @@ class PlayerController extends StateNotifier<PlaybackState> {
         '[Queue] Appended ${freshTracks.length} diverse upcoming tracks to Next Up');
   }
 
+  void _maybeTriggerProactiveQueueExpansion(MusicItem track) {
+    if (_handler.isRoomListener || state.repeatMode == RepeatMode.one) return;
+    if (_queueManager.queue.length > 2) return;
+    final key = '$_queueGenerationToken|${_normalizeTrackId(track.id)}';
+    if (_lastExpandedQueueKey == key) return;
+    _lastExpandedQueueKey = key;
+    unawaited(expandQueueIfNeeded());
+  }
+
   /// Automatically replenishes the playback queue when 3 or fewer tracks remain.
   ///
   /// For Listening Rooms:
   /// - Suppressed for listeners; the room Host alone controls automatic queue replenishment.
   /// - The host's expansion is broadcast to listeners via room state synchronization.
   Future<void> expandQueueIfNeeded() async {
-    if (_handler.isRoomListener) {
+    if (_handler.isRoomListener || state.repeatMode == RepeatMode.one) {
       return;
     }
     // If an expansion is already in flight, await it to prevent duplicate network calls
@@ -1268,6 +1279,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
         initialPosition: resumePos > Duration.zero ? resumePos : null,
       );
       if (token != _playRequestToken) return;
+      _enrichActiveTrackArtwork(resolvedTrack, token);
       await _handler.play();
       if (token != _playRequestToken) return;
       final actuallyPlaying = _handler.isPlaying &&
@@ -1280,14 +1292,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
           _lastRecordedTrackKey = trackKey;
           _recordRecentlyPlayed(resolvedTrack);
         }
-      }
-      _enrichActiveTrackArtwork(resolvedTrack, token);
-      // Proactively populate upcoming tracks AFTER active audio has started
-      // so queue expansion does not contend with primary stream resolution.
-      if (actuallyPlaying &&
-          _queueManager.queue.length <= 2 &&
-          state.repeatMode != RepeatMode.one) {
-        unawaited(expandQueueIfNeeded());
+        _maybeTriggerProactiveQueueExpansion(resolvedTrack);
       }
     } catch (e) {
       if (!mounted || token != _playRequestToken) return;

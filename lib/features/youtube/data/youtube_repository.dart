@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yte;
@@ -7,6 +8,8 @@ import '../domain/youtube_metadata_cleaner.dart';
 import '../domain/youtube_failures.dart';
 import '../domain/music_result_classifier.dart';
 import '../../search/domain/search_deduplicator.dart';
+import '../../search/domain/query_relevance_evaluator.dart';
+import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../search/domain/artist_classifier.dart';
 import '../../search/domain/online_playlist.dart';
 import '../../onboarding/domain/artist_model.dart';
@@ -309,12 +312,16 @@ class YouTubeRepository {
   }) async {
     final candidateTracks = <YouTubeVideo>[];
 
-    // 1. Primary: Try YouTubeExplode getRelatedVideos on native platforms
+    // 1. Primary: Try YouTubeExplode getRelatedVideos on native platforms (bounded)
     if (!kIsWeb) {
       final yt = yte.YoutubeExplode();
       try {
-        final video = await yt.videos.get(seedVideo.id);
-        final related = await yt.videos.getRelatedVideos(video);
+        final video = await yt.videos
+            .get(seedVideo.id)
+            .timeout(const Duration(seconds: 5));
+        final related = await yt.videos
+            .getRelatedVideos(video)
+            .timeout(const Duration(seconds: 5));
         if (related != null && related.isNotEmpty) {
           for (final rel in related) {
             final relId = rel.id.value;
@@ -358,18 +365,24 @@ class YouTubeRepository {
       }
     }
 
-    // 2. Secondary fallback: Search for related music by artist if we need more candidates.
+    // 2. Secondary fallback: Search for related music by primary credited artist if we need more candidates.
     // Strictly do NOT search for the song title alone, as that returns unrelated songs by different artists.
     if (candidateTracks.length < 5) {
       try {
-        final artistQuery = seedVideo.channelTitle.isNotEmpty
+        final rawArtist = seedVideo.channelTitle.isNotEmpty
             ? seedVideo.channelTitle
             : seedVideo.artist;
+        final artistQuery = _primarySearchArtist(rawArtist);
         if (artistQuery.isNotEmpty) {
           final query = '$artistQuery songs';
-          final searchResults = await search(query);
+          final searchResults = await search(query).timeout(
+            const Duration(seconds: 5),
+            onTimeout: () => <YouTubeVideo>[],
+          );
           candidateTracks.addAll(searchResults);
         }
+      } on TimeoutException catch (e) {
+        debugPrint('[YouTubeRepository] Related search fallback timed out: $e');
       } catch (e) {
         debugPrint('[YouTubeRepository] Related search fallback failed: $e');
       }
@@ -1010,6 +1023,18 @@ class YouTubeRepository {
     }
 
     return result;
+  }
+
+  static String _primarySearchArtist(String rawArtist) {
+    final clean = rawArtist.trim();
+    if (clean.isEmpty) return '';
+    final curated = DeezerArtistRepository.findCuratedByName(clean);
+    if (curated != null && curated.name.toLowerCase() == clean.toLowerCase()) {
+      return clean;
+    }
+    final credits = QueryRelevanceEvaluator.extractCreditedArtists(clean);
+    if (credits.length > 1) return credits[1];
+    return credits.first;
   }
 
   /// Searches for playlists matching [query].

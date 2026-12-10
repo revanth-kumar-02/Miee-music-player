@@ -1,10 +1,43 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:just_audio/just_audio.dart' as ja;
+import 'package:rxdart/rxdart.dart';
+import 'package:Miee/core/storage/hive_boxes.dart';
+import 'package:Miee/core/audio/audio_handler.dart';
+import 'package:Miee/core/audio/player_controller.dart';
+import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/core/audio/queue_manager.dart';
 import 'package:Miee/core/audio/queue_diagnostics.dart';
+import 'package:Miee/core/network/network_request_coordinator.dart';
 import 'package:Miee/core/storage/adapters/queue_snapshot.dart';
+import 'package:Miee/features/artwork/domain/artwork_source.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
+import 'package:Miee/features/auth/providers/auth_providers.dart';
+import 'package:Miee/features/history/providers/history_providers.dart';
+import 'package:Miee/features/history/domain/listening_event.dart';
+import 'package:Miee/features/history/domain/listening_history_repository.dart';
+import 'package:Miee/features/library/data/preferences_repository.dart';
 import 'package:Miee/features/library/data/queue_state_repository.dart';
+import 'package:Miee/features/library/data/recently_played_repository.dart';
+import 'package:Miee/features/library/providers/library_providers.dart';
+import 'package:Miee/features/media/domain/models.dart';
+import 'package:Miee/features/media/providers/media_providers.dart';
+import 'package:Miee/features/onboarding/data/artist_discovery_repository.dart';
+import 'package:Miee/features/onboarding/domain/artist_model.dart';
+import 'package:Miee/features/profile/domain/user_profile.dart';
+import 'package:Miee/features/profile/providers/profile_providers.dart';
+import 'package:Miee/features/recommendations/data/recommendation_service.dart';
+import 'package:Miee/features/recommendations/data/taste_profile_repository.dart';
+import 'package:Miee/features/recommendations/data/trending_music_service.dart';
+import 'package:Miee/features/recommendations/providers/recommendation_providers.dart';
 import 'package:Miee/features/search/domain/search_deduplicator.dart';
+import 'package:Miee/features/youtube/data/youtube_repository.dart';
+import 'package:Miee/features/youtube/domain/youtube_model.dart';
 import 'package:Miee/shared/models/music_item.dart';
 import 'package:Miee/shared/models/track.dart';
 
@@ -388,4 +421,465 @@ void main() {
       expect(canAdd(genuinelyUniqueTrack), isTrue);
     });
   });
+
+  group('Blocking just_audio play() lifecycle & Collaborative/Timeout Regression', () {
+    late Directory tempHiveDir;
+
+    setUpAll(() async {
+      tempHiveDir = await Directory.systemTemp.createTemp('miee_queue_test_');
+      Hive.init(tempHiveDir.path);
+      await Hive.openBox<dynamic>(HiveBoxes.preferences);
+      await Hive.openBox<dynamic>(HiveBoxes.queueState);
+      await Hive.openBox<dynamic>(HiveBoxes.recentlyPlayed);
+      await Hive.openBox<dynamic>(HiveBoxes.mostPlayed);
+      await Hive.openBox<dynamic>(HiveBoxes.playbackHistory);
+      await Hive.openBox<dynamic>(HiveBoxes.profile);
+      await Hive.openBox<dynamic>(HiveBoxes.artworkCache);
+    });
+
+    tearDownAll(() async {
+      await Hive.close();
+      if (await tempHiveDir.exists()) {
+        await tempHiveDir.delete(recursive: true);
+      }
+    });
+
+    test('Single-track queue expands while play() future is still pending and never duplicates on completion', () async {
+      final handler = _BlockingFakeAudioHandler();
+      final recService = _RecordingFakeRecommendationService(
+        upcoming: [
+          _makeTrack(
+            id: 'youtube_rel12345678',
+            title: 'Related One',
+            artist: 'Sushin Shyam',
+            albumName: 'Scene',
+          ),
+          _makeTrack(
+            id: 'youtube_rel23456789',
+            title: 'Related Two',
+            artist: 'Gana Bala',
+            albumName: 'Scene',
+          ),
+        ],
+      );
+      final container = _buildTestContainer(handler: handler, recService: recService);
+      addTearDown(container.dispose);
+
+      final controller = container.read(playerControllerProvider.notifier);
+      final seed = _makeTrack(
+        id: 'youtube_seed1234567',
+        title: 'Aeroplane',
+        artist: 'Sushin Shyam, Gana Bala & Rajpriyan',
+      );
+
+      controller.selectTrack(seed, [seed], playingFrom: 'Search');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(handler.playFuturePending, isTrue);
+      expect(recService.calls, 1);
+      expect(handler.appendedBatches.length, 1);
+      expect(container.read(queueManagerProvider).queue.length, 3);
+
+      // Completing playback later must not cause duplicate expansion
+      handler.completePlayback();
+      await Future<void>.delayed(Duration.zero);
+      expect(recService.calls, 1);
+      expect(handler.appendedBatches.length, 1);
+    });
+
+    test('Multi-track queue respects remaining <= 2 threshold', () async {
+      final handler = _BlockingFakeAudioHandler();
+      final recService = _RecordingFakeRecommendationService(
+        upcoming: [
+          _makeTrack(id: 'youtube_extra123456', title: 'Extra Track', artist: 'Artist X'),
+        ],
+      );
+      final container = _buildTestContainer(handler: handler, recService: recService);
+      addTearDown(container.dispose);
+
+      final controller = container.read(playerControllerProvider.notifier);
+      final tracks = List.generate(
+        5,
+        (i) => _makeTrack(id: 'youtube_trk0000000$i', title: 'Track $i', artist: 'Artist $i'),
+      );
+
+      controller.setQueue(tracks, startIndex: 0, playingFrom: 'Playlist');
+      await Future<void>.delayed(Duration.zero);
+      expect(recService.calls, 0);
+
+      // Advance to index 2 (remaining == 2) -> triggers expansion
+      controller.skipToQueueItem(2);
+      await Future<void>.delayed(Duration.zero);
+      await controller.expandQueueIfNeeded();
+      expect(recService.calls, 1);
+    });
+
+    test('Repeat-one mode and autoplay-disabled suppress queue expansion', () async {
+      final handler = _BlockingFakeAudioHandler();
+      final recService = _RecordingFakeRecommendationService(
+        upcoming: [_makeTrack(id: 'youtube_rel11111111', title: 'Rel', artist: 'Art')],
+      );
+      final container = _buildTestContainer(handler: handler, recService: recService);
+      addTearDown(container.dispose);
+
+      final controller = container.read(playerControllerProvider.notifier);
+      final seed = _makeTrack(id: 'youtube_seed1111111', title: 'Seed', artist: 'Artist');
+
+      await controller.toggleRepeatMode(); // off -> all
+      await controller.toggleRepeatMode(); // all -> one
+      controller.selectTrack(seed, [seed]);
+      await Future<void>.delayed(Duration.zero);
+      expect(recService.calls, 0);
+
+      await controller.toggleRepeatMode(); // one -> off
+      container.read(settingsProvider.notifier).setAutoPlayNext(false);
+      controller.selectTrack(seed, [seed]);
+      await Future<void>.delayed(Duration.zero);
+      expect(recService.calls, 0);
+    });
+
+    test('Stale playback request and empty recommendation response are handled safely', () async {
+      final handler = _BlockingFakeAudioHandler();
+      final gate = Completer<List<MusicItem>>();
+      final recService = _RecordingFakeRecommendationService(completer: gate);
+      final container = _buildTestContainer(handler: handler, recService: recService);
+      addTearDown(container.dispose);
+
+      final controller = container.read(playerControllerProvider.notifier);
+      final t1 = _makeTrack(id: 'youtube_trk11111111', title: 'First', artist: 'Artist A');
+      final t2 = _makeTrack(id: 'youtube_trk22222222', title: 'Second', artist: 'Artist B');
+
+      controller.selectTrack(t1, [t1]);
+      await Future<void>.delayed(Duration.zero);
+
+      // Switch to t2 while t1's recommendation request is still in flight
+      controller.selectTrack(t2, [t2]);
+      await Future<void>.delayed(Duration.zero);
+
+      gate.complete([
+        _makeTrack(id: 'youtube_stale111111', title: 'Stale', artist: 'Artist A'),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        container.read(queueManagerProvider).queue.any((t) => t.id == 'youtube_stale111111'),
+        isFalse,
+      );
+      expect(container.read(queueManagerProvider).currentTrack?.id, 'youtube_trk22222222');
+    });
+
+    test('Collaborative artist extraction & timeout fallback in RecommendationService', () async {
+      final queriedArtists = <String>[];
+      final ytRepo = _CollabAndTimeoutYouTubeRepo(queriedArtists: queriedArtists);
+      final recService = RecommendationService(
+        youtubeRepo: ytRepo,
+        artistRepo: _NoopArtistRepo(),
+        historyRepo: _NoopHistoryRepo(),
+        tasteRepo: _NoopTasteRepo(),
+        trendingService: _NoopTrendingService(),
+      );
+
+      final seed = _makeTrack(
+        id: 'youtube_seed1234567',
+        title: 'Aeroplane (From "Scene")',
+        artist: 'Sushin Shyam, Gana Bala & Rajpriyan',
+      );
+
+      final results = await recService.getUpcomingQueueRecommendations(
+        currentTrack: seed,
+        currentQueue: [seed],
+        limit: 5,
+      );
+
+      expect(queriedArtists, isNotEmpty);
+      expect(queriedArtists.first, equals('Sushin Shyam'));
+      expect(
+        queriedArtists.any((a) => a.contains(',')),
+        isFalse,
+        reason: 'Must extract individual artists instead of querying full multi-artist string',
+      );
+      expect(results, isNotEmpty);
+      expect(results.first.title, contains('Aathiram'));
+    });
+  });
+}
+
+class _BlockingFakeAudioHandler implements MieeAudioHandler {
+  final _playerStateCtrl = BehaviorSubject<ja.PlayerState>.seeded(
+    ja.PlayerState(false, ja.ProcessingState.idle),
+  );
+  final _posCtrl = BehaviorSubject<Duration>.seeded(Duration.zero);
+  final _durCtrl = BehaviorSubject<Duration?>.seeded(null);
+  final _bufCtrl = BehaviorSubject<Duration>.seeded(Duration.zero);
+  final _errCtrl = StreamController<String>.broadcast();
+  final _mediaItemCtrl = BehaviorSubject<MediaItem?>.seeded(null);
+
+  final List<MusicItem> _queue = [];
+  final List<List<MusicItem>> appendedBatches = [];
+  int _idx = -1;
+  String? _loadedId;
+  bool _playing = false;
+  Completer<void>? _activePlayCompleter;
+
+  bool get playFuturePending =>
+      _activePlayCompleter != null && !_activePlayCompleter!.isCompleted;
+
+  void completePlayback() {
+    _playing = false;
+    _playerStateCtrl.add(ja.PlayerState(false, ja.ProcessingState.completed));
+    if (_activePlayCompleter != null && !_activePlayCompleter!.isCompleted) {
+      _activePlayCompleter!.complete();
+    }
+  }
+
+  @override
+  Stream<ja.PlayerState> get playerStateStream => _playerStateCtrl.stream;
+  @override
+  Stream<Duration> get positionStream => _posCtrl.stream;
+  @override
+  Stream<Duration?> get durationStream => _durCtrl.stream;
+  @override
+  Stream<Duration> get bufferedPositionStream => _bufCtrl.stream;
+  @override
+  Stream<String> get errorStream => _errCtrl.stream;
+  @override
+  BehaviorSubject<MediaItem?> get mediaItem => _mediaItemCtrl;
+  @override
+  String? get loadedAudioTrackId => _loadedId;
+  @override
+  bool get isLoadingTrack => false;
+  @override
+  bool get isRecovering => false;
+  @override
+  bool get isPlaying => _playing;
+  @override
+  bool get isRoomListener => false;
+  @override
+  Duration get lastValidPosition => Duration.zero;
+  @override
+  List<MusicItem> get currentQueue => List.unmodifiable(_queue);
+  @override
+  int get currentIndex => _idx;
+  @override
+  Future<void> Function()? onQueueApproachingEnd;
+  @override
+  void Function(String trackId, String resolvedVideoId)? onPlaybackSourceResolved;
+
+  @override
+  Future<void> loadQueue(List<MusicItem> tracks,
+      {int startIndex = 0, Duration? initialPosition}) async {
+    _queue
+      ..clear()
+      ..addAll(tracks);
+    _idx = startIndex.clamp(0, tracks.length - 1);
+    _loadedId = tracks[_idx].id;
+  }
+
+  @override
+  Future<void> play() {
+    if (_activePlayCompleter != null && !_activePlayCompleter!.isCompleted) {
+      _activePlayCompleter!.complete();
+    }
+    _activePlayCompleter = Completer<void>();
+    _playing = true;
+    _playerStateCtrl.add(ja.PlayerState(true, ja.ProcessingState.ready));
+    return _activePlayCompleter!.future;
+  }
+
+  @override
+  Future<void> appendTracks(List<MusicItem> tracks) async {
+    _queue.addAll(tracks);
+    appendedBatches.add(tracks);
+  }
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {}
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {}
+  @override
+  Future<void> stop() async => completePlayback();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _RecordingFakeRecommendationService extends RecommendationService {
+  final List<MusicItem> upcoming;
+  final Completer<List<MusicItem>>? completer;
+  int calls = 0;
+
+  _RecordingFakeRecommendationService({
+    this.upcoming = const [],
+    this.completer,
+  }) : super(
+          youtubeRepo: _CollabAndTimeoutYouTubeRepo(queriedArtists: []),
+          artistRepo: _NoopArtistRepo(),
+          historyRepo: _NoopHistoryRepo(),
+          tasteRepo: _NoopTasteRepo(),
+          trendingService: _NoopTrendingService(),
+        );
+
+  @override
+  Future<List<MusicItem>> getUpcomingQueueRecommendations({
+    required MusicItem currentTrack,
+    required List<MusicItem> currentQueue,
+    UserProfile? profile,
+    int limit = 10,
+  }) async {
+    calls++;
+    if (completer != null) return completer!.future;
+    return upcoming;
+  }
+}
+
+class _CollabAndTimeoutYouTubeRepo extends YouTubeRepository {
+  final List<String> queriedArtists;
+  _CollabAndTimeoutYouTubeRepo({required this.queriedArtists});
+
+  @override
+  Future<List<YouTubeVideo>> getRelatedTracks(YouTubeVideo seedVideo,
+      {int limit = 15}) async {
+    throw TimeoutException('Simulated related videos timeout');
+  }
+
+  @override
+  Future<List<YouTubeVideo>> getArtistTracks(
+    String artistName, {
+    int page = 1,
+    int limit = 15,
+    List<String> preferredLanguages = const [],
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
+    queriedArtists.add(artistName);
+    if (artistName == 'Sushin Shyam') {
+      return const [
+        YouTubeVideo(
+          id: 'aathiram123',
+          title: 'Aathiram (Official Audio)',
+          channelTitle: 'Sushin Shyam - Topic',
+          thumbnailUrl: 'https://example.com/aathiram.jpg',
+          duration: '3:30',
+          viewCount: '1M',
+          rawTitle: 'Aathiram (Official Audio)',
+          rawChannelTitle: 'Sushin Shyam - Topic',
+          metadataProvider: 'itunes',
+        ),
+      ];
+    }
+    return const [];
+  }
+}
+
+class _NoopArtistRepo extends DeezerArtistRepository {
+  @override
+  Future<List<ArtistModel>> searchArtists(String query,
+          {String? language}) async =>
+      const [];
+  @override
+  Future<List<ArtistModel>> getRelatedArtists(String artistId) async =>
+      const [];
+}
+
+class _NoopHistoryRepo implements ListeningHistoryRepository {
+  @override
+  Future<void> recordListeningEvent(
+      {required String? uid,
+      required MusicItem track,
+      required int listenedSec,
+      required int durationSec}) async {}
+  @override
+  Future<List<ListeningEvent>> getRecentHistory(
+          {required String? uid, int limit = 30}) async =>
+      const [];
+  @override
+  Future<void> clearHistory(String? uid) async {}
+}
+
+class _NoopTasteRepo implements TasteProfileRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoopTrendingService extends TrendingMusicService {
+  @override
+  Future<TrendingResult> getTrendingAndRecentReleases(
+          {bool forceRefresh = false, String? regionCode}) async =>
+      TrendingResult(
+        trendingTracks: const [],
+        recentReleases: const [],
+        fetchedAt: DateTime(2026),
+      );
+}
+
+class _NoopSettingsNotifier extends SettingsNotifier {
+  _NoopSettingsNotifier() : super(_NoopPrefsRepo());
+}
+
+class _NoopPrefsRepo implements PreferencesRepository {
+  @override
+  double getPlaybackSpeed() => 1.0;
+  @override
+  String getRepeatMode() => 'off';
+  @override
+  bool getShuffle() => false;
+  @override
+  String getSourceSelectionMode() => 'preferYouTube';
+  @override
+  bool getResumePlayback() => true;
+  @override
+  bool getAutoPlayNext() => true;
+  @override
+  Future<void> setAutoPlayNext(bool value) async {}
+  @override
+  bool getShuffleDefault() => false;
+  @override
+  String getRepeatDefault() => 'off';
+  @override
+  bool getCrossfadeEnabled() => false;
+  @override
+  bool getGaplessPlaybackEnabled() => true;
+  @override
+  String? getLastScanTime() => null;
+  @override
+  bool getMediaNotificationEnabled() => true;
+  @override
+  bool getBackgroundPlaybackEnabled() => true;
+  @override
+  bool getLockScreenControlsEnabled() => true;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoopRecentlyPlayedRepo implements RecentlyPlayedRepository {
+  @override
+  Future<void> recordPlay(Track track) async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+ProviderContainer _buildTestContainer({
+  required MieeAudioHandler handler,
+  required RecommendationService recService,
+}) {
+  return ProviderContainer(
+    overrides: [
+      audioHandlerProvider.overrideWithValue(handler),
+      queueStateRepositoryProvider.overrideWithValue(_MockQueueStateRepository()),
+      recentlyPlayedRepositoryProvider.overrideWithValue(_NoopRecentlyPlayedRepo()),
+      recommendationServiceProvider.overrideWithValue(recService),
+      listeningHistoryRepositoryProvider.overrideWithValue(_NoopHistoryRepo()),
+      currentAuthUserProvider.overrideWithValue(null),
+      currentUserProfileProvider.overrideWithValue(null),
+      settingsProvider.overrideWith((_) => _NoopSettingsNotifier()),
+      songsProvider.overrideWithValue(const <MediaSong>[]),
+      resolvedArtworkProvider.overrideWith(
+        (_, __) async => ResolvedArtwork(
+          imageUrl: '',
+          source: ArtworkSource.values.first,
+          confidence: 0.0,
+        ),
+      ),
+    ],
+  );
 }
