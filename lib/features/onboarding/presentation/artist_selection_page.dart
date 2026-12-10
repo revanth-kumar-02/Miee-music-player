@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../auth/presentation/widgets/auth_components.dart';
+import '../../../shared/widgets/artist_avatar.dart';
 import '../../../shared/widgets/miee_brand_header.dart';
 import '../domain/artist_model.dart';
 import '../providers/onboarding_providers.dart';
@@ -581,25 +582,28 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
               ),
               const SizedBox(height: 14),
 
-              // Artist Cards Horizontal Scroll (or Wrap on wide desktop)
-              SizedBox(
-                height: 142,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: artists.length,
-                  itemBuilder: (context, index) {
-                    final artist = artists[index];
-                    final isSelected = state.selectedArtists
-                        .any((a) => a.id == artist.id);
-
-                    return _buildArtistCard(
-                      artist: artist,
-                      isSelected: isSelected,
-                      onTap: () => notifier.toggleArtist(artist),
-                    );
-                  },
+              // Open Spotify-inspired circular artist grid
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: isDesktop ? 6 : 3,
+                  mainAxisSpacing: 14,
+                  crossAxisSpacing: 12,
+                  mainAxisExtent: isDesktop ? 152 : 144,
                 ),
+                itemCount: artists.length,
+                itemBuilder: (context, index) {
+                  final artist = artists[index];
+                  final isSelected = state.selectedArtists
+                      .any((a) => a.id == artist.id);
+
+                  return _buildArtistCard(
+                    artist: artist,
+                    isSelected: isSelected,
+                    onTap: () => notifier.toggleArtist(artist),
+                  );
+                },
               ),
             ],
           ),
@@ -613,98 +617,59 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    return Container(
-      width: 104,
-      margin: const EdgeInsets.only(right: 12),
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: artist.name,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? const Color(0xFFF4F3F1)
-                : AuthPalette.cardSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected
-                  ? AuthPalette.primaryButton
-                  : AuthPalette.cardBorder,
-              width: isSelected ? 1.8 : 1.0,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x061A0F12),
-                blurRadius: 4,
-                offset: Offset(0, 1),
-              ),
-            ],
-          ),
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              // Avatar Stack with Checkmark Badge
+              // Circular portrait with cobalt-blue selection ring & top-right checkmark badge
               Stack(
-                alignment: Alignment.center,
                 clipBehavior: Clip.none,
+                alignment: Alignment.center,
                 children: [
-                  Container(
-                    width: 68,
-                    height: 68,
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: isSelected
                             ? AuthPalette.primaryButton
                             : Colors.transparent,
-                        width: 2.0,
+                        width: 2.5,
                       ),
                     ),
-                    child: ClipOval(
-                      child: Image.network(
-                        artist.imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) {
-                          return Container(
-                            color: const Color(0xFFEFEEEC),
-                            child: Center(
-                              child: Text(
-                                artist.name.isNotEmpty
-                                    ? artist.name[0]
-                                    : 'A',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: AuthPalette.primaryButton,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    child: ArtistAvatar(
+                      name: artist.name,
+                      imageUrl: artist.imageUrl,
+                      radius: 36,
                     ),
                   ),
                   if (isSelected)
                     Positioned(
-                      bottom: -2,
-                      right: -2,
+                      top: 2,
+                      right: 2,
                       child: Container(
                         width: 22,
                         height: 22,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AuthPalette.primaryButton,
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x201A0F12),
-                              blurRadius: 4,
-                            ),
-                          ],
+                          border: Border.all(
+                            color: AuthPalette.background,
+                            width: 2,
+                          ),
                         ),
                         child: const Icon(
                           Icons.check_rounded,
-                          size: 14,
+                          size: 13,
                           color: Colors.white,
                         ),
                       ),
@@ -716,19 +681,22 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
               // Artist Name
               Text(
                 artist.name,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
+                  fontSize: 12.5,
+                  height: 1.2,
                   fontWeight:
                       isSelected ? FontWeight.w700 : FontWeight.w600,
-                  color: AuthPalette.textPrimary,
+                  color: isSelected
+                      ? AuthPalette.primaryButton
+                      : AuthPalette.textPrimary,
                 ),
               ),
               const SizedBox(height: 2),
 
-              // Genre / Fan Label
+              // Listener / Artist Label
               Text(
                 artist.fanCount > 0
                     ? '${(artist.fanCount / 1000).toStringAsFixed(0)}k listeners'
@@ -737,7 +705,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 10,
+                  fontSize: 10.5,
                   color: AuthPalette.textMuted,
                   fontWeight: FontWeight.w400,
                 ),

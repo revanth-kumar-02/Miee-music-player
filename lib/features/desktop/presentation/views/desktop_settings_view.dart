@@ -6,14 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../app/theme/midnight_velvet_tokens.dart';
 import '../../../../core/audio/providers.dart';
+import '../../../../shared/widgets/profile_avatar.dart';
 import '../../../auth/presentation/auth_controller.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../../library/providers/library_providers.dart';
 import '../../../media/providers/media_providers.dart';
+import '../../../profile/data/profile_image_service.dart';
+import '../../../profile/presentation/profile_controller.dart';
 import '../../../profile/providers/profile_providers.dart';
 import '../../../settings/presentation/settings_controller.dart';
 import '../../../sleep_timer/presentation/sleep_timer_sheet.dart';
@@ -37,6 +41,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
   String _databaseSize = 'Calculating...';
   bool _isRescanning = false;
   bool _isSigningOut = false;
+  bool _isUpdatingAvatar = false;
 
   @override
   void initState() {
@@ -162,6 +167,72 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     }
   }
 
+  Future<void> _pickDesktopAvatar() async {
+    if (_isUpdatingAvatar) return;
+    setState(() => _isUpdatingAvatar = true);
+    try {
+      final result = await ProfileImageService.selectAndCropProfilePicture(
+        context: context,
+        ref: ref,
+        source: ImageSource.gallery,
+      );
+      if (!mounted) return;
+      if (result.isSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile photo updated successfully.')),
+        );
+      } else if (result.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.errorMessage!),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to update profile photo: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUpdatingAvatar = false);
+    }
+  }
+
+  Future<void> _removeDesktopAvatar() async {
+    if (_isUpdatingAvatar) return;
+    setState(() => _isUpdatingAvatar = true);
+    try {
+      final removed = await ProfileImageService.removeProfilePicture(ref);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            removed
+                ? 'Profile photo removed.'
+                : 'Failed to remove profile photo. Please try again.',
+          ),
+          backgroundColor: removed ? null : Colors.redAccent,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to remove profile photo: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUpdatingAvatar = false);
+    }
+  }
+
   Future<void> _handleSignOut() async {
     if (_isSigningOut) return;
     setState(() => _isSigningOut = true);
@@ -194,7 +265,15 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     final searchHistoryCount = ref.watch(searchHistoryProvider).length;
     final authUser = ref.watch(currentAuthUserProvider);
     final cloudProfile = ref.watch(currentUserProfileProvider);
+    final localProfile = ref.watch(profileProvider);
     final isGuest = ref.watch(guestModeProvider) || authUser == null;
+    final resolvedAvatarUrl =
+        (localProfile.profilePicturePath != null &&
+                localProfile.profilePicturePath!.isNotEmpty)
+            ? localProfile.profilePicturePath
+            : cloudProfile?.avatarUrl;
+    final hasCustomAvatar =
+        resolvedAvatarUrl != null && resolvedAvatarUrl.isNotEmpty;
 
     final displayName = isGuest
         ? 'Guest Session'
@@ -232,18 +311,35 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: MidnightVelvetTokens.surfaceElevated,
-                      child: Text(
-                        displayName.isNotEmpty
-                            ? displayName[0].toUpperCase()
-                            : 'M',
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.w700,
-                          color: MidnightVelvetTokens.amberChampagne,
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        ProfileAvatar(
+                          imageUrl: isGuest ? null : resolvedAvatarUrl,
+                          size: 44,
+                          fallbackInitials: displayName,
+                          borderColor: MidnightVelvetTokens.amberChampagne
+                              .withValues(alpha: 0.4),
+                          borderWidth: 1.5,
+                          onTap: isGuest || _isUpdatingAvatar
+                              ? null
+                              : _pickDesktopAvatar,
                         ),
-                      ),
+                        if (_isUpdatingAvatar)
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: const BoxDecoration(
+                              color: Colors.black45,
+                              shape: BoxShape.circle,
+                            ),
+                            padding: const EdgeInsets.all(11),
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: MidnightVelvetTokens.amberChampagne,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -271,6 +367,98 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                         ],
                       ),
                     ),
+                    if (!isGuest) ...[
+                      PopupMenuButton<String>(
+                        enabled: !_isUpdatingAvatar,
+                        tooltip: 'Profile photo options',
+                        color: MidnightVelvetTokens.surfaceElevated,
+                        onSelected: (value) {
+                          if (value == 'pick') {
+                            _pickDesktopAvatar();
+                          } else if (value == 'remove') {
+                            _removeDesktopAvatar();
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: 'pick',
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 16,
+                                  color: MidnightVelvetTokens.textDisplay,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  hasCustomAvatar
+                                      ? 'Replace Photo'
+                                      : 'Choose Photo',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    color: MidnightVelvetTokens.textDisplay,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (hasCustomAvatar)
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 16,
+                                    color: Colors.redAccent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Remove Photo',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      color: Colors.redAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color:
+                                  MidnightVelvetTokens.hairlineRimHighlight,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 15,
+                                color: MidnightVelvetTokens.amberChampagne,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                hasCustomAvatar ? 'Edit Photo' : 'Add Photo',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: MidnightVelvetTokens.textDisplay,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: MidnightVelvetTokens.textDisplay,
