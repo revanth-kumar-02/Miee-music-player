@@ -416,10 +416,14 @@ class MusicResultClassifier {
       }
     }
 
-    // Check episodic regex (e.g. "Ep 12", "Ep. 45", "Episode 10")
+    // Check episodic regex (e.g. "Ep 12", "Ep. 45", "Episode 10", or long "Part 1")
     final episodeRegex =
         RegExp(r'\b(ep|episode)\.?\s*#?\s*\d+\b', caseSensitive: false);
-    if (episodeRegex.hasMatch(rawTitle) &&
+    final longPartRegex =
+        RegExp(r'\bpart\s+[1-9]\d*\b', caseSensitive: false);
+    if ((episodeRegex.hasMatch(rawTitle) ||
+            (_parseDurationSeconds(video.duration) > 360 &&
+                longPartRegex.hasMatch(rawTitle))) &&
         !_isLegitimateMusicalSuite(titleLower)) {
       return makeVerdict(
         MusicTrackConfidence.rejected,
