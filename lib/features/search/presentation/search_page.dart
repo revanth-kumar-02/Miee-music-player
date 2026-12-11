@@ -96,12 +96,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ref.read(searchNotifierProvider.notifier).searchNow(query);
   }
 
-  void _applyHistoryQuery(String query) {
+  void _applyHistoryQuery(String query, {String? filter}) {
     _searchController.text = query;
     _searchController.selection = TextSelection.fromPosition(
       TextPosition(offset: query.length),
     );
     setState(() => _searchQuery = query);
+    if (filter != null) {
+      ref.read(searchNotifierProvider.notifier).setFilter(filter);
+    }
     _searchFocusNode.unfocus();
     ref.read(searchNotifierProvider.notifier).searchNow(query);
   }
@@ -538,9 +541,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
     if (dynamicPopular.isEmpty) {
       for (final fallback in const [
-        (title: 'Top Charts', query: 'Top Global Charts'),
-        (title: 'New Releases', query: 'New Music Releases'),
-        (title: 'Acoustic', query: 'Acoustic Chill'),
+        (title: 'Top Charts', query: 'Trending Hit Songs'),
+        (title: 'New Releases', query: 'Latest Hit Songs'),
+        (title: 'Acoustic', query: 'Acoustic Unplugged Songs'),
       ]) {
         dynamicPopular
             .add((title: fallback.title, query: fallback.query, item: null));
@@ -568,7 +571,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Charts (Electric Cobalt)
             Expanded(
               child: GestureDetector(
-                onTap: () => _applyHistoryQuery('Top Global Charts'),
+                onTap: () =>
+                    _applyHistoryQuery('Trending Hit Songs', filter: 'Songs'),
                 child: Container(
                   height: 76,
                   padding:
@@ -610,7 +614,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // New Releases (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () => _applyHistoryQuery('New Releases 2026'),
+                onTap: () =>
+                    _applyHistoryQuery('Latest Hit Songs', filter: 'Songs'),
                 child: Container(
                   height: 76,
                   padding:
@@ -652,7 +657,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Genres (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () => _applyHistoryQuery('Acoustic Pop Indie'),
+                onTap: () => _applyHistoryQuery(
+                    'Acoustic Unplugged Songs',
+                    filter: 'Songs'),
                 child: Container(
                   height: 76,
                   padding:
@@ -687,7 +694,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Moods (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () => _applyHistoryQuery('Chill Relaxing Calm'),
+                onTap: () =>
+                    _applyHistoryQuery('Chill Lofi Beats', filter: 'Songs'),
                 child: Container(
                   height: 76,
                   padding:
@@ -743,7 +751,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           itemBuilder: (context, index) {
             final item = dynamicPopular[index];
             return InkWell(
-              onTap: () => _applyHistoryQuery(item.query),
+              onTap: () => _applyHistoryQuery(
+                item.query,
+                filter: item.item == null ? 'Songs' : null,
+              ),
               borderRadius: BorderRadius.circular(14),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),

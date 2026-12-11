@@ -154,10 +154,12 @@ class SearchRepository {
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
     void Function(List<YouTubeVideo>)? onPartialResults,
+    List<String> preferredLanguages = const [],
   }) async {
     final clean = _normalizeWhitespace(query);
     if (clean.isEmpty || (cancelToken?.isCancelled ?? false)) return const [];
-    final cacheKey = clean.toLowerCase();
+    final langKey = preferredLanguages.map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).join(',');
+    final cacheKey = langKey.isEmpty ? clean.toLowerCase() : '${clean.toLowerCase()}::$langKey';
 
     // 1. Check in-memory cache
     if (_searchCache.containsKey(cacheKey)) {
@@ -206,6 +208,7 @@ class SearchRepository {
       enrichSynchronously: enrichSynchronously,
       cancelToken: cancelToken,
       onPartialResults: dispatchPartial,
+      preferredLanguages: preferredLanguages,
     );
     _inFlightYouTubeSearches[cacheKey] = searchFuture;
 
@@ -236,6 +239,7 @@ class SearchRepository {
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
     void Function(List<YouTubeVideo>)? onPartialResults,
+    List<String> preferredLanguages = const [],
   }) async {
     if (cancelToken?.isCancelled ?? false) return const [];
 
@@ -617,6 +621,7 @@ class SearchRepository {
       ),
       query: clean,
       prominentArtists: artists,
+      preferredLanguages: preferredLanguages,
     );
 
     if (enrichSynchronously) {
@@ -633,6 +638,7 @@ class SearchRepository {
     List<YouTubeVideo> ranked, {
     required String query,
     List<ArtistModel> prominentArtists = const [],
+    List<String> preferredLanguages = const [],
   }) {
     if (ranked.isEmpty) return ranked;
     final intent = QueryIntent.fromQuery(query);
@@ -692,13 +698,41 @@ class SearchRepository {
         rawTitle: v.rawTitle,
         artist: v.canonicalArtist ?? v.channelTitle,
       ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-      final langMatch = langRegex.firstMatch(rawTitle)?.group(1)?.toLowerCase() ?? '';
+      final langHaystack =
+          '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
+      final langMatch = langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
       final normArtist = (v.canonicalArtist ?? v.channelTitle)
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9]'), '');
       final key = '$baseTitle::$normArtist::$langMatch';
       if (baseTitle.isEmpty || seenBaseKeys.add(key)) {
         deduped.add(v);
+      }
+    }
+
+    // Boost candidates matching the user's preferred languages ahead of other language variants.
+    final prefSet = preferredLanguages
+        .map((l) => l.trim().toLowerCase())
+        .where((l) => l.isNotEmpty)
+        .toSet();
+    if (prefSet.isNotEmpty && deduped.length > 1) {
+      final preferred = <YouTubeVideo>[];
+      final others = <YouTubeVideo>[];
+      for (final v in deduped) {
+        final langHaystack =
+            '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
+        final langMatch = langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
+        if (langMatch.isNotEmpty && prefSet.contains(langMatch)) {
+          preferred.add(v);
+        } else {
+          others.add(v);
+        }
+      }
+      if (preferred.isNotEmpty && others.isNotEmpty) {
+        deduped
+          ..clear()
+          ..addAll(preferred)
+          ..addAll(others);
       }
     }
 

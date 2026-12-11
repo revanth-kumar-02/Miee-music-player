@@ -9,6 +9,7 @@ import '../domain/search_state.dart';
 import '../domain/search_diagnostics.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
+import '../../profile/providers/profile_providers.dart';
 import '../../youtube/domain/youtube_model.dart';
 
 /// Singleton [SearchRepository] provider.
@@ -289,6 +290,9 @@ class SearchNotifier extends StateNotifier<SearchState> {
         final youtube = await _repo.searchYouTube(
           query,
           cancelToken: cancelToken,
+          preferredLanguages:
+              _ref.read(currentUserProfileProvider)?.preferredLanguages ??
+                  const [],
           onPartialResults: (partial) {
             if (reqId == _searchRequestId &&
                 !cancelToken.isCancelled &&
