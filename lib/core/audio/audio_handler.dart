@@ -2193,8 +2193,11 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   MediaItem _trackToMediaItem(MusicItem track, {Duration? overrideDuration}) {
     Uri? artUri;
     String rawImg = track.imageUrl.trim();
-    if (rawImg.contains('ytimg.com') || rawImg.contains('youtube.com')) {
-      rawImg = '';
+    if (rawImg.isEmpty && track.id.startsWith('youtube_')) {
+      final ytId = _extractYouTubeVideoId(track.id);
+      if (ytId.length == 11) {
+        rawImg = 'https://i.ytimg.com/vi/$ytId/hqdefault.jpg';
+      }
     }
     if (rawImg.isNotEmpty) {
       if (rawImg.startsWith('http://') || rawImg.startsWith('https://')) {
