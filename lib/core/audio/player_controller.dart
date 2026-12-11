@@ -382,18 +382,31 @@ class PlayerController extends StateNotifier<PlaybackState> {
               : (isTrackSwitch
                   ? _parseNonPlaceholderDuration(track.duration)
                   : state.duration);
+          final isForLoadedTrack = !_handler.isLoadingTrack &&
+              _handler.loadedAudioTrackId != null &&
+              isSameTrackId(_handler.loadedAudioTrackId, track.id);
+          final handlerPs = _handler.currentPlayerState;
+          final reconciledStatus = (isTrackSwitch && _handler.isLoadingTrack)
+              ? PlaybackStatus.loading
+              : (isForLoadedTrack &&
+                      handlerPs.processingState == ProcessingState.ready)
+                  ? (handlerPs.playing
+                      ? PlaybackStatus.playing
+                      : PlaybackStatus.paused)
+                  : state.status;
+          final clearLoadingFromReconcile = isForLoadedTrack &&
+              handlerPs.processingState == ProcessingState.ready;
           state = state.copyWith(
             currentTrack: track,
             position: isTrackSwitch ? Duration.zero : state.position,
             bufferedPosition:
                 isTrackSwitch ? Duration.zero : state.bufferedPosition,
             duration: nextDuration,
-            status: (isTrackSwitch && _handler.isLoadingTrack)
-                ? PlaybackStatus.loading
-                : state.status,
+            status: reconciledStatus,
             loadingTrackId: (isTrackSwitch && _handler.isLoadingTrack)
                 ? track.id
                 : state.loadingTrackId,
+            clearLoadingTrackId: clearLoadingFromReconcile,
           );
           _persistQueueSnapshot();
           _analyticsTracker.onTrackChanged(track);

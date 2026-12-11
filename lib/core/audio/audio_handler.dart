@@ -200,6 +200,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Controller to stream playback errors to PlayerController.
   final StreamController<String> _errorController =
       StreamController<String>.broadcast();
+  final StreamController<PlayerState> _playerStateController =
+      StreamController<PlayerState>.broadcast();
   Stream<String> get errorStream => _errorController.stream;
 
   // ── Sleep Timer Engine ─────────────────────────────────────────────────────
@@ -674,6 +676,9 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _onPlayerStateChanged(PlayerState playerState) {
+    if (!_playerStateController.isClosed) {
+      _playerStateController.add(playerState);
+    }
     _logDiagnosticTransition(
       'PLAYER_STATE_CHANGED',
       playerState: playerState,
@@ -1259,6 +1264,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
 
         _loadedAudioTrackId = track.id;
         _isLoadingTrack = false;
+        _emitCurrentPlayerState();
 
         // 3. Commit mediaItem with verified ground-truth player duration (preventing placeholder overwrites)
         final activeDur =
@@ -2360,6 +2366,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         return;
       }
       await _player.play();
+      _emitCurrentPlayerState();
       return;
     }
     try {
@@ -2708,7 +2715,17 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   // Exposed streams and getters (used by PlayerController)
   // ---------------------------------------------------------------------------
 
-  Stream<PlayerState> get playerStateStream => _player.playerStateStream;
+  void _emitCurrentPlayerState() {
+    if (!_playerStateController.isClosed) {
+      _playerStateController
+          .add(PlayerState(_player.playing, _player.processingState));
+    }
+  }
+
+  PlayerState get currentPlayerState =>
+      PlayerState(_player.playing, _player.processingState);
+
+  Stream<PlayerState> get playerStateStream => _playerStateController.stream;
   Stream<Duration> get positionStream => _player.positionStream;
   Stream<Duration?> get durationStream => _player.durationStream;
   Stream<Duration> get bufferedPositionStream => _player.bufferedPositionStream;
@@ -2763,6 +2780,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     await _interruptionSub?.cancel();
     await _becomingNoisySub?.cancel();
     await _errorController.close();
+    await _playerStateController.close();
     await _player.dispose();
     debugPrint('[AudioHandler] Disposed');
   }
