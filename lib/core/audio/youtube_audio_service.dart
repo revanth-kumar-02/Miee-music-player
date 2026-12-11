@@ -42,6 +42,10 @@ const String kYouTubeAndroidClientVersion = '20.10.38';
 const String kYouTubeAndroidUserAgent =
     'com.google.android.youtube/$kYouTubeAndroidClientVersion (Linux; U; Android 11) gzip';
 
+/// The iOS user-agent header matching [YoutubeApiClient.ios] in `youtube_explode_dart`.
+const String kYouTubeIosUserAgent =
+    'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+
 /// Based on yt-dlp's `android_sdkless` client definition.
 const YoutubeApiClient kAndroidSdklessClient = YoutubeApiClient({
   'context': {
@@ -203,8 +207,11 @@ class YouTubeAudioService {
   static String inferUserAgentForUrl(String url) {
     final uri = Uri.tryParse(url);
     final client = uri?.queryParameters['c']?.toUpperCase();
-    if (client == 'ANDROID') {
+    if (client == 'ANDROID' || client == 'ANDROID_VR') {
       return kYouTubeAndroidUserAgent;
+    }
+    if (client == 'IOS') {
+      return kYouTubeIosUserAgent;
     }
     return kYouTubeVisionOsUserAgent;
   }
@@ -254,6 +261,9 @@ class YouTubeAudioService {
         return null;
       },
     ).then((resolved) {
+      if ((resolved == null || resolved.url.isEmpty) && forceRefresh) {
+        _recycleExplodeClient();
+      }
       PlaybackDiagnostics().recordStreamResolutionEnd(
         videoId,
         fromCache: false,
@@ -346,6 +356,12 @@ class YouTubeAudioService {
       _queryCandidateCache.remove(oldestKey);
     }
     _queryCandidateCache[cacheKey] = candidate;
+  }
+
+  void _recycleExplodeClient() {
+    _yt.close();
+    _yt = YoutubeExplode();
+    debugPrint('[YouTubeAudioService] Recycled YoutubeExplode client');
   }
 
   void dispose() {
@@ -587,13 +603,13 @@ class YouTubeAudioService {
       return fallbackReadabilityValidatorForTesting!(url, userAgent);
     }
     if (kIsWeb) return true;
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 5),
+      followRedirects: false,
+      validateStatus: (_) => true,
+    ));
     try {
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 5),
-        followRedirects: false,
-        validateStatus: (_) => true,
-      ));
       var currentUrl = url;
       for (var hop = 0; hop < 5; hop++) {
         final res = await dio.get<ResponseBody>(
@@ -638,6 +654,8 @@ class YouTubeAudioService {
         '[YouTubeAudioService] $clientName fallback readability check failed: $e',
       );
       return false;
+    } finally {
+      dio.close();
     }
   }
 
@@ -717,75 +735,65 @@ class YouTubeAudioService {
       debugPrint('[YouTubeAudioService] VISIONOS attempt failed for $videoId: $e');
     }
 
-    // Fallback attempt 1: androidSdkless client (must pass byte-range readability check)
-    try {
-      final manifest = await _fetchManifest(
-        videoId,
-        [kAndroidSdklessClient],
-        const Duration(seconds: 6),
-      );
-      final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
-      if (streamUrl != null && streamUrl.isNotEmpty) {
-        final readable = await _validateFallbackStreamUrl(
-          streamUrl,
-          userAgent: kYouTubeAndroidUserAgent,
-          clientName: 'ANDROID_SDKLESS',
-        );
-        if (readable) {
-          debugPrint('[YouTubeAudioService] Resolved readable stream via androidSdkless for $videoId');
-          _cacheUrl(
-            videoId,
-            streamUrl,
-            userAgent: kYouTubeAndroidUserAgent,
-            clientName: 'ANDROID_SDKLESS',
-          );
-          return ResolvedYouTubeStream(
-            url: streamUrl,
-            userAgent: kYouTubeAndroidUserAgent,
-            clientName: 'ANDROID_SDKLESS',
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('[YouTubeAudioService] androidSdkless attempt failed for $videoId: $e');
-    }
+    // Fallback clients (each must pass byte-range readability check)
+    final fallbackAttempts = <(List<YoutubeApiClient>?, String, String?, Duration)>[
+      ([kAndroidSdklessClient], 'ANDROID_SDKLESS', kYouTubeAndroidUserAgent, const Duration(seconds: 5)),
+      ([YoutubeApiClient.androidVr], 'ANDROID_VR', kYouTubeAndroidUserAgent, const Duration(seconds: 5)),
+      ([YoutubeApiClient.ios], 'IOS', kYouTubeIosUserAgent, const Duration(seconds: 5)),
+      (null, 'DEFAULT_MANIFEST', null, const Duration(seconds: 5)),
+    ];
 
-    // Fallback attempt 2: default getManifest client chain (must pass byte-range readability check)
-    try {
-      final manifest = await _fetchManifest(
+    for (final attempt in fallbackAttempts) {
+      final fallback = await _tryFallbackClient(
         videoId,
-        null,
-        const Duration(seconds: 6),
+        ytClients: attempt.$1,
+        clientName: attempt.$2,
+        explicitUserAgent: attempt.$3,
+        timeout: attempt.$4,
       );
-      final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
-      if (streamUrl != null && streamUrl.isNotEmpty) {
-        const fallbackUa = kYouTubeAndroidUserAgent;
-        final readable = await _validateFallbackStreamUrl(
-          streamUrl,
-          userAgent: fallbackUa,
-          clientName: 'DEFAULT_MANIFEST',
-        );
-        if (readable) {
-          debugPrint('[YouTubeAudioService] Resolved readable stream via default manifest for $videoId');
-          _cacheUrl(
-            videoId,
-            streamUrl,
-            userAgent: fallbackUa,
-            clientName: 'DEFAULT_MANIFEST',
-          );
-          return ResolvedYouTubeStream(
-            url: streamUrl,
-            userAgent: fallbackUa,
-            clientName: 'DEFAULT_MANIFEST',
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('[YouTubeAudioService] Default getManifest failed for $videoId: $e');
+      if (fallback != null) return fallback;
     }
 
     debugPrint('[YouTubeAudioService] Stream resolution failed for $videoId');
     return null;
+  }
+
+  Future<ResolvedYouTubeStream?> _tryFallbackClient(
+    String videoId, {
+    required List<YoutubeApiClient>? ytClients,
+    required String clientName,
+    required Duration timeout,
+    String? explicitUserAgent,
+  }) async {
+    try {
+      final manifest = await _fetchManifest(videoId, ytClients, timeout);
+      final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
+      if (streamUrl == null || streamUrl.isEmpty) return null;
+
+      final ua = explicitUserAgent ?? inferUserAgentForUrl(streamUrl);
+      final readable = await _validateFallbackStreamUrl(
+        streamUrl,
+        userAgent: ua,
+        clientName: clientName,
+      );
+      if (!readable) return null;
+
+      debugPrint('[YouTubeAudioService] Resolved readable stream via $clientName for $videoId');
+      _cacheUrl(
+        videoId,
+        streamUrl,
+        userAgent: ua,
+        clientName: clientName,
+      );
+      return ResolvedYouTubeStream(
+        url: streamUrl,
+        userAgent: ua,
+        clientName: clientName,
+      );
+    } catch (e) {
+      debugPrint('[YouTubeAudioService] $clientName attempt failed for $videoId: $e');
+      return null;
+    }
   }
 
   String? _selectBestAudioUrl(StreamManifest manifest) {

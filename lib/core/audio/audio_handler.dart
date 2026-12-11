@@ -1493,6 +1493,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         excludedIds.add(failedVideoId);
         audioService.markVideoFailed(failedVideoId);
         _sourceResolver.markVideoFailed(failedVideoId);
+        _resolvedVideoIdByTrackId.removeWhere((_, id) => id == failedVideoId);
       }
       if (rawT.isEmpty) return null;
       for (var attempt = 0; attempt < 2; attempt++) {
@@ -1549,8 +1550,21 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         '[AudioHandler] Loading YouTube track: videoId=$videoId ("${track.title}", token=$token)');
 
     PlaybackDiagnostics().recordStreamResolutionStart(track.id);
-    ResolvedYouTubeStream? resolved = await audioService.getAudioStream(
+    ResolvedYouTubeStream? resolved;
+    var usedAlternateOnRetry = false;
+    if (audioService.isVideoRecentlyFailed(videoId)) {
+      final altOnRetry = await findAndResolveAlternate(failedVideoId: videoId);
+      if (token != _activeLoadToken) return;
+      if (altOnRetry != null) {
+        videoId = altOnRetry.videoId;
+        resolved = altOnRetry.stream;
+        usedAlternateOnRetry = true;
+      }
+    }
+
+    resolved ??= await audioService.getAudioStream(
       videoId,
+      forceRefresh: audioService.isVideoRecentlyFailed(videoId),
       title: track.title,
       artist: track.artist,
     );
@@ -1594,9 +1608,10 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       }
     }
 
-    if (resolved == null ||
-        resolved.url.isEmpty ||
-        !audioService.isUrlValid(resolved.url)) {
+    if (!usedAlternateOnRetry &&
+        (resolved == null ||
+            resolved.url.isEmpty ||
+            !audioService.isUrlValid(resolved.url))) {
       final alt = await findAndResolveAlternate(failedVideoId: videoId);
       if (token != _activeLoadToken) return;
       if (alt != null) {
