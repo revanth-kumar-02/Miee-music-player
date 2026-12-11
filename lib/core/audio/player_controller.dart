@@ -863,6 +863,23 @@ class PlayerController extends StateNotifier<PlaybackState> {
               tArtistNorm != currentArtistNorm) {
             continue;
           }
+          if (tBaseTitle.length >= 4 &&
+              _queueManager.queue.any((q) =>
+                  SearchDeduplicator.normalizeBaseTitle(
+                    q.title,
+                    rawTitle: (q is Track) ? q.rawTitle : q.title,
+                    artist: q.artist,
+                  ).toLowerCase().trim() ==
+                  tBaseTitle) ||
+              freshTracks.any((f) =>
+                  SearchDeduplicator.normalizeBaseTitle(
+                    f.title,
+                    rawTitle: (f is Track) ? f.rawTitle : f.title,
+                    artist: f.artist,
+                  ).toLowerCase().trim() ==
+                  tBaseTitle)) {
+            continue;
+          }
 
           currentNormIds.add(normId);
           currentKeys.add(recKey);
