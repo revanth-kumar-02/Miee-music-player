@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/network_request_coordinator.dart';
 import '../../../shared/models/music_item.dart';
@@ -1230,6 +1231,7 @@ class RecommendationService {
     // If no genuinely related tracks are available, return empty list leaving queue untouched.
     if (upcoming.isEmpty) return const [];
 
+    upcoming.shuffle(Random());
     return upcoming;
   }
 
