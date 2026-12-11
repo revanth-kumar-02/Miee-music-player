@@ -1,11 +1,14 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_shadows.dart';
 import '../../app/theme/app_spacing.dart';
+import '../../features/profile/presentation/profile_controller.dart';
+import '../../features/profile/providers/profile_providers.dart';
 import 'profile_avatar.dart';
 
 /// The canonical Stitch Miee wordmark with the signature crimson dot (`miee.`).
@@ -255,14 +258,31 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
         Padding(
           padding: const EdgeInsets.only(right: 16),
           child: Center(
-            child: ProfileAvatar(
-              size: 30.0,
-              onTap: () {
-                try {
-                  context.push('/settings');
-                } catch (_) {
-                  context.go('/settings');
-                }
+            child: Consumer(
+              builder: (context, ref, _) {
+                final userProfile = ref.watch(currentUserProfileProvider);
+                final localProfile = ref.watch(profileProvider);
+                final avatarUrl =
+                    (userProfile?.avatarUrl?.trim().isNotEmpty == true)
+                        ? userProfile!.avatarUrl
+                        : (localProfile.profilePicturePath?.trim().isNotEmpty ==
+                                true
+                            ? localProfile.profilePicturePath
+                            : null);
+                final displayName =
+                    userProfile?.displayName ?? localProfile.displayName;
+                return ProfileAvatar(
+                  imageUrl: avatarUrl,
+                  fallbackInitials: displayName,
+                  size: 36.0,
+                  onTap: () {
+                    try {
+                      context.push('/settings');
+                    } catch (_) {
+                      context.go('/settings');
+                    }
+                  },
+                );
               },
             ),
           ),
