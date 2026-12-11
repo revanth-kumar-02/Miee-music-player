@@ -354,11 +354,24 @@ class LrclibLyricsRepository implements LyricsRepository {
 
       final lyricLines = <LyricLine>[];
       for (final caption in captionTrack.captions) {
-        final text = caption.text.trim();
-        if (text.isEmpty || text == '♪' || text == '[Music]') continue;
+        var text = caption.text.replaceAll('\n', ' ').trim();
+        text = text
+            .replaceAll(RegExp(r'>>\s*'), '')
+            .replaceAll(
+              RegExp(r'\[(பாடுதல்|singing|applause|laughter)\]',
+                  caseSensitive: false),
+              '',
+            )
+            .replaceAll(
+              RegExp(r'\[(இசை|music|instrumental)\]', caseSensitive: false),
+              '♪',
+            )
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (text.isEmpty) continue;
         lyricLines.add(LyricLine(
           time: caption.offset,
-          text: text.replaceAll('\n', ' ').trim(),
+          text: text,
         ));
       }
 
