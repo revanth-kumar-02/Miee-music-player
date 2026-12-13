@@ -548,9 +548,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     ),
                     AppSpacing.heightXs,
                     Text(
-                      artist.fanCount > 0
-                          ? '${_formatNumber(artist.fanCount)} fans · ${tracks.length} tracks available'
-                          : '${tracks.length} tracks available',
+                      '${tracks.length} tracks available',
                       style: AppTypography.labelMedium.copyWith(
                         color: mutedColor,
                       ),

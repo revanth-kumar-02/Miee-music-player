@@ -652,9 +652,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                   Text(
                     artist.languages.isNotEmpty
                         ? artist.languages.take(2).join(' · ')
-                        : (artist.fanCount > 0
-                            ? '${(artist.fanCount / 1000).toStringAsFixed(0)}k fans'
-                            : 'Artist'),
+                        : 'Artist',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,

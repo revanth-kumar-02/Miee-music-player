@@ -614,7 +614,7 @@ class PlayerPage extends ConsumerWidget {
       return segments.join(' — ');
     }
     if (artist.fanCount > 0) {
-      return 'Over ${_formatFanCount(artist.fanCount)} fans on streaming platforms worldwide.';
+      return 'Verified artist on Miee.';
     }
     return 'Featured artist on Miee.';
   }

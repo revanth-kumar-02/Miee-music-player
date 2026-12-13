@@ -132,9 +132,7 @@ class _DesktopArtistProfileViewState
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          artist.fanCount > 0
-                              ? '${_formatCount(artist.fanCount)} fans • ${tracks.length} tracks'
-                              : '${tracks.length} tracks',
+                              '${tracks.length} tracks',
                           style: MidnightVelvetTokens.fontBodyMedium.copyWith(
                             color: MidnightVelvetTokens.textSecondary,
                           ),

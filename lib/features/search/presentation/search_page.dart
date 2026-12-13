@@ -1346,9 +1346,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               matchingArtist != null) ...[
             _buildTopResultCard(
               name: matchingArtist.name,
-              subtitle: matchingArtist.fanCount > 0
-                  ? '${_formatNumber(matchingArtist.fanCount)} fans'
-                  : 'Artist',
+              subtitle: 'Artist',
               imageUrl: matchingArtist.imageUrl,
               onTap: () => _navigateToArtist(context, matchingArtist),
               onPlay: () {
@@ -1861,9 +1859,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
             const SizedBox(height: 2),
             Text(
-              artist.fanCount > 0
-                  ? '${_formatNumber(artist.fanCount)} fans'
-                  : 'Artist',
+              'Artist',
               style: GoogleFonts.geist(
                 fontSize: 11,
                 color: AppColors.mutedMauve,
@@ -1944,16 +1940,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             ),
                           ),
                         ),
-                        if (artist.fanCount > 0) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '·  ${_formatNumber(artist.fanCount)} fans',
-                            style: GoogleFonts.geist(
-                              fontSize: 12,
-                              color: AppColors.mutedMauve,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ],
