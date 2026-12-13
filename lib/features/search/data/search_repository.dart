@@ -158,8 +158,13 @@ class SearchRepository {
   }) async {
     final clean = _normalizeWhitespace(query);
     if (clean.isEmpty || (cancelToken?.isCancelled ?? false)) return const [];
-    final langKey = preferredLanguages.map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).join(',');
-    final cacheKey = langKey.isEmpty ? clean.toLowerCase() : '${clean.toLowerCase()}::$langKey';
+    final langKey = preferredLanguages
+        .map((l) => l.trim().toLowerCase())
+        .where((l) => l.isNotEmpty)
+        .join(',');
+    final cacheKey = langKey.isEmpty
+        ? clean.toLowerCase()
+        : '${clean.toLowerCase()}::$langKey';
 
     // 1. Check in-memory cache
     if (_searchCache.containsKey(cacheKey)) {
@@ -196,7 +201,8 @@ class SearchRepository {
       _inFlightPartialResults[cacheKey] = partial;
       final callbacks = _inFlightPartialCallbacks[cacheKey];
       if (callbacks != null) {
-        for (final cb in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
+        for (final cb
+            in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
           cb(partial);
         }
       }
@@ -246,14 +252,18 @@ class SearchRepository {
     // Launch all discovery sources in parallel so fast iTunes results emit
     // immediately (~150-250ms) and YouTube results never wait behind MusicBrainz 503s.
     final curatedTarget = DeezerArtistRepository.findCuratedByName(clean)?.name;
+    final isDescriptive =
+        QueryRelevanceEvaluator.isDescriptiveMusicQuery(clean);
 
-    final itunesFuture = itunesMetadataService
-        .searchSongs(clean, limit: 15)
-        .timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => <ItunesSong>[],
-        )
-        .catchError((_) => <ItunesSong>[]);
+    final itunesFuture = isDescriptive
+        ? Future<List<ItunesSong>>.value(const <ItunesSong>[])
+        : itunesMetadataService
+            .searchSongs(clean, limit: 15)
+            .timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => <ItunesSong>[],
+            )
+            .catchError((_) => <ItunesSong>[]);
     final ytFuture = youtubeRepository
         .search(clean)
         .timeout(
@@ -310,7 +320,8 @@ class SearchRepository {
       }));
     }
 
-    final discovery = await Future.wait([itunesFuture, artistsFuture, ytFuture]);
+    final discovery =
+        await Future.wait([itunesFuture, artistsFuture, ytFuture]);
     if (cancelToken?.isCancelled ?? false) return const [];
 
     final itunesSongs = List<ItunesSong>.from(discovery[0] as List<ItunesSong>);
@@ -335,12 +346,15 @@ class SearchRepository {
         QueryRelevanceEvaluator.detectTargetedArtist(clean, artists);
     final coreEntity = QueryRelevanceEvaluator.extractCoreEntity(clean);
     final coreLower = coreEntity.toLowerCase();
-    final isCollectionOrMovie = QueryRelevanceEvaluator.isCollectionQuery(clean);
+    final isCollectionOrMovie =
+        QueryRelevanceEvaluator.isCollectionQuery(clean);
 
     // Bridge album tracks for targeted artist queries OR movie/album/soundtrack queries
-    if (targetedArtist != null ||
-        isCollectionOrMovie ||
-        (coreLower.length >= 3 && itunesSongs.length < 5)) {
+    // (never for descriptive mood/genre/chart queries).
+    if (!isDescriptive &&
+        (targetedArtist != null ||
+            isCollectionOrMovie ||
+            (coreLower.length >= 3 && itunesSongs.length < 5))) {
       final albums = await albumsFuture.timeout(
         const Duration(milliseconds: 1200),
         onTimeout: () => <ArtistAlbum>[],
@@ -536,8 +550,8 @@ class SearchRepository {
             lacksFullMatch) {
           final validSupplemental = ytVideos
               .where((yt) {
-                if (!MusicResultClassifier.isValidMusicTrack(yt,
-                    query: clean)) return false;
+                if (!MusicResultClassifier.isValidMusicTrack(yt, query: clean))
+                  return false;
                 if (!QueryRelevanceEvaluator.isCandidateRelevant(
                   yt,
                   query: clean,
@@ -608,8 +622,8 @@ class SearchRepository {
     final ranked = _filterToRealSongs(
       SearchDeduplicator.deduplicateAndRank(
         rawVideos
-            .where(
-                (yt) => MusicResultClassifier.isValidMusicTrack(yt, query: clean))
+            .where((yt) =>
+                MusicResultClassifier.isValidMusicTrack(yt, query: clean))
             .where((yt) => QueryRelevanceEvaluator.isCandidateRelevant(
                   yt,
                   query: clean,
@@ -617,7 +631,8 @@ class SearchRepository {
                 ))
             .toList(),
         query: clean,
-        config: config ?? const SearchRankingConfig(filterDerivativeEdits: true),
+        config:
+            config ?? const SearchRankingConfig(filterDerivativeEdits: true),
       ),
       query: clean,
       prominentArtists: artists,
@@ -700,7 +715,8 @@ class SearchRepository {
       ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
       final langHaystack =
           '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
-      final langMatch = langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
+      final langMatch =
+          langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
       final normArtist = (v.canonicalArtist ?? v.channelTitle)
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9]'), '');
@@ -721,7 +737,8 @@ class SearchRepository {
       for (final v in deduped) {
         final langHaystack =
             '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
-        final langMatch = langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
+        final langMatch =
+            langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
         if (langMatch.isNotEmpty && prefSet.contains(langMatch)) {
           preferred.add(v);
         } else {
@@ -733,6 +750,37 @@ class SearchRepository {
           ..clear()
           ..addAll(preferred)
           ..addAll(others);
+      }
+    }
+
+    if (QueryRelevanceEvaluator.isDescriptiveMusicQuery(query) &&
+        deduped.length > 1) {
+      final albumCounts = <String, int>{};
+      final artistCounts = <String, int>{};
+      final diverse = <YouTubeVideo>[];
+      for (final v in deduped) {
+        final albumKey = (v.albumName ?? '')
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]'), '');
+        final artistKey = (v.canonicalArtist ?? v.channelTitle)
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]'), '');
+        if (albumKey.isNotEmpty && (albumCounts[albumKey] ?? 0) >= 2) {
+          continue;
+        }
+        if (artistKey.isNotEmpty && (artistCounts[artistKey] ?? 0) >= 2) {
+          continue;
+        }
+        if (albumKey.isNotEmpty) {
+          albumCounts[albumKey] = (albumCounts[albumKey] ?? 0) + 1;
+        }
+        if (artistKey.isNotEmpty) {
+          artistCounts[artistKey] = (artistCounts[artistKey] ?? 0) + 1;
+        }
+        diverse.add(v);
+      }
+      if (diverse.isNotEmpty) {
+        return diverse;
       }
     }
 
@@ -756,12 +804,11 @@ class SearchRepository {
         ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
         final filtered = deduped.where((v) {
           final art = (v.canonicalArtist ?? v.channelTitle).trim();
-          final isProminent =
-              DeezerArtistRepository.findCuratedByName(art) != null ||
-                  prominentArtists.any((pa) =>
-                      pa.fanCount >= 50000 &&
-                      QueryRelevanceEvaluator.matchesCreditedArtist(
-                          art, pa.name));
+          final isProminent = DeezerArtistRepository.findCuratedByName(art) !=
+                  null ||
+              prominentArtists.any((pa) =>
+                  pa.fanCount >= 50000 &&
+                  QueryRelevanceEvaluator.matchesCreditedArtist(art, pa.name));
           if (isProminent) return true;
           final vBase = SearchDeduplicator.normalizeBaseTitle(
             v.canonicalTitle ?? v.title,
@@ -1030,7 +1077,8 @@ class SearchRepository {
       altIds.putIfAbsent(secondary.resolvedProvider, () => secondary.id);
     }
 
-    final mergedGenres = <String>{...primary.genres, ...secondary.genres}.toList();
+    final mergedGenres =
+        <String>{...primary.genres, ...secondary.genres}.toList();
     final mergedLanguages =
         <String>{...primary.languages, ...secondary.languages}.toList();
 
@@ -1091,7 +1139,8 @@ class SearchRepository {
           languages: curated.languages.isNotEmpty
               ? curated.languages
               : effective.languages,
-          fanCount: curated.fanCount > 0 ? curated.fanCount : effective.fanCount,
+          fanCount:
+              curated.fanCount > 0 ? curated.fanCount : effective.fanCount,
           verified: true,
         );
       }
@@ -1112,7 +1161,8 @@ class SearchRepository {
         effective.copyWith(
           alternateProviderIds: {
             ...effective.alternateProviderIds,
-            if (effective.id.isNotEmpty) effective.resolvedProvider: effective.id,
+            if (effective.id.isNotEmpty)
+              effective.resolvedProvider: effective.id,
           },
         ),
       );
@@ -1276,7 +1326,8 @@ class SearchRepository {
     // 1. Direct Apple iTunes Album Search for verified studio releases,
     // strictly filtered for category-aware album relevance.
     try {
-      final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(cleanQuery);
+      final coreAlbumQuery =
+          QueryRelevanceEvaluator.extractCoreEntity(cleanQuery);
       final itunesAlbums = await itunesMetadataService.searchAlbums(
         coreAlbumQuery.isNotEmpty ? coreAlbumQuery : cleanQuery,
         limit: 6,

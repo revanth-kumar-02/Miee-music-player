@@ -76,6 +76,118 @@ class QueryRelevanceEvaluator {
     'japanese',
   };
 
+  static const Set<String> _descriptiveTokens = {
+    'trending',
+    'latest',
+    'new',
+    'top',
+    'popular',
+    'viral',
+    'chart',
+    'charts',
+    'hit',
+    'hits',
+    'acoustic',
+    'unplugged',
+    'lofi',
+    'chill',
+    'chillout',
+    'beats',
+    'melody',
+    'melodies',
+    'romantic',
+    'love',
+    'sad',
+    'party',
+    'dance',
+    'workout',
+    'gym',
+    'study',
+    'sleep',
+    'focus',
+    'relax',
+    'relaxing',
+    'ambient',
+    'instrumental',
+    'pop',
+    'rock',
+    'jazz',
+    'classical',
+    'indie',
+    'folk',
+    'hiphop',
+    'rap',
+    'electronic',
+    'edm',
+    'devotional',
+    'bhajan',
+    'sufi',
+    'retro',
+    'evergreen',
+    'mashup',
+    'vibes',
+    'international',
+    'global',
+  };
+
+  static const Set<String> _descriptiveLanguageTokens = {
+    'tamil',
+    'hindi',
+    'english',
+    'telugu',
+    'malayalam',
+    'kannada',
+    'punjabi',
+    'bengali',
+    'marathi',
+  };
+
+  static const Set<String> _descriptiveSuffixTokens = {
+    'songs',
+    'song',
+    'tracks',
+    'track',
+    'music',
+    'mix',
+  };
+
+  /// Returns true when [query] is a descriptive genre/mood/chart/activity
+  /// music search (e.g. "Trending Hit Songs", "Chill Lofi Beats",
+  /// "Tamil Melody Songs") rather than a specific song, artist, or movie.
+  static bool isDescriptiveMusicQuery(String query) {
+    final lower = query.trim().toLowerCase();
+    if (lower.isEmpty) return false;
+    final tokens = _tokenize(lower);
+    if (tokens.length < 2) return false;
+
+    const movieOrAlbumMarkers = {
+      'movie',
+      'movies',
+      'soundtrack',
+      'ost',
+      'bgm',
+      'album',
+      'from',
+    };
+    if (tokens.any(movieOrAlbumMarkers.contains)) return false;
+
+    bool hasDescriptor = false;
+    for (final t in tokens) {
+      if (_descriptiveTokens.contains(t)) {
+        hasDescriptor = true;
+        continue;
+      }
+      if (_descriptiveLanguageTokens.contains(t) ||
+          _descriptiveSuffixTokens.contains(t) ||
+          RegExp(r'^(19|20)\d{2}$').hasMatch(t)) {
+        continue;
+      }
+      // Contains a specific entity/artist/title token (e.g. "anirudh", "scene")
+      return false;
+    }
+    return hasDescriptor;
+  }
+
   /// Detects whether the query has collection / jukebox / discography intent.
   static bool isCollectionQuery(String query) {
     final lower = query.toLowerCase();
@@ -354,6 +466,10 @@ class QueryRelevanceEvaluator {
     final cleanQuery = query.trim().toLowerCase();
     if (cleanQuery.isEmpty) return true;
 
+    if (isDescriptiveMusicQuery(cleanQuery)) {
+      return candidate.title.trim().isNotEmpty;
+    }
+
     final queryTokens = _tokenize(cleanQuery);
     if (queryTokens.isEmpty) return true;
 
@@ -490,7 +606,8 @@ class QueryRelevanceEvaluator {
     QueryIntent? intent,
     String? expectedArtist,
   }) {
-    final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    final cleanQuery =
+        query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
     final queryTokens = _tokenize(cleanQuery)
         .where((t) => !collectionStopWords.contains(t))
         .toList();
@@ -522,7 +639,9 @@ class QueryRelevanceEvaluator {
                 ? 'full_token_coverage'
                 : 'partial_token_match'));
     final score = accepted
-        ? (title.toLowerCase() == cleanQuery ? 100.0 : 50.0 + matched.length * 15.0)
+        ? (title.toLowerCase() == cleanQuery
+            ? 100.0
+            : 50.0 + matched.length * 15.0)
         : 0.0;
     final reason = accepted
         ? null
@@ -567,9 +686,11 @@ class QueryRelevanceEvaluator {
     String? targetedArtist,
     List<String> matchedSongAlbums = const [],
   }) {
-    final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    final cleanQuery =
+        query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
     if (cleanQuery.isEmpty) {
-      return const RelevanceEvaluation(accepted: true, matchType: 'empty_query');
+      return const RelevanceEvaluation(
+          accepted: true, matchType: 'empty_query');
     }
 
     final coreQuery = extractCoreEntity(cleanQuery);
@@ -660,6 +781,10 @@ class QueryRelevanceEvaluator {
   }) {
     final cleanQuery = query.trim().toLowerCase();
     if (cleanQuery.isEmpty) return true;
+
+    if (isDescriptiveMusicQuery(cleanQuery)) {
+      return candidate.title.trim().isNotEmpty;
+    }
     final queryTokens = _tokenize(cleanQuery);
     final coreTokens =
         queryTokens.where((t) => !collectionStopWords.contains(t)).toList();
