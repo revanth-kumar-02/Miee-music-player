@@ -419,8 +419,7 @@ class MusicResultClassifier {
     // Check episodic regex (e.g. "Ep 12", "Ep. 45", "Episode 10", or long "Part 1")
     final episodeRegex =
         RegExp(r'\b(ep|episode)\.?\s*#?\s*\d+\b', caseSensitive: false);
-    final longPartRegex =
-        RegExp(r'\bpart\s+[1-9]\d*\b', caseSensitive: false);
+    final longPartRegex = RegExp(r'\bpart\s+[1-9]\d*\b', caseSensitive: false);
     if ((episodeRegex.hasMatch(rawTitle) ||
             (_parseDurationSeconds(video.duration) > 360 &&
                 longPartRegex.hasMatch(rawTitle))) &&
@@ -429,6 +428,28 @@ class MusicResultClassifier {
         MusicTrackConfidence.rejected,
         false,
         'Episodic numbering indicates non-music show/series',
+        0,
+      );
+    }
+
+    // B.2. Generic placeholder / clickbait spam uploads without recording identity
+    final genericPlaceholderRegex = RegExp(
+      r'^(new|latest|trending|top|viral|best)\s+(song|songs|music|track|tracks|hits|hit)(\s+(19|20)\d{2})?$',
+      caseSensitive: false,
+    );
+    final hasVerifiedIdentity = video.metadataProvider == 'itunes' ||
+        video.metadataProvider == 'musicbrainz' ||
+        (video.albumName != null && video.albumName!.trim().isNotEmpty) ||
+        (video.canonicalArtist != null &&
+            video.canonicalArtist!.trim().isNotEmpty) ||
+        channelLower.endsWith(' - topic') ||
+        channelLower.contains('vevo');
+    if (!hasVerifiedIdentity &&
+        genericPlaceholderRegex.hasMatch(rawTitle.trim())) {
+      return makeVerdict(
+        MusicTrackConfidence.rejected,
+        false,
+        'Generic placeholder upload without recording identity',
         0,
       );
     }
@@ -2302,8 +2323,7 @@ class MusicResultClassifier {
             matchType: 'rejected',
             score: 0.0,
             accepted: false,
-            rejectionReason:
-                'ambiguous_single_token_playlist_lacks_music_cues',
+            rejectionReason: 'ambiguous_single_token_playlist_lacks_music_cues',
           ),
         );
         continue;

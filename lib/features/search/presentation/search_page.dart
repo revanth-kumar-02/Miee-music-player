@@ -85,9 +85,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     setState(() {
       _searchQuery = nextText;
     });
-    ref
-        .read(searchNotifierProvider.notifier)
-        .updateQuery(nextText);
+    ref.read(searchNotifierProvider.notifier).updateQuery(nextText);
   }
 
   void _handleSearchSubmit(String query) {
@@ -571,8 +569,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Charts (Electric Cobalt)
             Expanded(
               child: GestureDetector(
-                onTap: () =>
-                    _applyHistoryQuery('Trending Hit Songs', filter: 'Songs'),
+                onTap: () => context.push('/discover/charts'),
                 child: Container(
                   height: 76,
                   padding:
@@ -614,8 +611,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // New Releases (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () =>
-                    _applyHistoryQuery('Latest Hit Songs', filter: 'Songs'),
+                onTap: () => context.push('/discover/newReleases'),
                 child: Container(
                   height: 76,
                   padding:
@@ -657,9 +653,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Genres (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () => _applyHistoryQuery(
-                    'Acoustic Unplugged Songs',
-                    filter: 'Songs'),
+                onTap: () => context.push('/discover/acoustic'),
                 child: Container(
                   height: 76,
                   padding:
@@ -694,8 +688,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             // Moods (Pale Concrete)
             Expanded(
               child: GestureDetector(
-                onTap: () =>
-                    _applyHistoryQuery('Chill Lofi Beats', filter: 'Songs'),
+                onTap: () => context.push('/discover/moods'),
                 child: Container(
                   height: 76,
                   padding:

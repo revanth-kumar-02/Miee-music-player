@@ -11,6 +11,8 @@ import '../../features/profile/providers/profile_providers.dart';
 import '../../features/splash/presentation/splash_page.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/search/presentation/search_page.dart';
+import '../../features/recommendations/domain/discover_category.dart';
+import '../../features/recommendations/presentation/discover_feed_page.dart';
 import '../../features/player/presentation/player_page.dart';
 import '../../features/queue/presentation/queue_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
@@ -85,7 +87,8 @@ class AppRouterNotifier extends ChangeNotifier {
     // If Supabase is not configured, allow guest access to all music features
     if (authUser == null) {
       if (!SupabaseConfig.hasActiveSupabase) return null;
-      if (isGoingToLogin || isGoingToRegister || isGoingToOnboarding) return null;
+      if (isGoingToLogin || isGoingToRegister || isGoingToOnboarding)
+        return null;
       return '/login';
     }
 
@@ -227,13 +230,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SearchPage(),
           ),
           GoRoute(
+            path: '/discover/:category',
+            builder: (context, state) {
+              final id = state.pathParameters['category'] ?? 'charts';
+              return DiscoverFeedPage(
+                category: DiscoverCategory.fromId(id),
+              );
+            },
+          ),
+          GoRoute(
             path: '/playlists',
             pageBuilder: (context, state) => CustomTransitionPage<void>(
               key: state.pageKey,
               child: const PlaylistsPage(),
               transitionDuration: const Duration(milliseconds: 350),
               reverseTransitionDuration: const Duration(milliseconds: 300),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(
                     Tween<Offset>(
@@ -257,7 +270,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               child: const LocalSongsPage(),
               transitionDuration: const Duration(milliseconds: 350),
               reverseTransitionDuration: const Duration(milliseconds: 300),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(
                     Tween<Offset>(
@@ -277,7 +291,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               child: const LikedSongsPage(),
               transitionDuration: const Duration(milliseconds: 350),
               reverseTransitionDuration: const Duration(milliseconds: 300),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(
                     Tween<Offset>(
@@ -299,7 +314,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 child: PlaylistDetailPage(playlistId: id),
                 transitionDuration: const Duration(milliseconds: 350),
                 reverseTransitionDuration: const Duration(milliseconds: 300),
-                transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
                   return SlideTransition(
                     position: animation.drive(
                       Tween<Offset>(
@@ -326,7 +342,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ),
                 transitionDuration: const Duration(milliseconds: 350),
                 reverseTransitionDuration: const Duration(milliseconds: 300),
-                transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
                   return SlideTransition(
                     position: animation.drive(
                       Tween<Offset>(
@@ -347,7 +364,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               child: const ProfilePage(),
               transitionDuration: const Duration(milliseconds: 350),
               reverseTransitionDuration: const Duration(milliseconds: 300),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
                 return SlideTransition(
                   position: animation.drive(
                     Tween<Offset>(

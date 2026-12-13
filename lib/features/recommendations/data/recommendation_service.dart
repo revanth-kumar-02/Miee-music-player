@@ -19,8 +19,16 @@ import '../../../core/audio/queue_diagnostics.dart';
 import 'taste_profile_repository.dart';
 import 'trending_music_service.dart';
 import '../domain/candidate_ranker.dart';
+import '../domain/discover_category.dart';
 import '../domain/music_language_service.dart';
 import '../domain/user_taste_profile.dart';
+
+class _CachedDiscoverFeed {
+  final DiscoverFeedPageResult result;
+  final DateTime timestamp;
+  const _CachedDiscoverFeed(this.result, this.timestamp);
+  bool isExpired(Duration ttl) => DateTime.now().difference(timestamp) > ttl;
+}
 
 class RecommendationSections {
   final List<ArtistSummary> favoriteArtists;
@@ -1128,7 +1136,8 @@ class RecommendationService {
         }
       }
     } on TimeoutException catch (e) {
-      debugPrint('[RecommendationService] Upcoming queue expansion timed out: $e');
+      debugPrint(
+          '[RecommendationService] Upcoming queue expansion timed out: $e');
     } catch (e) {
       debugPrint('[RecommendationService] Upcoming queue expansion error: $e');
     }
@@ -1252,6 +1261,258 @@ class RecommendationService {
         result.add(artist.trim());
       }
     }
+    return result;
+  }
+
+  final Map<String, _CachedDiscoverFeed> _discoverCache = {};
+  final Map<String, Future<DiscoverFeedPageResult>> _inFlightDiscover = {};
+
+  /// Clears cached discover pages (e.g. when user language/artist preferences change).
+  void invalidateDiscoverCache() {
+    _discoverCache.clear();
+  }
+
+  /// Builds up to 3 bounded, preference-aware queries for a discover feed request.
+  @visibleForTesting
+  static List<String> buildDiscoverQueries(DiscoverFeedRequest request) {
+    final langs = request.preferredLanguages
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    final artists = request.favouriteArtistNames
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty)
+        .toList();
+    final sub = (request.subcategory ?? '').trim();
+    final queries = <String>[];
+
+    switch (request.category) {
+      case DiscoverCategory.charts:
+        for (final lang in langs.take(2)) {
+          queries.add('$lang top hit songs');
+        }
+        if (artists.isNotEmpty && queries.length < 3) {
+          queries.add('${artists.first} hit songs');
+        }
+        if (queries.isEmpty) {
+          queries.add('trending hit songs');
+          queries.add('popular music hits');
+        }
+      case DiscoverCategory.newReleases:
+        for (final artist in artists.take(2)) {
+          queries.add('$artist latest songs');
+        }
+        for (final lang in langs.take(3 - queries.length)) {
+          queries.add('$lang new songs');
+        }
+        if (queries.isEmpty) {
+          queries.add('latest hit songs');
+          queries.add('new music releases');
+        }
+      case DiscoverCategory.acoustic:
+        final moodTerm =
+            sub.isNotEmpty ? sub.toLowerCase() : 'acoustic unplugged';
+        for (final lang in langs.take(2)) {
+          queries.add('$lang $moodTerm songs');
+        }
+        if (artists.isNotEmpty && queries.length < 3) {
+          queries.add('${artists.first} unplugged songs');
+        }
+        if (queries.isEmpty) {
+          queries.add('acoustic unplugged songs');
+          queries.add('acoustic guitar cover songs');
+        }
+      case DiscoverCategory.moods:
+        final moodTerm = sub.isNotEmpty ? sub.toLowerCase() : 'chill';
+        for (final lang in langs.take(2)) {
+          queries.add('$lang $moodTerm songs');
+        }
+        if (artists.isNotEmpty && queries.length < 3) {
+          queries.add('${artists.first} $moodTerm songs');
+        }
+        if (queries.isEmpty || moodTerm == 'lo-fi' || moodTerm == 'chill') {
+          if (queries.length < 3) {
+            queries.add('$moodTerm lofi beats');
+          }
+        }
+    }
+
+    return queries.take(3).toList();
+  }
+
+  /// Deterministic, transparent scoring for Browse/Discover candidates.
+  @visibleForTesting
+  static double scoreDiscoverCandidate(
+    Track track, {
+    required DiscoverFeedRequest request,
+  }) {
+    double score = 50.0;
+    final langs = request.preferredLanguages
+        .map((l) => l.trim().toLowerCase())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    final artistsNorm = request.favouriteArtistNames
+        .map(SearchDeduplicator.normalizeArtist)
+        .where((a) => a.isNotEmpty)
+        .toSet();
+
+    final rawTitle = track.rawTitle ?? track.title;
+    final candLang = MusicLanguageService.detectLanguage(
+      rawTitle,
+      artist: track.artist,
+    ).toLowerCase();
+
+    if (langs.isNotEmpty && candLang != 'unknown') {
+      if (langs.contains(candLang)) {
+        score += 25.0;
+      } else {
+        score -= 30.0;
+      }
+    }
+
+    final candArtistNorm = SearchDeduplicator.normalizeArtist(track.artist);
+    if (artistsNorm
+        .any((a) => candArtistNorm.contains(a) || a.contains(candArtistNorm))) {
+      score += 20.0;
+    }
+
+    if (track.albumName != null && track.albumName!.trim().isNotEmpty) {
+      score += 8.0;
+    }
+    if (track.imageUrl.trim().isNotEmpty) {
+      score += 4.0;
+    }
+
+    return score;
+  }
+
+  /// Fetches a personalized, paginated, cached discovery feed for [request].
+  Future<DiscoverFeedPageResult> getDiscoverFeed(
+      DiscoverFeedRequest request) async {
+    final cacheKey = request.buildCacheKey();
+    if (!request.forceRefresh && _discoverCache.containsKey(cacheKey)) {
+      final cached = _discoverCache[cacheKey]!;
+      if (!cached.isExpired(request.category.cacheTtl)) {
+        return DiscoverFeedPageResult(
+          tracks: cached.result.tracks,
+          page: cached.result.page,
+          hasMore: cached.result.hasMore,
+          fromCache: true,
+        );
+      }
+    }
+
+    if (!request.forceRefresh && _inFlightDiscover.containsKey(cacheKey)) {
+      return await _inFlightDiscover[cacheKey]!;
+    }
+
+    final future = _executeDiscoverFeed(request, cacheKey);
+    _inFlightDiscover[cacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightDiscover.remove(cacheKey);
+    }
+  }
+
+  Future<DiscoverFeedPageResult> _executeDiscoverFeed(
+    DiscoverFeedRequest request,
+    String cacheKey,
+  ) async {
+    final queries = buildDiscoverQueries(request);
+    final seenIds = <String>{...request.excludeTrackIds};
+    final seenKeys = <String>{};
+    final seenBaseKeys = <String>{};
+    final collected = <({Track track, double score})>[];
+    final maxPagesToFetch = request.page == 1 ? 2 : 1;
+    var currentPage = request.page;
+    var anyPageReturned = false;
+
+    for (var attempt = 0; attempt < maxPagesToFetch; attempt++) {
+      final batches = await Future.wait<List<YouTubeVideo>>(
+        queries.map(
+          (q) => _youtubeRepo
+              .search(q, page: currentPage)
+              .timeout(const Duration(seconds: 6),
+                  onTimeout: () => <YouTubeVideo>[])
+              .catchError((_) => <YouTubeVideo>[]),
+        ),
+      );
+
+      var pageYield = 0;
+      for (final batch in batches) {
+        for (final v in batch) {
+          if (!MusicResultClassifier.isValidMusicTrack(v)) continue;
+          final track = v.toTrack();
+          final normId = _normalizeTrackId(track.id);
+          final key = SearchDeduplicator.computeRecordingKey(track);
+          final baseKey =
+              SearchDeduplicator.computeLanguageAgnosticRecordingKey(track);
+          if (seenIds.contains(normId) ||
+              seenKeys.contains(key) ||
+              seenBaseKeys.contains(baseKey)) {
+            continue;
+          }
+          final s = scoreDiscoverCandidate(track, request: request);
+          // Reject strong language mismatches when preferred languages are set
+          if (request.preferredLanguages.isNotEmpty && s < 35.0) {
+            continue;
+          }
+          seenIds.add(normId);
+          seenKeys.add(key);
+          seenBaseKeys.add(baseKey);
+          collected.add((track: track, score: s));
+          pageYield++;
+        }
+      }
+      if (pageYield > 0) anyPageReturned = true;
+      if (collected.length >= 20 || pageYield == 0) break;
+      currentPage++;
+    }
+
+    collected.sort((a, b) => b.score.compareTo(a.score));
+
+    // Apply conservative diversity caps (preserving favourite artists)
+    final favArtistsNorm = request.favouriteArtistNames
+        .map(SearchDeduplicator.normalizeArtist)
+        .where((a) => a.isNotEmpty)
+        .toSet();
+    final albumCounts = <String, int>{};
+    final artistCounts = <String, int>{};
+    final finalTracks = <MusicItem>[];
+
+    for (final entry in collected) {
+      final t = entry.track;
+      final albumKey = (t.albumName ?? '')
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final artistKey = SearchDeduplicator.normalizeArtist(t.artist);
+      final isFav = favArtistsNorm
+          .any((a) => artistKey.contains(a) || a.contains(artistKey));
+      final maxForArtist = isFav ? 4 : 3;
+
+      if (albumKey.isNotEmpty && (albumCounts[albumKey] ?? 0) >= 2) continue;
+      if (artistKey.isNotEmpty &&
+          (artistCounts[artistKey] ?? 0) >= maxForArtist) {
+        continue;
+      }
+
+      if (albumKey.isNotEmpty) {
+        albumCounts[albumKey] = (albumCounts[albumKey] ?? 0) + 1;
+      }
+      if (artistKey.isNotEmpty) {
+        artistCounts[artistKey] = (artistCounts[artistKey] ?? 0) + 1;
+      }
+      finalTracks.add(t);
+    }
+
+    final result = DiscoverFeedPageResult(
+      tracks: finalTracks,
+      page: currentPage,
+      hasMore: anyPageReturned && finalTracks.isNotEmpty,
+      fromCache: false,
+    );
+    _discoverCache[cacheKey] = _CachedDiscoverFeed(result, DateTime.now());
     return result;
   }
 }
