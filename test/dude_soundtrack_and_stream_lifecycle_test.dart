@@ -728,5 +728,83 @@ void main() {
       expect(localHits.length, equals(1));
       expect(localHits.first.title, equals('The Metro Proposal'));
     });
+
+    test('Cancelled in-flight search is never joined by subsequent searchNow call', () async {
+      final slowYt = _SlowCancelAwareYouTubeRepo();
+      final itunes = _SlowItunesService();
+      final repo = SearchRepository(
+        youtubeRepository: slowYt,
+        itunesMetadataService: itunes,
+        musicBrainzService: _StubMusicBrainzService(),
+        artistRepository: _StubArtistRepo(),
+      );
+
+      final token1 = CancelToken();
+      final f1 = repo.searchYouTube(
+        'Dude Tamil songs',
+        cancelToken: token1,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // Simulate SearchNotifier.searchNow cancelling token1 before invoking searchYouTube
+      token1.cancel('superseded');
+      final token2 = CancelToken();
+      final f2 = repo.searchYouTube(
+        'Dude Tamil songs',
+        cancelToken: token2,
+      );
+
+      final res2 = await f2;
+      final res1 = await f1;
+      expect(res1, isEmpty);
+      expect(slowYt.searchCalls, equals(2));
+      expect(res2, isNotEmpty);
+      expect(res2.first.title, contains('Oorum Blood'));
+    });
   });
+}
+
+class _SlowItunesService extends _StubItunesService {
+  @override
+  Future<List<ItunesSong>> searchSongs(String term,
+      {int limit = 10, bool forceRefresh = false}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    return const [
+      ItunesSong(
+        trackId: 10,
+        trackName: 'Oorum Blood (From "Dude")',
+        artistName: 'Sai Abhyankkar',
+        collectionName: 'Dude',
+        artworkUrl100: 'https://img/10.jpg',
+        trackTimeMillis: 240000,
+        releaseDate: '2025-10-01',
+        primaryGenreName: 'Tamil',
+        isrc: '',
+      ),
+    ];
+  }
+}
+
+class _SlowCancelAwareYouTubeRepo extends _StubYouTubeRepo {
+  int searchCalls = 0;
+
+  @override
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
+    searchCalls++;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    return [
+      _cleanedYt(
+        id: '4Bsc2uI_LsM',
+        rawTitle: 'Oorum Blood | Dude | Sai Abhyankkar',
+        rawChannel: 'Think Music India',
+        duration: '4:00',
+        views: '10M views',
+      ),
+    ];
+  }
 }
