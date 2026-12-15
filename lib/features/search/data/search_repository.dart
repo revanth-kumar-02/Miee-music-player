@@ -959,6 +959,8 @@ class SearchRepository {
         for (final song in itunesTop) {
           final itVideo = YouTubeVideo.fromItunesSong(song);
           if (song.artistName.isNotEmpty &&
+              MusicResultClassifier.isValidMusicTrack(itVideo,
+                  query: cleanQuery) &&
               QueryRelevanceEvaluator.isCandidateRelevant(itVideo,
                   query: cleanQuery)) {
             final primaryArtist = song.artistName
@@ -1261,6 +1263,24 @@ class SearchRepository {
 
       return b.fanCount.compareTo(a.fanCount);
     });
+
+    // When discovery already found a prominent/curated performing artist
+    // (e.g. from song attribution or canonical metadata), drop obscure
+    // unverified homonyms (< 500 fans) that only matched song-title text.
+    final hasStrongArtist = merged.any(
+      (a) =>
+          DeezerArtistRepository.findCuratedByName(a.name) != null ||
+          a.fanCount >= 50000,
+    );
+    if (hasStrongArtist) {
+      merged.removeWhere((a) {
+        final isCurated =
+            DeezerArtistRepository.findCuratedByName(a.name) != null;
+        if (isCurated || a.fanCount >= 500) return false;
+        if (verifiedInferredArtistIds.contains(a.id)) return false;
+        return true;
+      });
+    }
 
     return merged;
   }

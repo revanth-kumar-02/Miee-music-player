@@ -51,6 +51,10 @@ class TopResultSelector {
       (a) {
         if (a == null) return false;
         final aNorm = _normalizeWords(a.name);
+        final isProminent =
+            DeezerArtistRepository.findCuratedByName(a.name) != null ||
+                a.fanCount >= 5000;
+        if (!isProminent) return false;
         return aNorm == normQueryWords ||
             a.name.toLowerCase() == cleanQuery ||
             (a.name.toLowerCase().startsWith(cleanQuery) &&
@@ -137,7 +141,7 @@ class TopResultSelector {
       return TopResultSelection.song(matchingSong);
     }
 
-    if (matchingArtist != null) {
+    if (hasProminentExactArtist) {
       return TopResultSelection.artist(matchingArtist);
     }
 
