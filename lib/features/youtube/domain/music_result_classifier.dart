@@ -852,6 +852,21 @@ class MusicResultClassifier {
           );
         }
       }
+
+      if (durationSec > 420 &&
+          !_isOfficialMusicLabel(channelLower) &&
+          !_isVerifiedMusicArtist(channelLower) &&
+          RegExp(
+            r'\b(\d+\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours)\s*(?:loop|extended|bgm|mix)|loop)\b',
+            caseSensitive: false,
+          ).hasMatch(titleLower)) {
+        return makeVerdict(
+          MusicTrackConfidence.rejected,
+          false,
+          'Extended loop/compilation video (${video.duration}) not suitable for individual song playback',
+          0,
+        );
+      }
     }
 
     // H. Long duration check with lack of musical evidence
@@ -1184,9 +1199,12 @@ class MusicResultClassifier {
     String? query,
     int maxResults = 30,
     bool individualOnly = false,
+    bool traceDiagnostics = false,
   }) {
     if (videos.isEmpty) return const [];
 
+    final normQuery =
+        (query ?? '').trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
     final classified =
         <({YouTubeVideo video, MusicTrackClassification verdict})>[];
     for (final v in videos) {
@@ -1196,13 +1214,36 @@ class MusicResultClassifier {
         forIndividualPlayback: individualOnly,
         enableLogging: false,
       );
-      if (verdict.isMusic &&
-          verdict.confidence != MusicTrackConfidence.rejected) {
-        if (!individualOnly ||
-            verdict.confidence != MusicTrackConfidence.uncertain ||
-            verdict.musicScore >= 35) {
-          classified.add((video: v, verdict: verdict));
-        }
+      final accepted = verdict.isMusic &&
+          verdict.confidence != MusicTrackConfidence.rejected &&
+          (!individualOnly ||
+              verdict.confidence != MusicTrackConfidence.uncertain ||
+              verdict.musicScore >= 35);
+      if (traceDiagnostics) {
+        SearchDiagnostics().recordRelevanceDecision(
+          RelevanceDecisionRecord(
+            videoId: v.id,
+            title: v.rawTitle ?? v.title,
+            category: 'youtube_classifier',
+            artist: v.rawChannelTitle ?? v.channelTitle,
+            album: v.albumName ?? '',
+            duration: v.duration,
+            provider: v.metadataProvider ?? 'youtube',
+            normalizedQuery: normQuery,
+            matchedTokens: const [],
+            matchType: verdict.confidence.name,
+            score: verdict.musicScore.toDouble(),
+            accepted: accepted,
+            rejectionReason: accepted
+                ? null
+                : (verdict.rejectionReason ??
+                    'uncertain_low_score(${verdict.musicScore})'),
+            stage: individualOnly ? 'individual_filter' : 'music_filter',
+          ),
+        );
+      }
+      if (accepted) {
+        classified.add((video: v, verdict: verdict));
       }
     }
 

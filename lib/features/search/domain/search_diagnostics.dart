@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
 class RelevanceDecisionRecord {
+  final String? videoId;
   final String title;
   final String category;
   final String artist;
   final String album;
+  final String? duration;
   final String provider;
   final String normalizedQuery;
   final List<String> matchedTokens;
@@ -12,12 +14,15 @@ class RelevanceDecisionRecord {
   final double score;
   final bool accepted;
   final String? rejectionReason;
+  final String? stage;
 
   const RelevanceDecisionRecord({
+    this.videoId,
     required this.title,
     required this.category,
     required this.artist,
     required this.album,
+    this.duration,
     required this.provider,
     required this.normalizedQuery,
     required this.matchedTokens,
@@ -25,6 +30,7 @@ class RelevanceDecisionRecord {
     required this.score,
     required this.accepted,
     this.rejectionReason,
+    this.stage,
   });
 }
 
@@ -65,9 +71,16 @@ class SearchDiagnostics {
     }
     _recentDecisions.add(record);
     if (!record.accepted && kDebugMode) {
+      final idPart = record.videoId != null && record.videoId!.isNotEmpty
+          ? 'id=${record.videoId}, '
+          : '';
+      final durPart = record.duration != null && record.duration!.isNotEmpty
+          ? 'dur=${record.duration}, '
+          : '';
       debugPrint(
         '[SearchRelevance] REJECTED ${record.category}: "${record.title}" '
-        '(provider=${record.provider}, query="${record.normalizedQuery}") -> ${record.rejectionReason}',
+        '($idPart${durPart}provider=${record.provider}, query="${record.normalizedQuery}", '
+        'score=${record.score.toStringAsFixed(1)}) -> ${record.rejectionReason}',
       );
     }
   }

@@ -215,13 +215,92 @@ class QueryRelevanceEvaluator {
         lower.contains('best of');
   }
 
-  /// Extracts core search entities by removing collection stopwords while
-  /// preserving language markers and primary keywords.
+  /// Extracts core search entities by removing collection stopwords and optional
+  /// release-year or soundtrack-title qualifiers while preserving language markers.
   static String extractCoreEntity(String query) {
-    final tokens = _tokenize(query.toLowerCase());
+    final lower = query.toLowerCase();
+    final tokens = _tokenize(lower);
     final core = tokens.where((t) => !collectionStopWords.contains(t)).toList();
     if (core.isEmpty) return query.trim();
-    return core.join(' ');
+    final refined = _stripSoundtrackQualifiers(core, tokens);
+    return refined.join(' ');
+  }
+
+  static final RegExp _releaseYearRegex = RegExp(r'^(?:19|20)\d{2}$');
+
+  static const Set<String> _soundtrackContextTokens = {
+    'song',
+    'songs',
+    'track',
+    'tracks',
+    'music',
+    'ost',
+    'bgm',
+    'soundtrack',
+    'theme',
+    'movie',
+    'movies',
+    'film',
+    'films',
+  };
+
+  /// Removes optional release-year modifiers (e.g. "2025" in "Dude 2025 songs")
+  /// and modifier "title" (e.g. "Dude title song") ONLY when other entity tokens
+  /// remain, preserving standalone year titles like "1999" or "2024".
+  static List<String> _stripSoundtrackQualifiers(
+    List<String> core,
+    List<String> allQueryTokens,
+  ) {
+    if (core.length <= 1) return core;
+    final hasNonYearEntity = core.any(
+      (t) => !_releaseYearRegex.hasMatch(t) && !languageMarkers.contains(t),
+    );
+    var refined = hasNonYearEntity
+        ? core.where((t) => !_releaseYearRegex.hasMatch(t)).toList()
+        : core;
+    if (refined.isEmpty) return core;
+
+    final hasSoundtrackContext =
+        allQueryTokens.any(_soundtrackContextTokens.contains);
+    if (hasSoundtrackContext && refined.length > 1) {
+      final nonTitle = refined.where((t) => t != 'title').toList();
+      if (nonTitle.isNotEmpty) {
+        refined = nonTitle;
+      }
+    }
+    return refined;
+  }
+
+  static List<String> _effectiveQueryTokens(String cleanQuery) {
+    final queryTokens = _tokenize(cleanQuery);
+    if (queryTokens.isEmpty) return const [];
+    final coreTokens =
+        queryTokens.where((t) => !collectionStopWords.contains(t)).toList();
+    final base = coreTokens.isNotEmpty ? coreTokens : queryTokens;
+    return _stripSoundtrackQualifiers(base, queryTokens);
+  }
+
+  static ({Set<String> tokens, String combined}) _candidateMatchFields(
+    YouTubeVideo candidate,
+  ) {
+    final candidateTitle =
+        (candidate.canonicalTitle ?? candidate.title).toLowerCase();
+    final candidateArtist =
+        (candidate.canonicalArtist ?? candidate.channelTitle).toLowerCase();
+    final candidateRawTitle = (candidate.rawTitle ?? '').toLowerCase();
+    final candidateRawChannel = (candidate.rawChannelTitle ?? '').toLowerCase();
+    final candidateAlbum = (candidate.albumName ?? '').toLowerCase();
+
+    final tokens = <String>{
+      ..._tokenize(candidateTitle),
+      ..._tokenize(candidateArtist),
+      ..._tokenize(candidateAlbum),
+      if (candidateRawTitle.isNotEmpty) ..._tokenize(candidateRawTitle),
+      if (candidateRawChannel.isNotEmpty) ..._tokenize(candidateRawChannel),
+    };
+    final combined =
+        '$candidateTitle $candidateArtist $candidateAlbum $candidateRawTitle $candidateRawChannel';
+    return (tokens: tokens, combined: combined);
   }
 
   /// Tokenizes a string into alphanumeric lower-case words, including collapsed
@@ -470,14 +549,8 @@ class QueryRelevanceEvaluator {
       return candidate.title.trim().isNotEmpty;
     }
 
-    final queryTokens = _tokenize(cleanQuery);
-    if (queryTokens.isEmpty) return true;
-
-    // Filter query tokens into core tokens (excluding generic collection words)
-    final coreTokens =
-        queryTokens.where((t) => !collectionStopWords.contains(t)).toList();
-    final effectiveTokens = coreTokens.isNotEmpty ? coreTokens : queryTokens;
-
+    final effectiveTokens = _effectiveQueryTokens(cleanQuery);
+    if (effectiveTokens.isEmpty) return true;
     final candidateTitle =
         (candidate.canonicalTitle ?? candidate.title).toLowerCase();
     final candidateArtist =
@@ -486,7 +559,6 @@ class QueryRelevanceEvaluator {
         (candidate.rawChannelTitle ?? candidate.channelTitle).toLowerCase();
     final candidateRawTitle =
         (candidate.rawTitle ?? candidate.title).toLowerCase();
-    final candidateAlbum = (candidate.albumName ?? '').toLowerCase();
 
     // Strict artist gate when caller identified an explicit artist target for this query:
     // Matching title tokens alone cannot override an unrelated artist.
@@ -507,14 +579,9 @@ class QueryRelevanceEvaluator {
       }
     }
 
-    final candidateTokens = {
-      ..._tokenize(candidateTitle),
-      ..._tokenize(candidateArtist),
-      ..._tokenize(candidateAlbum),
-    };
-
-    final candidateCombined =
-        '$candidateTitle $candidateArtist $candidateAlbum';
+    final matchFields = _candidateMatchFields(candidate);
+    final candidateTokens = matchFields.tokens;
+    final candidateCombined = matchFields.combined;
 
     // 1. Exact or whole-phrase match (for queries >= 4 chars) in title
     if (cleanQuery.length >= 4 && candidateTitle.contains(cleanQuery)) {
@@ -608,21 +675,15 @@ class QueryRelevanceEvaluator {
   }) {
     final cleanQuery =
         query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
-    final queryTokens = _tokenize(cleanQuery)
-        .where((t) => !collectionStopWords.contains(t))
-        .toList();
+    final queryTokens = _effectiveQueryTokens(cleanQuery);
     final title = (candidate.canonicalTitle ?? candidate.title);
     final artist = (candidate.canonicalArtist ?? candidate.channelTitle);
     final album = candidate.albumName ?? '';
-    final candidateTokens = {
-      ..._tokenize(title.toLowerCase()),
-      ..._tokenize(artist.toLowerCase()),
-      ..._tokenize(album.toLowerCase()),
-    };
+    final matchFields = _candidateMatchFields(candidate);
     final matched = _matchedTokenSet(
       queryTokens,
-      candidateTokens,
-      '${title.toLowerCase()} ${artist.toLowerCase()} ${album.toLowerCase()}',
+      matchFields.tokens,
+      matchFields.combined,
     ).toList();
 
     final accepted = isCandidateRelevant(
@@ -653,10 +714,12 @@ class QueryRelevanceEvaluator {
 
     SearchDiagnostics().recordRelevanceDecision(
       RelevanceDecisionRecord(
-        title: title,
+        videoId: candidate.id,
+        title: candidate.rawTitle ?? title,
         category: 'song',
-        artist: artist,
+        artist: candidate.rawChannelTitle ?? artist,
         album: album,
+        duration: candidate.duration,
         provider: candidate.metadataProvider ?? 'youtube',
         normalizedQuery: cleanQuery,
         matchedTokens: matched,
@@ -664,6 +727,7 @@ class QueryRelevanceEvaluator {
         score: score,
         accepted: accepted,
         rejectionReason: reason,
+        stage: 'relevance_evaluator',
       ),
     );
     return RelevanceEvaluation(
@@ -785,27 +849,15 @@ class QueryRelevanceEvaluator {
     if (isDescriptiveMusicQuery(cleanQuery)) {
       return candidate.title.trim().isNotEmpty;
     }
-    final queryTokens = _tokenize(cleanQuery);
-    final coreTokens =
-        queryTokens.where((t) => !collectionStopWords.contains(t)).toList();
-    final effectiveTokens = coreTokens.isNotEmpty ? coreTokens : queryTokens;
+    final effectiveTokens = _effectiveQueryTokens(cleanQuery);
     if (effectiveTokens.isEmpty) return true;
 
-    final candidateTitle =
-        (candidate.canonicalTitle ?? candidate.title).toLowerCase();
-    final candidateArtist =
-        (candidate.canonicalArtist ?? candidate.channelTitle).toLowerCase();
-    final candidateAlbum = (candidate.albumName ?? '').toLowerCase();
-    final candidateCombined =
-        '$candidateTitle $candidateArtist $candidateAlbum';
-    final candidateTokens = {
-      ..._tokenize(candidateTitle),
-      ..._tokenize(candidateArtist),
-      ..._tokenize(candidateAlbum),
-    };
-
-    final matchedTokens =
-        _matchedTokenSet(effectiveTokens, candidateTokens, candidateCombined);
+    final matchFields = _candidateMatchFields(candidate);
+    final matchedTokens = _matchedTokenSet(
+      effectiveTokens,
+      matchFields.tokens,
+      matchFields.combined,
+    );
     for (final token in effectiveTokens) {
       if (!matchedTokens.contains(token)) {
         return false;

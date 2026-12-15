@@ -11,6 +11,7 @@ import '../domain/music_suggestion.dart';
 import '../../media/domain/models.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
+import '../../recommendations/domain/music_language_service.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
 import '../../youtube/data/youtube_repository.dart';
@@ -54,6 +55,7 @@ class SearchRepository {
 
   /// In-flight deduplication to avoid redundant parallel network requests.
   final Map<String, Future<List<YouTubeVideo>>> _inFlightYouTubeSearches = {};
+  final Map<String, CancelToken?> _inFlightYouTubeCancelTokens = {};
   final Map<String, List<void Function(List<YouTubeVideo>)>>
       _inFlightPartialCallbacks = {};
   final Map<String, List<YouTubeVideo>> _inFlightPartialResults = {};
@@ -177,7 +179,13 @@ class SearchRepository {
 
     // 2. Prevent duplicate in-flight requests for identical queries while still
     // forwarding partial results to newly joined callers (e.g. searchNow after debounce).
-    if (_inFlightYouTubeSearches.containsKey(cacheKey)) {
+    // Never join an in-flight search whose CancelToken was already cancelled
+    // (e.g. searchNow cancels the debounced SearchNotifier token before re-querying).
+    final existingInFlight = _inFlightYouTubeSearches[cacheKey];
+    final existingCancelToken = _inFlightYouTubeCancelTokens[cacheKey];
+    final canReuseInFlight =
+        existingInFlight != null && !(existingCancelToken?.isCancelled ?? false);
+    if (canReuseInFlight) {
       if (onPartialResults != null) {
         final alreadyEmitted = _inFlightPartialResults[cacheKey];
         if (alreadyEmitted != null && alreadyEmitted.isNotEmpty) {
@@ -187,17 +195,21 @@ class SearchRepository {
             .putIfAbsent(cacheKey, () => [])
             .add(onPartialResults);
       }
-      return await _inFlightYouTubeSearches[cacheKey]!;
+      return await existingInFlight;
     }
 
     if (onPartialResults != null) {
-      _inFlightPartialCallbacks
-          .putIfAbsent(cacheKey, () => [])
-          .add(onPartialResults);
+      final callbacks = _inFlightPartialCallbacks[cacheKey];
+      if (callbacks == null || !canReuseInFlight) {
+        _inFlightPartialCallbacks[cacheKey] = [onPartialResults];
+      } else {
+        callbacks.add(onPartialResults);
+      }
     }
 
     void dispatchPartial(List<YouTubeVideo> partial) {
       if (partial.isEmpty) return;
+      if (cancelToken?.isCancelled ?? false) return;
       _inFlightPartialResults[cacheKey] = partial;
       final callbacks = _inFlightPartialCallbacks[cacheKey];
       if (callbacks != null) {
@@ -217,6 +229,7 @@ class SearchRepository {
       preferredLanguages: preferredLanguages,
     );
     _inFlightYouTubeSearches[cacheKey] = searchFuture;
+    _inFlightYouTubeCancelTokens[cacheKey] = cancelToken;
 
     try {
       final results = await searchFuture;
@@ -225,9 +238,12 @@ class SearchRepository {
       }
       return results;
     } finally {
-      _inFlightYouTubeSearches.remove(cacheKey); // ignore: unawaited_futures
-      _inFlightPartialCallbacks.remove(cacheKey);
-      _inFlightPartialResults.remove(cacheKey);
+      if (identical(_inFlightYouTubeSearches[cacheKey], searchFuture)) {
+        _inFlightYouTubeSearches.remove(cacheKey); // ignore: unawaited_futures
+        _inFlightYouTubeCancelTokens.remove(cacheKey);
+        _inFlightPartialCallbacks.remove(cacheKey);
+        _inFlightPartialResults.remove(cacheKey);
+      }
     }
   }
 
@@ -452,37 +468,38 @@ class SearchRepository {
         }
       }
 
-      // Check whether structured discovery yielded full query coverage candidates
-      final hasFullCoverage = candidatePool.any(
-          (c) => QueryRelevanceEvaluator.hasFullQueryCoverage(c, query: clean));
-
-      // Check whether discovery already returned at least one prominent/curated
-      // original artist match so an obscure 0-fan iTunes cover doesn't shadow it.
-      final hasProminentMatch = candidatePool.any((c) {
-        final art = (c.canonicalArtist ?? c.channelTitle).trim();
-        if (art.isEmpty) return false;
-        if (DeezerArtistRepository.findCuratedByName(art) != null) return true;
-        return artists.any((pa) =>
-            pa.fanCount >= 5000 &&
-            QueryRelevanceEvaluator.matchesCreditedArtist(art, pa.name));
-      });
-
-      // If candidatePool lacks full query coverage OR lacks prominent/enough matches,
-      // merge already-fetched YouTube recordings matching the complete user query.
-      if (!hasFullCoverage ||
-          !hasProminentMatch ||
-          isCollectionOrMovie ||
-          candidatePool.length < 5) {
-        for (final yt in ytVideos) {
-          if (MusicResultClassifier.isValidMusicTrack(yt, query: clean) &&
-              QueryRelevanceEvaluator.isCandidateRelevant(
-                yt,
-                query: clean,
-                expectedArtist: targetedArtist,
-              )) {
+      // Merge independently validated YouTube candidates alongside structured
+      // iTunes/MusicBrainz results so 5+ global English homonyms never suppress
+      // regional or soundtrack YouTube releases.
+      for (final yt in ytVideos) {
+        if (MusicResultClassifier.isValidMusicTrack(yt, query: clean) &&
+            QueryRelevanceEvaluator.evaluateSongRelevance(
+              yt,
+              query: clean,
+              expectedArtist: targetedArtist,
+            ).accepted) {
+          final alreadyRepresented = candidatePool.any(
+            (existing) => SearchDeduplicator.isSameCanonicalSong(yt, existing),
+          );
+          if (!alreadyRepresented) {
             candidatePool.add(yt);
           }
         }
+      }
+
+      // Safe playlist fallback for movie/soundtrack/collection queries when
+      // direct iTunes + YouTube search yielded fewer than 5 verified tracks.
+      if (!isDescriptive &&
+          candidatePool.length < 5 &&
+          _isPlaylistExpansionEligible(clean, isCollectionOrMovie) &&
+          !(cancelToken?.isCancelled ?? false)) {
+        final expandedTracks = await _expandSoundtrackPlaylists(
+          query: clean,
+          existingCandidates: candidatePool,
+          targetedArtist: targetedArtist,
+          cancelToken: cancelToken,
+        );
+        candidatePool.addAll(expandedTracks);
       }
 
       if (candidatePool.isNotEmpty) {
@@ -532,58 +549,11 @@ class SearchRepository {
           _enrichRecordingsWithCoverArt(clean, mbRecordings, rankedRecordings);
         }
 
-        // Controlled Supplemental Search:
-        // If the query explicitly seeks an alternate version (e.g. "live", "remix", "acoustic", "unplugged", "cover")
-        // or if discovery returned fewer than 3 candidates, or if no full coverage candidate is present yet,
-        // supplement with verified YouTube recordings
-        final cleanLower = clean.toLowerCase();
-        final isSpecificVersionQuery = cleanLower.contains('live') ||
-            cleanLower.contains('remix') ||
-            cleanLower.contains('acoustic') ||
-            cleanLower.contains('unplugged') ||
-            cleanLower.contains('cover');
-        final lacksFullMatch = !rankedRecordings.any((r) =>
-            QueryRelevanceEvaluator.hasFullQueryCoverage(r, query: clean));
-
-        if (rankedRecordings.length < 3 ||
-            isSpecificVersionQuery ||
-            lacksFullMatch) {
-          final validSupplemental = ytVideos
-              .where((yt) {
-                if (!MusicResultClassifier.isValidMusicTrack(yt, query: clean))
-                  return false;
-                if (!QueryRelevanceEvaluator.isCandidateRelevant(
-                  yt,
-                  query: clean,
-                  expectedArtist: targetedArtist,
-                )) return false;
-                for (final r in rankedRecordings) {
-                  if (SearchDeduplicator.isSameCanonicalSong(yt, r))
-                    return false;
-                }
-                return true;
-              })
-              .take(4)
-              .toList();
-
-          if (validSupplemental.isNotEmpty) {
-            return _filterToRealSongs(
-              CanonicalMusicRanker.rankVideos(
-                [...rankedRecordings, ...validSupplemental],
-                query: clean,
-                canonicalArtist: canonicalArtist,
-                prominentArtists: artists,
-              ),
-              query: clean,
-              prominentArtists: artists,
-            );
-          }
-        }
-
         return _filterToRealSongs(
           rankedRecordings,
           query: clean,
           prominentArtists: artists,
+          preferredLanguages: preferredLanguages,
         );
       }
     }
@@ -594,12 +564,25 @@ class SearchRepository {
     final validYt = rawVideos
         .where(
             (yt) => MusicResultClassifier.isValidMusicTrack(yt, query: clean))
-        .where((yt) => QueryRelevanceEvaluator.isCandidateRelevant(
+        .where((yt) => QueryRelevanceEvaluator.evaluateSongRelevance(
               yt,
               query: clean,
               expectedArtist: targetedArtist,
-            ))
+            ).accepted)
         .toList();
+
+    if (!isDescriptive &&
+        validYt.length < 5 &&
+        _isPlaylistExpansionEligible(clean, isCollectionOrMovie) &&
+        !(cancelToken?.isCancelled ?? false)) {
+      final expandedTracks = await _expandSoundtrackPlaylists(
+        query: clean,
+        existingCandidates: validYt,
+        targetedArtist: targetedArtist,
+        cancelToken: cancelToken,
+      );
+      validYt.addAll(expandedTracks);
+    }
 
     if (validYt.isNotEmpty) {
       final ranked = _filterToRealSongs(
@@ -611,6 +594,7 @@ class SearchRepository {
         ),
         query: clean,
         prominentArtists: artists,
+        preferredLanguages: preferredLanguages,
       );
 
       if (enrichSynchronously) {
@@ -619,31 +603,7 @@ class SearchRepository {
       return ranked;
     }
 
-    final ranked = _filterToRealSongs(
-      SearchDeduplicator.deduplicateAndRank(
-        rawVideos
-            .where((yt) =>
-                MusicResultClassifier.isValidMusicTrack(yt, query: clean))
-            .where((yt) => QueryRelevanceEvaluator.isCandidateRelevant(
-                  yt,
-                  query: clean,
-                  expectedArtist: targetedArtist,
-                ))
-            .toList(),
-        query: clean,
-        config:
-            config ?? const SearchRankingConfig(filterDerivativeEdits: true),
-      ),
-      query: clean,
-      prominentArtists: artists,
-      preferredLanguages: preferredLanguages,
-    );
-
-    if (enrichSynchronously) {
-      return await enrichYouTubeResults(ranked);
-    }
-
-    return ranked;
+    return const [];
   }
 
   /// Filters out unrequested covers, tribute/8-bit/lullaby bands, derivative edits
@@ -735,11 +695,7 @@ class SearchRepository {
       final preferred = <YouTubeVideo>[];
       final others = <YouTubeVideo>[];
       for (final v in deduped) {
-        final langHaystack =
-            '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
-        final langMatch =
-            langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
-        if (langMatch.isNotEmpty && prefSet.contains(langMatch)) {
+        if (_matchesPreferredLanguage(v, prefSet, langRegex)) {
           preferred.add(v);
         } else {
           others.add(v);
@@ -824,6 +780,235 @@ class SearchRepository {
     }
 
     return deduped.take(8).toList();
+  }
+
+  /// Returns true if [video] matches one of the user's [preferredLanguages] via
+  /// explicit language tags, detected script/metadata language, or credited regional artist catalog.
+  bool _matchesPreferredLanguage(
+    YouTubeVideo video,
+    Set<String> preferredLangLower,
+    RegExp langRegex,
+  ) {
+    final title = video.canonicalTitle ?? video.title;
+    final artist = video.canonicalArtist ?? video.channelTitle;
+    final channel = video.rawChannelTitle ?? video.channelTitle;
+    final langHaystack =
+        '$title ${video.rawTitle ?? ''} $artist $channel ${video.albumName ?? ''}';
+    final explicitLang =
+        langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase();
+    if (explicitLang != null && explicitLang.isNotEmpty) {
+      return preferredLangLower.contains(explicitLang);
+    }
+
+    final detected = MusicLanguageService.detectLanguage(
+      video.rawTitle ?? title,
+      artist: artist,
+      channelTitle: channel,
+    ).toLowerCase();
+    if (detected != 'unknown') {
+      return preferredLangLower.contains(detected);
+    }
+
+    for (final credited
+        in QueryRelevanceEvaluator.extractCreditedArtists(artist)) {
+      for (final pref in preferredLangLower) {
+        if (MusicLanguageService.isArtistMultilingualInLang(credited, pref)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _isPlaylistExpansionEligible(String query, bool isCollectionOrMovie) {
+    final lower = query.toLowerCase();
+    return isCollectionOrMovie ||
+        lower.contains('soundtrack') ||
+        lower.contains('ost') ||
+        lower.contains('bgm') ||
+        lower.contains('title song') ||
+        lower.contains('title track');
+  }
+
+  /// Safely expands up to 2 high-confidence movie/soundtrack playlists when direct
+  /// song discovery returns insufficient individual tracks, validating each track
+  /// independently against music, derivative, language, and duplicate rules.
+  Future<List<YouTubeVideo>> _expandSoundtrackPlaylists({
+    required String query,
+    required List<YouTubeVideo> existingCandidates,
+    String? targetedArtist,
+    CancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
+
+    List<OnlinePlaylist> playlists;
+    try {
+      playlists = await searchPlaylists(query, cancelToken: cancelToken).timeout(
+        const Duration(milliseconds: 2200),
+        onTimeout: () => <OnlinePlaylist>[],
+      );
+    } catch (_) {
+      return const [];
+    }
+    if (playlists.isEmpty || (cancelToken?.isCancelled ?? false)) {
+      return const [];
+    }
+
+    final cleanLower = query.trim().toLowerCase();
+    final coreTokens = QueryRelevanceEvaluator.extractCoreEntity(query)
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) =>
+            t.isNotEmpty && !QueryRelevanceEvaluator.languageMarkers.contains(t))
+        .toList();
+    final queryLang = RegExp(
+      r'\b(tamil|hindi|telugu|malayalam|kannada|english|bengali|punjabi|marathi)\b',
+      caseSensitive: false,
+    ).firstMatch(cleanLower)?.group(1)?.toLowerCase();
+    final langRegex = RegExp(
+      r'\b(tamil|hindi|telugu|malayalam|kannada|english|bengali|punjabi|marathi)\b',
+      caseSensitive: false,
+    );
+
+    final candidatePlaylists = playlists.where((pl) {
+      if (pl.id.isEmpty || pl.trackCount < 2) return false;
+      final plTitle = pl.title.toLowerCase();
+      if (coreTokens.isNotEmpty &&
+          !coreTokens.every((t) => RegExp(
+                '(^|[^\\p{L}\\p{N}])${RegExp.escape(t)}([^\\p{L}\\p{N}]|\$)',
+                unicode: true,
+              ).hasMatch(plTitle))) {
+        return false;
+      }
+      if (queryLang != null) {
+        final plLang = langRegex.firstMatch(plTitle)?.group(1)?.toLowerCase();
+        if (plLang != null && plLang != queryLang) return false;
+      }
+      return true;
+    }).take(2).toList();
+
+    if (candidatePlaylists.isEmpty || (cancelToken?.isCancelled ?? false)) {
+      return const [];
+    }
+
+    // Fetch up to 2 playlists in parallel (bounded concurrency)
+    final fetchedLists = await Future.wait(
+      candidatePlaylists.map(
+        (pl) => youtubeRepository
+            .getPlaylistVideos(pl.id, limit: 12)
+            .timeout(
+              const Duration(milliseconds: 2500),
+              onTimeout: () => <YouTubeVideo>[],
+            )
+            .catchError((_) => <YouTubeVideo>[]),
+      ),
+    );
+    if (cancelToken?.isCancelled ?? false) return const [];
+
+    final intent = QueryIntent.fromQuery(query);
+    final acceptedTracks = <YouTubeVideo>[];
+    final seenIds = <String>{
+      for (final c in existingCandidates) c.id,
+    };
+
+    // Known composers/artists already confirmed for this soundtrack across
+    // direct search and playlist items whose titles explicitly name the movie.
+    final soundtrackArtists = <String>{
+      for (final c in existingCandidates)
+        ...QueryRelevanceEvaluator.extractCreditedArtists(
+          c.canonicalArtist ?? c.channelTitle,
+        ).map((a) => a.trim().toLowerCase()),
+    };
+    for (final list in fetchedLists) {
+      for (final pv in list) {
+        if (QueryRelevanceEvaluator.isCandidateRelevant(pv, query: query)) {
+          for (final a in QueryRelevanceEvaluator.extractCreditedArtists(
+            pv.canonicalArtist ?? pv.channelTitle,
+          )) {
+            final norm = a.trim().toLowerCase();
+            if (norm.length >= 3) soundtrackArtists.add(norm);
+          }
+        }
+      }
+    }
+
+    for (var i = 0; i < candidatePlaylists.length; i++) {
+      final pl = candidatePlaylists[i];
+      final plLower = pl.title.toLowerCase();
+      final isExplicitSoundtrackPlaylist = plLower.contains('ost') ||
+          plLower.contains('soundtrack') ||
+          plLower.contains('bgm') ||
+          plLower.contains('album') ||
+          plLower.contains('songs') ||
+          plLower.contains('song') ||
+          plLower.contains('official playlist');
+
+      for (final pv in fetchedLists[i]) {
+        if (pv.id.isEmpty || seenIds.contains(pv.id)) continue;
+
+        if (!MusicResultClassifier.isValidIndividualSong(pv, query: query)) {
+          continue;
+        }
+        if (SearchDeduplicator.detectEditType(pv, intent) != EditType.none) {
+          continue;
+        }
+        if (queryLang != null) {
+          final trackHaystack =
+              '${pv.rawTitle ?? pv.title} ${pv.rawChannelTitle ?? pv.channelTitle}';
+          final trackLang =
+              langRegex.firstMatch(trackHaystack)?.group(1)?.toLowerCase();
+          if (trackLang != null && trackLang != queryLang) {
+            continue;
+          }
+        }
+
+        final isDirectMatch = QueryRelevanceEvaluator.evaluateSongRelevance(
+          pv,
+          query: query,
+          expectedArtist: targetedArtist,
+        ).accepted;
+
+        final trackArtist = pv.canonicalArtist ?? pv.channelTitle;
+        final matchesSoundtrackArtist = soundtrackArtists.any(
+          (sa) => QueryRelevanceEvaluator.matchesCreditedArtist(
+            trackArtist,
+            sa,
+            titleOrCredits: pv.rawTitle ?? pv.title,
+          ),
+        );
+        final hasVerifiedSoundtrackContext = targetedArtist == null &&
+            isExplicitSoundtrackPlaylist &&
+            (soundtrackArtists.isEmpty
+                ? (DeezerArtistRepository.findCuratedByName(trackArtist) !=
+                        null ||
+                    MusicResultClassifier.classify(
+                          pv,
+                          query: query,
+                          forIndividualPlayback: true,
+                          enableLogging: false,
+                        ).confidence ==
+                        MusicTrackConfidence.officialMusic)
+                : matchesSoundtrackArtist);
+
+        if (!isDirectMatch && !hasVerifiedSoundtrackContext) {
+          continue;
+        }
+
+        final duplicate = existingCandidates.any(
+              (c) => SearchDeduplicator.isSameCanonicalSong(pv, c),
+            ) ||
+            acceptedTracks.any(
+              (c) => SearchDeduplicator.isSameCanonicalSong(pv, c),
+            );
+        if (duplicate) continue;
+
+        seenIds.add(pv.id);
+        acceptedTracks.add(pv);
+        if (acceptedTracks.length >= 10) return acceptedTracks;
+      }
+    }
+
+    return acceptedTracks;
   }
 
   void _enrichRecordingsWithCoverArt(

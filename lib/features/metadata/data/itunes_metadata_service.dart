@@ -55,14 +55,49 @@ class ItunesMetadataService {
   final Map<String, List<ItunesSong>> _albumTracksCache = {};
   static const int _maxAlbumTracksCache = 100;
 
+  /// Bounded LRU in-memory caches for artist & album searches.
+  final Map<String, List<ArtistModel>> _artistSearchCache = {};
+  final Map<String, List<ArtistAlbum>> _albumSearchCache = {};
+  static const int _maxEntityCache = 100;
+
   /// In-flight request deduplication map for song searches.
   final Map<String, Future<List<ItunesSong>>> _inFlightSongSearches = {};
+
+  /// In-flight request deduplication maps for artist and album searches.
+  final Map<String, Future<List<ArtistModel>>> _inFlightArtistSearches = {};
+  final Map<String, Future<List<ArtistAlbum>>> _inFlightAlbumSearches = {};
 
   /// In-flight request deduplication map for matching.
   final Map<String, Future<MetadataMatchResult>> _inFlightMatches = {};
 
   /// In-flight request deduplication map for album tracklists.
   final Map<String, Future<List<ItunesSong>>> _inFlightAlbumTracks = {};
+
+  /// Short cooldown after Apple iTunes returns HTTP 403/429 rate limiting so
+  /// concurrent/subsequent searches degrade cleanly without compounding blocks.
+  DateTime? _rateLimitedUntil;
+  static const Duration _rateLimitCooldown = Duration(seconds: 25);
+
+  bool get isRateLimited =>
+      _rateLimitedUntil != null && DateTime.now().isBefore(_rateLimitedUntil!);
+
+  void noteRateLimited([Duration cooldown = _rateLimitCooldown]) {
+    final until = DateTime.now().add(cooldown);
+    if (_rateLimitedUntil == null || until.isAfter(_rateLimitedUntil!)) {
+      _rateLimitedUntil = until;
+    }
+  }
+
+  void _checkRateLimitError(Object error) {
+    if (error is DioException) {
+      final code = error.response?.statusCode;
+      if (code == 403 || code == 429) {
+        noteRateLimited();
+        debugPrint(
+            '[ItunesMetadataService] HTTP $code rate-limit detected; cooling down ${_rateLimitCooldown.inSeconds}s');
+      }
+    }
+  }
 
   /// Version tags that indicate specialized audio recordings.
   static const List<String> _specializedVersionTags = [
@@ -122,6 +157,7 @@ class ItunesMetadataService {
     int limit,
     String cacheKey,
   ) async {
+    if (isRateLimited) return const [];
     try {
       final response = await _dio.get<dynamic>(
         'https://itunes.apple.com/search',
@@ -133,6 +169,10 @@ class ItunesMetadataService {
         },
       );
 
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        noteRateLimited();
+        return const [];
+      }
       if (response.statusCode != 200 || response.data == null) {
         return const [];
       }
@@ -166,6 +206,7 @@ class ItunesMetadataService {
 
       return songs;
     } catch (e) {
+      _checkRateLimitError(e);
       debugPrint('[ItunesMetadataService] Search API error for "$cleanTerm": $e');
       return const [];
     }
@@ -179,68 +220,95 @@ class ItunesMetadataService {
     final cleanTerm = term.trim();
     if (cleanTerm.isEmpty) return const [];
 
-    try {
-      final response = await _dio.get<dynamic>(
-        'https://itunes.apple.com/search',
-        queryParameters: {
-          'term': cleanTerm,
-          'entity': 'musicArtist',
-          'media': 'music',
-          'limit': limit,
-        },
-      );
+    final cacheKey = '${cleanTerm.toLowerCase()}_$limit';
+    if (_artistSearchCache.containsKey(cacheKey)) {
+      return _artistSearchCache[cacheKey]!;
+    }
+    if (_inFlightArtistSearches.containsKey(cacheKey)) {
+      return await _inFlightArtistSearches[cacheKey]!;
+    }
+    if (isRateLimited) return const [];
 
-      if (response.statusCode != 200 || response.data == null) {
-        return const [];
-      }
+    final future = () async {
+      try {
+        final response = await _dio.get<dynamic>(
+          'https://itunes.apple.com/search',
+          queryParameters: {
+            'term': cleanTerm,
+            'entity': 'musicArtist',
+            'media': 'music',
+            'limit': limit,
+          },
+        );
 
-      final Map<String, dynamic> data;
-      if (response.data is String) {
-        data = jsonDecode(response.data as String) as Map<String, dynamic>;
-      } else if (response.data is Map) {
-        data = Map<String, dynamic>.from(response.data as Map);
-      } else {
-        return const [];
-      }
+        if (response.statusCode == 403 || response.statusCode == 429) {
+          noteRateLimited();
+          return const <ArtistModel>[];
+        }
+        if (response.statusCode != 200 || response.data == null) {
+          return const <ArtistModel>[];
+        }
 
-      final rawResults = data['results'] as List<dynamic>? ?? const [];
-      final artists = <ArtistModel>[];
+        final Map<String, dynamic> data;
+        if (response.data is String) {
+          data = jsonDecode(response.data as String) as Map<String, dynamic>;
+        } else if (response.data is Map) {
+          data = Map<String, dynamic>.from(response.data as Map);
+        } else {
+          return const <ArtistModel>[];
+        }
 
-      for (final item in rawResults) {
-        if (item is Map) {
-          final wrapperType = item['wrapperType']?.toString().toLowerCase();
-          final artistType = item['artistType']?.toString().toLowerCase();
-          final name = (item['artistName'] ?? '').toString().trim();
-          final artistId = (item['artistId'] ?? '').toString().trim();
-          final genre = (item['primaryGenreName'] ?? '').toString().trim();
+        final rawResults = data['results'] as List<dynamic>? ?? const [];
+        final artists = <ArtistModel>[];
 
-          if (name.isNotEmpty && (wrapperType == 'artist' || artistType == 'artist')) {
-            final curated = DeezerArtistRepository.findCuratedByName(name);
-            final imageUrl = curated?.imageUrl ?? '';
-            final fanCount = curated?.fanCount ?? 0;
-            final languages = curated?.languages ?? (genre.isNotEmpty ? [genre] : const <String>[]);
+        for (final item in rawResults) {
+          if (item is Map) {
+            final wrapperType = item['wrapperType']?.toString().toLowerCase();
+            final artistType = item['artistType']?.toString().toLowerCase();
+            final name = (item['artistName'] ?? '').toString().trim();
+            final artistId = (item['artistId'] ?? '').toString().trim();
+            final genre = (item['primaryGenreName'] ?? '').toString().trim();
 
-            artists.add(
-              ArtistModel(
-                id: 'itunes_$artistId',
-                name: name,
-                imageUrl: imageUrl,
-                fanCount: fanCount,
-                genres: genre.isNotEmpty ? [genre] : const [],
-                languages: languages,
-                provider: 'itunes',
-                entityType: artistType ?? wrapperType ?? 'Artist',
-                verified: curated != null,
-              ),
-            );
+            if (name.isNotEmpty &&
+                (wrapperType == 'artist' || artistType == 'artist')) {
+              final curated = DeezerArtistRepository.findCuratedByName(name);
+              final imageUrl = curated?.imageUrl ?? '';
+              final fanCount = curated?.fanCount ?? 0;
+              final languages = curated?.languages ??
+                  (genre.isNotEmpty ? [genre] : const <String>[]);
+
+              artists.add(
+                ArtistModel(
+                  id: 'itunes_$artistId',
+                  name: name,
+                  imageUrl: imageUrl,
+                  fanCount: fanCount,
+                  genres: genre.isNotEmpty ? [genre] : const [],
+                  languages: languages,
+                  provider: 'itunes',
+                  entityType: artistType ?? wrapperType ?? 'Artist',
+                  verified: curated != null,
+                ),
+              );
+            }
           }
         }
+        if (_artistSearchCache.length >= _maxEntityCache) {
+          _artistSearchCache.remove(_artistSearchCache.keys.first);
+        }
+        _artistSearchCache[cacheKey] = artists;
+        return artists;
+      } catch (e) {
+        _checkRateLimitError(e);
+        debugPrint(
+            '[ItunesMetadataService] searchArtists error for "$cleanTerm": $e');
+        return const <ArtistModel>[];
+      } finally {
+        _inFlightArtistSearches.remove(cacheKey);
       }
-      return artists;
-    } catch (e) {
-      debugPrint('[ItunesMetadataService] searchArtists error for "$cleanTerm": $e');
-      return const [];
-    }
+    }();
+    _inFlightArtistSearches[cacheKey] = future;
+    return await future;
   }
 
   /// Searches verified music albums on Apple iTunes catalogue (`entity=album&media=music`).
@@ -251,64 +319,94 @@ class ItunesMetadataService {
     final cleanTerm = term.trim();
     if (cleanTerm.isEmpty) return const [];
 
-    try {
-      final response = await _dio.get<dynamic>(
-        'https://itunes.apple.com/search',
-        queryParameters: {
-          'term': cleanTerm,
-          'entity': 'album',
-          'media': 'music',
-          'limit': limit,
-        },
-      );
+    final cacheKey = '${cleanTerm.toLowerCase()}_$limit';
+    if (_albumSearchCache.containsKey(cacheKey)) {
+      return _albumSearchCache[cacheKey]!;
+    }
+    if (_inFlightAlbumSearches.containsKey(cacheKey)) {
+      return await _inFlightAlbumSearches[cacheKey]!;
+    }
+    if (isRateLimited) return const [];
 
-      if (response.statusCode != 200 || response.data == null) {
-        return const [];
-      }
+    final future = () async {
+      try {
+        final response = await _dio.get<dynamic>(
+          'https://itunes.apple.com/search',
+          queryParameters: {
+            'term': cleanTerm,
+            'entity': 'album',
+            'media': 'music',
+            'limit': limit,
+          },
+        );
 
-      final Map<String, dynamic> data;
-      if (response.data is String) {
-        data = jsonDecode(response.data as String) as Map<String, dynamic>;
-      } else if (response.data is Map) {
-        data = Map<String, dynamic>.from(response.data as Map);
-      } else {
-        return const [];
-      }
+        if (response.statusCode == 403 || response.statusCode == 429) {
+          noteRateLimited();
+          return const <ArtistAlbum>[];
+        }
+        if (response.statusCode != 200 || response.data == null) {
+          return const <ArtistAlbum>[];
+        }
 
-      final rawResults = data['results'] as List<dynamic>? ?? const [];
-      final albums = <ArtistAlbum>[];
+        final Map<String, dynamic> data;
+        if (response.data is String) {
+          data = jsonDecode(response.data as String) as Map<String, dynamic>;
+        } else if (response.data is Map) {
+          data = Map<String, dynamic>.from(response.data as Map);
+        } else {
+          return const <ArtistAlbum>[];
+        }
 
-      for (final item in rawResults) {
-        if (item is Map) {
-          final collectionId = (item['collectionId'] ?? '').toString();
-          final collectionName = (item['collectionName'] ?? '').toString().trim();
-          final artistName = (item['artistName'] ?? '').toString().trim();
-          final artwork100 = (item['artworkUrl100'] ?? item['artworkUrl60'] ?? '').toString();
-          final highResCover = artwork100.isNotEmpty
-              ? artwork100.replaceAll('100x100bb', '600x600bb').replaceAll('60x60bb', '600x600bb')
-              : '';
-          final releaseDate = (item['releaseDate'] ?? '').toString();
-          final trackCount = (item['trackCount'] as int?) ?? 0;
+        final rawResults = data['results'] as List<dynamic>? ?? const [];
+        final albums = <ArtistAlbum>[];
 
-          if (collectionId.isNotEmpty && collectionName.isNotEmpty) {
-            albums.add(
-              ArtistAlbum(
-                id: 'itunes_$collectionId',
-                title: collectionName,
-                coverUrl: highResCover,
-                releaseDate: releaseDate,
-                trackCount: trackCount,
-                artistName: artistName,
-              ),
-            );
+        for (final item in rawResults) {
+          if (item is Map) {
+            final collectionId = (item['collectionId'] ?? '').toString();
+            final collectionName =
+                (item['collectionName'] ?? '').toString().trim();
+            final artistName = (item['artistName'] ?? '').toString().trim();
+            final artwork100 =
+                (item['artworkUrl100'] ?? item['artworkUrl60'] ?? '')
+                    .toString();
+            final highResCover = artwork100.isNotEmpty
+                ? artwork100
+                    .replaceAll('100x100bb', '600x600bb')
+                    .replaceAll('60x60bb', '600x600bb')
+                : '';
+            final releaseDate = (item['releaseDate'] ?? '').toString();
+            final trackCount = (item['trackCount'] as int?) ?? 0;
+
+            if (collectionId.isNotEmpty && collectionName.isNotEmpty) {
+              albums.add(
+                ArtistAlbum(
+                  id: 'itunes_$collectionId',
+                  title: collectionName,
+                  coverUrl: highResCover,
+                  releaseDate: releaseDate,
+                  trackCount: trackCount,
+                  artistName: artistName,
+                ),
+              );
+            }
           }
         }
+        if (_albumSearchCache.length >= _maxEntityCache) {
+          _albumSearchCache.remove(_albumSearchCache.keys.first);
+        }
+        _albumSearchCache[cacheKey] = albums;
+        return albums;
+      } catch (e) {
+        _checkRateLimitError(e);
+        debugPrint(
+            '[ItunesMetadataService] searchAlbums error for "$cleanTerm": $e');
+        return const <ArtistAlbum>[];
+      } finally {
+        _inFlightAlbumSearches.remove(cacheKey);
       }
-      return albums;
-    } catch (e) {
-      debugPrint('[ItunesMetadataService] searchAlbums error for "$cleanTerm": $e');
-      return const [];
-    }
+    }();
+    _inFlightAlbumSearches[cacheKey] = future;
+    return await future;
   }
 
   /// Fetches verified tracks for an album/collection from Apple iTunes catalogue
@@ -341,6 +439,7 @@ class ItunesMetadataService {
   }
 
   Future<List<ItunesSong>> _fetchAlbumTracksInternal(String collectionId) async {
+    if (isRateLimited) return const [];
     try {
       final response = await _dio.get<dynamic>(
         'https://itunes.apple.com/lookup',
@@ -350,6 +449,10 @@ class ItunesMetadataService {
         },
       );
 
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        noteRateLimited();
+        return const [];
+      }
       if (response.statusCode != 200 || response.data == null) {
         return const [];
       }
@@ -383,6 +486,7 @@ class ItunesMetadataService {
 
       return songs;
     } catch (e) {
+      _checkRateLimitError(e);
       debugPrint('[ItunesMetadataService] getAlbumTracks error for "$collectionId": $e');
       return const [];
     }
@@ -811,5 +915,9 @@ class ItunesMetadataService {
   void clearCache() {
     _termSearchCache.clear();
     _matchCache.clear();
+    _albumTracksCache.clear();
+    _artistSearchCache.clear();
+    _albumSearchCache.clear();
+    _rateLimitedUntil = null;
   }
 }

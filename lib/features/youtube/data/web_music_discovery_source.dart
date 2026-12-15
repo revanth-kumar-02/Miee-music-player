@@ -6,6 +6,7 @@ import '../domain/youtube_model.dart';
 import '../domain/youtube_metadata_cleaner.dart';
 import '../domain/music_result_classifier.dart';
 import '../../../core/audio/youtube_audio_service.dart';
+import '../../metadata/data/itunes_metadata_service.dart';
 
 /// Supported, policy-compliant music discovery source for web and fallback environments.
 ///
@@ -111,18 +112,29 @@ class WebMusicDiscoverySource {
     try {
       Response<dynamic>? response;
       // 1. Direct verified discovery catalog (iTunes) - pristine studio artists, tracks, and 600x600 covers
-      try {
-        debugPrint('[WebMusicDiscovery] Querying direct discovery provider for "$cleanQuery"');
-        response = await _dio.get<dynamic>(
-          'https://itunes.apple.com/search',
-          queryParameters: {
-            'term': cleanQuery,
-            'entity': 'song',
-            'limit': limit,
-          },
-        );
-      } catch (e) {
-        debugPrint('[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
+      if (!ItunesMetadataService().isRateLimited) {
+        try {
+          debugPrint('[WebMusicDiscovery] Querying direct discovery provider for "$cleanQuery"');
+          response = await _dio.get<dynamic>(
+            'https://itunes.apple.com/search',
+            queryParameters: {
+              'term': cleanQuery,
+              'entity': 'song',
+              'limit': limit,
+            },
+          );
+          if (response.statusCode == 403 || response.statusCode == 429) {
+            ItunesMetadataService().noteRateLimited();
+          }
+        } on DioException catch (e) {
+          final code = e.response?.statusCode;
+          if (code == 403 || code == 429) {
+            ItunesMetadataService().noteRateLimited();
+          }
+          debugPrint('[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
+        } catch (e) {
+          debugPrint('[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
+        }
       }
 
       // Check if direct catalog returned valid song results

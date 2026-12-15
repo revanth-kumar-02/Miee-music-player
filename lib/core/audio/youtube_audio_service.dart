@@ -82,6 +82,39 @@ class ResolvedYouTubeStream {
   Map<String, String> get headers => {'User-Agent': userAgent};
 }
 
+class _ExplodeClientHandle {
+  final YoutubeExplode client;
+  int _activeRefs = 0;
+  bool _retired = false;
+
+  _ExplodeClientHandle(this.client);
+
+  int get activeRefs => _activeRefs;
+
+  void acquire() {
+    _activeRefs++;
+  }
+
+  void release() {
+    if (_activeRefs > 0) _activeRefs--;
+    if (_retired && _activeRefs == 0) {
+      client.close();
+    }
+  }
+
+  void retire() {
+    _retired = true;
+    if (_activeRefs == 0) {
+      client.close();
+    }
+  }
+}
+
+class _ResolveCancellationToken {
+  bool isCancelled = false;
+  void cancel() => isCancelled = true;
+}
+
 class _CachedStream {
   final String url;
   final String userAgent;
@@ -160,7 +193,21 @@ class YouTubeAudioService {
   }
 
   // ── youtube_explode_dart client ───────────────────────────────────────────
-  YoutubeExplode _yt = YoutubeExplode();
+  _ExplodeClientHandle? _ytHandle;
+
+  _ExplodeClientHandle _acquireExplodeHandle() {
+    final handle = _ytHandle ??= _ExplodeClientHandle(
+      explodeClientFactoryForTesting?.call() ?? YoutubeExplode(),
+    );
+    handle.acquire();
+    return handle;
+  }
+
+  @visibleForTesting
+  YoutubeExplode Function()? explodeClientFactoryForTesting;
+
+  @visibleForTesting
+  int get activeExplodeRefsForTesting => _ytHandle?.activeRefs ?? 0;
 
   @visibleForTesting
   Future<StreamManifest?> Function(
@@ -180,6 +227,7 @@ class YouTubeAudioService {
     manifestFetcherForTesting = null;
     fallbackReadabilityValidatorForTesting = null;
     searchFetcherForTesting = null;
+    explodeClientFactoryForTesting = null;
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -254,14 +302,22 @@ class YouTubeAudioService {
       return _inFlight[videoId]!;
     }
 
-    final future = _resolveStream(videoId, title: title, artist: artist).timeout(
+    final cancelToken = _ResolveCancellationToken();
+    final future = _resolveStream(
+      videoId,
+      title: title,
+      artist: artist,
+      cancelToken: cancelToken,
+    ).timeout(
       const Duration(seconds: 22),
       onTimeout: () {
+        cancelToken.cancel();
         debugPrint('[YouTubeAudioService] Overall stream resolution timed out for $videoId');
         return null;
       },
     ).then((resolved) {
       if ((resolved == null || resolved.url.isEmpty) && forceRefresh) {
+        cancelToken.cancel();
         _recycleExplodeClient();
       }
       PlaybackDiagnostics().recordStreamResolutionEnd(
@@ -359,14 +415,16 @@ class YouTubeAudioService {
   }
 
   void _recycleExplodeClient() {
-    _yt.close();
-    _yt = YoutubeExplode();
+    _ytHandle?.retire();
+    _ytHandle = _ExplodeClientHandle(
+      explodeClientFactoryForTesting?.call() ?? YoutubeExplode(),
+    );
     debugPrint('[YouTubeAudioService] Recycled YoutubeExplode client');
   }
 
   void dispose() {
-    _yt.close();
-    _yt = YoutubeExplode();
+    _ytHandle?.retire();
+    _ytHandle = null;
     debugPrint('[YouTubeAudioService] Disposed');
   }
 
@@ -466,8 +524,9 @@ class YouTubeAudioService {
         }
       }
     } else {
+      final handle = _acquireExplodeHandle();
       try {
-        final results = await _yt.search.search(cleanQuery);
+        final results = await handle.client.search.search(cleanQuery);
         for (final video in results) {
           candidates.add(YouTubeVideo(
             id: video.id.value,
@@ -484,6 +543,8 @@ class YouTubeAudioService {
         }
       } catch (e) {
         debugPrint('[YouTubeAudioService] Native query search failed for "$cleanQuery": $e');
+      } finally {
+        handle.release();
       }
     }
 
@@ -583,12 +644,13 @@ class YouTubeAudioService {
   Future<StreamManifest?> _fetchManifest(
     String videoId,
     List<YoutubeApiClient>? ytClients,
-    Duration timeout,
-  ) async {
+    Duration timeout, {
+    required _ExplodeClientHandle handle,
+  }) async {
     if (manifestFetcherForTesting != null) {
       return manifestFetcherForTesting!(videoId, ytClients).timeout(timeout);
     }
-    return _yt.videos.streamsClient
+    return handle.client.videos.streamsClient
         .getManifest(videoId, ytClients: ytClients)
         .timeout(timeout);
   }
@@ -663,6 +725,7 @@ class YouTubeAudioService {
     String videoId, {
     String? title,
     String? artist,
+    _ResolveCancellationToken? cancelToken,
   }) async {
     debugPrint('[YouTubeAudioService] Resolving audio stream for $videoId (title: $title)');
 
@@ -709,53 +772,83 @@ class YouTubeAudioService {
       }
     }
 
-    // Primary attempt: VISIONOS client (exempt from GVS PoToken 1MB cap / 403 errors)
+    final handle = _acquireExplodeHandle();
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    Duration? remainingBudget() {
+      if (cancelToken?.isCancelled ?? false) return null;
+      final rem = deadline.difference(DateTime.now());
+      return rem > Duration.zero ? rem : null;
+    }
+
+    Duration clampTimeout(Duration desired, Duration remaining) =>
+        remaining < desired ? remaining : desired;
+
     try {
-      final manifest = await _fetchManifest(
-        videoId,
-        [kVisionOsClient],
-        const Duration(seconds: 8),
-      );
-      final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
-      if (streamUrl != null && streamUrl.isNotEmpty) {
-        debugPrint('[YouTubeAudioService] Resolved stream via VISIONOS for $videoId');
-        _cacheUrl(
-          videoId,
-          streamUrl,
-          userAgent: kYouTubeVisionOsUserAgent,
-          clientName: 'VISIONOS',
-        );
-        return ResolvedYouTubeStream(
-          url: streamUrl,
-          userAgent: kYouTubeVisionOsUserAgent,
-          clientName: 'VISIONOS',
-        );
+      // Primary attempt: VISIONOS client (exempt from GVS PoToken 1MB cap / 403 errors)
+      final initialRemaining = remainingBudget();
+      if (initialRemaining != null) {
+        try {
+          final manifest = await _fetchManifest(
+            videoId,
+            [kVisionOsClient],
+            clampTimeout(const Duration(seconds: 6), initialRemaining),
+            handle: handle,
+          );
+          final streamUrl =
+              manifest != null ? _selectBestAudioUrl(manifest) : null;
+          if (streamUrl != null && streamUrl.isNotEmpty) {
+            debugPrint(
+                '[YouTubeAudioService] Resolved stream via VISIONOS for $videoId');
+            _cacheUrl(
+              videoId,
+              streamUrl,
+              userAgent: kYouTubeVisionOsUserAgent,
+              clientName: 'VISIONOS',
+            );
+            return ResolvedYouTubeStream(
+              url: streamUrl,
+              userAgent: kYouTubeVisionOsUserAgent,
+              clientName: 'VISIONOS',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+              '[YouTubeAudioService] VISIONOS attempt failed for $videoId: $e');
+        }
       }
-    } catch (e) {
-      debugPrint('[YouTubeAudioService] VISIONOS attempt failed for $videoId: $e');
+
+      // Fallback clients (each must pass byte-range readability check, bounded within outer budget)
+      final fallbackAttempts =
+          <(List<YoutubeApiClient>?, String, String?, Duration)>[
+        ([kAndroidSdklessClient], 'ANDROID_SDKLESS', kYouTubeAndroidUserAgent, const Duration(seconds: 4)),
+        ([YoutubeApiClient.androidVr], 'ANDROID_VR', kYouTubeAndroidUserAgent, const Duration(seconds: 4)),
+        ([YoutubeApiClient.ios], 'IOS', kYouTubeIosUserAgent, const Duration(seconds: 4)),
+        (null, 'DEFAULT_MANIFEST', null, const Duration(seconds: 4)),
+      ];
+
+      for (final attempt in fallbackAttempts) {
+        final rem = remainingBudget();
+        if (rem == null) {
+          debugPrint(
+              '[YouTubeAudioService] Stopping fallback attempts for $videoId (cancelled or budget exhausted)');
+          break;
+        }
+        final fallback = await _tryFallbackClient(
+          videoId,
+          ytClients: attempt.$1,
+          clientName: attempt.$2,
+          explicitUserAgent: attempt.$3,
+          timeout: clampTimeout(attempt.$4, rem),
+          handle: handle,
+        );
+        if (fallback != null) return fallback;
+      }
+
+      debugPrint('[YouTubeAudioService] Stream resolution failed for $videoId');
+      return null;
+    } finally {
+      handle.release();
     }
-
-    // Fallback clients (each must pass byte-range readability check)
-    final fallbackAttempts = <(List<YoutubeApiClient>?, String, String?, Duration)>[
-      ([kAndroidSdklessClient], 'ANDROID_SDKLESS', kYouTubeAndroidUserAgent, const Duration(seconds: 5)),
-      ([YoutubeApiClient.androidVr], 'ANDROID_VR', kYouTubeAndroidUserAgent, const Duration(seconds: 5)),
-      ([YoutubeApiClient.ios], 'IOS', kYouTubeIosUserAgent, const Duration(seconds: 5)),
-      (null, 'DEFAULT_MANIFEST', null, const Duration(seconds: 5)),
-    ];
-
-    for (final attempt in fallbackAttempts) {
-      final fallback = await _tryFallbackClient(
-        videoId,
-        ytClients: attempt.$1,
-        clientName: attempt.$2,
-        explicitUserAgent: attempt.$3,
-        timeout: attempt.$4,
-      );
-      if (fallback != null) return fallback;
-    }
-
-    debugPrint('[YouTubeAudioService] Stream resolution failed for $videoId');
-    return null;
   }
 
   Future<ResolvedYouTubeStream?> _tryFallbackClient(
@@ -763,10 +856,12 @@ class YouTubeAudioService {
     required List<YoutubeApiClient>? ytClients,
     required String clientName,
     required Duration timeout,
+    required _ExplodeClientHandle handle,
     String? explicitUserAgent,
   }) async {
     try {
-      final manifest = await _fetchManifest(videoId, ytClients, timeout);
+      final manifest =
+          await _fetchManifest(videoId, ytClients, timeout, handle: handle);
       final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
       if (streamUrl == null || streamUrl.isEmpty) return null;
 

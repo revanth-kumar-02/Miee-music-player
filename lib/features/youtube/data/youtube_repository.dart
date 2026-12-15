@@ -8,6 +8,7 @@ import '../domain/youtube_metadata_cleaner.dart';
 import '../domain/youtube_failures.dart';
 import '../domain/music_result_classifier.dart';
 import '../../search/domain/search_deduplicator.dart';
+import '../../search/domain/search_diagnostics.dart';
 import '../../search/domain/query_relevance_evaluator.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../search/domain/artist_classifier.dart';
@@ -214,8 +215,12 @@ class YouTubeRepository {
     }
 
     // Filter out non-music entertainment and prioritize verified music releases
-    final validResults = MusicResultClassifier.filterAndRankMusicTracks(results,
-        query: cleanQuery, individualOnly: true);
+    final validResults = MusicResultClassifier.filterAndRankMusicTracks(
+      results,
+      query: cleanQuery,
+      individualOnly: true,
+      traceDiagnostics: true,
+    );
 
     if (validResults.isNotEmpty) {
       if (_searchCache.length >= _maxCacheSize) {
@@ -474,6 +479,9 @@ class YouTubeRepository {
     if (msg.contains('redirect limit exceeded') ||
         msg.contains('google_abuse') ||
         msg.contains('too many redirects') ||
+        msg.contains('requestlimitexceeded') ||
+        msg.contains('because of rate limiting') ||
+        msg.contains('too many requests made from this ip') ||
         msg.contains('status code: 429') ||
         msg.contains('429 too many requests') ||
         msg.contains('sorry/index')) {
@@ -544,9 +552,34 @@ class YouTubeRepository {
           continue;
         }
         final candidate = _processVideo(video, cleanQuery);
-        if (MusicResultClassifier.isValidMusicTrack(candidate,
-            query: cleanQuery)) {
+        final verdict = MusicResultClassifier.classify(
+          candidate,
+          query: cleanQuery,
+          forIndividualPlayback: true,
+          enableLogging: false,
+        );
+        if (verdict.isMusic &&
+            verdict.confidence != MusicTrackConfidence.rejected) {
           candidateVideos.add(candidate);
+        } else {
+          SearchDiagnostics().recordRelevanceDecision(
+            RelevanceDecisionRecord(
+              videoId: candidate.id,
+              title: candidate.rawTitle ?? candidate.title,
+              category: 'youtube_explode_raw',
+              artist: candidate.rawChannelTitle ?? candidate.channelTitle,
+              album: candidate.albumName ?? '',
+              duration: candidate.duration,
+              provider: 'youtube',
+              normalizedQuery: activeKey,
+              matchedTokens: const [],
+              matchType: verdict.confidence.name,
+              score: verdict.musicScore.toDouble(),
+              accepted: false,
+              rejectionReason: verdict.rejectionReason ?? 'rejected_raw_explode',
+              stage: 'explode_search_raw',
+            ),
+          );
         }
       }
     } else {
