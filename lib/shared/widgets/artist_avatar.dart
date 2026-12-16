@@ -48,17 +48,18 @@ class ArtistAvatar extends StatelessWidget {
     return null;
   }
 
-  Widget _buildFallback() {
+  Widget _buildFallback(BuildContext context) {
+    final c = context.colors;
     final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
     return Container(
       width: radius * 2,
       height: radius * 2,
-      color: backgroundColor ?? AppColors.surfaceContainerHighest,
+      color: backgroundColor ?? c.surfaceInput,
       alignment: Alignment.center,
       child: Text(
         initial,
         style: AppTypography.headlineMedium.copyWith(
-          color: AppColors.primary,
+          color: c.accentTint,
           fontWeight: FontWeight.bold,
           fontSize: radius * 0.7,
         ),
@@ -73,7 +74,7 @@ class ArtistAvatar extends StatelessWidget {
         child: SizedBox(
           width: radius * 2,
           height: radius * 2,
-          child: _buildFallback(),
+          child: _buildFallback(context),
         ),
       );
     }
@@ -98,21 +99,21 @@ class ArtistAvatar extends StatelessWidget {
                 loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) return child;
                   return Container(
-                    color: backgroundColor ?? AppColors.surfaceContainerHighest,
+                    color: backgroundColor ?? context.colors.surfaceInput,
                     alignment: Alignment.center,
                     child: SizedBox(
                       width: radius * 0.5,
                       height: radius * 0.5,
-                      child: const CircularProgressIndicator(
+                      child: CircularProgressIndicator(
                         strokeWidth: 2.0,
-                        color: AppColors.primary,
+                        color: context.colors.accentTint,
                       ),
                     ),
                   );
                 },
-                errorBuilder: (context, error, stackTrace) => _buildFallback(),
+                errorBuilder: (context, error, stackTrace) => _buildFallback(context),
               )
-            : _buildFallback(),
+            : _buildFallback(context),
       ),
     );
   }

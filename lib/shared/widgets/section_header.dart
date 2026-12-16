@@ -39,15 +39,9 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final surfaceBg =
-        context.findAncestorWidgetOfExactType<Scaffold>()?.backgroundColor ??
-            theme.scaffoldBackgroundColor;
-    final isDark = surfaceBg.computeLuminance() < 0.5;
-    final primaryText =
-        isDark ? const Color(0xFFECE7E2) : AppColors.onSurface;
-    final mutedText =
-        isDark ? const Color(0xFF9E9793) : AppColors.onSurfaceVariant;
+    final c = context.colors;
+    final primaryText = c.textPrimary;
+    final mutedText = c.textSecondary;
     final titleStyle = isUppercase
         ? AppTypography.labelMedium.copyWith(
             color: mutedText,
@@ -80,7 +74,7 @@ class SectionHeader extends StatelessWidget {
             child: Text(
               actionLabel!.toUpperCase(),
               style: AppTypography.labelMedium.copyWith(
-                color: actionColor ?? AppColors.primary,
+                color: actionColor ?? context.colors.accentTint,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
               ),

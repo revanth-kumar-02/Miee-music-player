@@ -14,22 +14,23 @@ import 'profile_avatar.dart';
 /// The canonical Stitch Miee wordmark with the signature crimson dot (`miee.`).
 class MieeWordmarkDot extends StatelessWidget {
   final double fontSize;
-  final Color textColor;
-  final Color dotColor;
+  final Color? textColor;
+  final Color? dotColor;
   final FontWeight fontWeight;
   final double? letterSpacing;
 
   const MieeWordmarkDot({
     super.key,
     this.fontSize = 22,
-    this.textColor = AppColors.denseObsidian,
-    this.dotColor = AppColors.electricCobalt,
+    this.textColor,
+    this.dotColor,
     this.fontWeight = FontWeight.w800,
     this.letterSpacing,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Semantics(
       label: 'miee.',
       child: RichText(
@@ -38,14 +39,14 @@ class MieeWordmarkDot extends StatelessWidget {
             fontSize: fontSize,
             fontWeight: fontWeight,
             letterSpacing: letterSpacing ?? -0.6,
-            color: textColor,
+            color: textColor ?? c.textPrimary,
           ),
           children: [
             const TextSpan(text: 'miee'),
             TextSpan(
               text: '.',
               style: TextStyle(
-                color: dotColor,
+                color: dotColor ?? c.accentCobalt,
                 fontWeight: FontWeight.w900,
               ),
             ),
@@ -103,8 +104,8 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Whether to display the notification bell icon in the header. Defaults to false.
   final bool showNotificationBell;
 
-  /// Background color of the header bar. Defaults to [AppColors.background] (`#FAF9F7`).
-  final Color backgroundColor;
+  /// Background color of the header bar. Defaults to theme's backgroundPrimary.
+  final Color? backgroundColor;
 
   const MieeBrandHeader({
     super.key,
@@ -119,7 +120,7 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onNotificationTap,
     this.showProfileAvatar = true,
     this.showNotificationBell = false,
-    this.backgroundColor = AppColors.background,
+    this.backgroundColor,
   });
 
   @override
@@ -146,11 +147,12 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
         (hasBackStack || (!isHome && title != null && title!.trim().isNotEmpty));
 
     Widget? effectiveLeading = leading;
+    final c = context.colors;
     if (effectiveLeading == null && showBackButton) {
       effectiveLeading = IconButton(
-        icon: const Icon(
+        icon: Icon(
           Icons.arrow_back,
-          color: AppColors.onSurface,
+          color: c.textPrimary,
           size: 22,
         ),
         splashRadius: 20,
@@ -183,8 +185,6 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
                   },
               child: const MieeWordmarkDot(
                 fontSize: 21,
-                textColor: AppColors.onSurface,
-                dotColor: AppColors.electricCobalt,
               ),
             ),
             Padding(
@@ -192,7 +192,7 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
               child: Container(
                 width: 1.0,
                 height: 14.0,
-                color: const Color(0xFFDDC0C1).withValues(alpha: 0.6),
+                color: c.borderSubtle,
               ),
             ),
             Flexible(
@@ -201,7 +201,7 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.onSurface,
+                  color: c.textPrimary,
                   letterSpacing: -0.2,
                 ),
                 maxLines: 1,
@@ -222,8 +222,6 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
               },
           child: const MieeWordmarkDot(
             fontSize: 24,
-            textColor: AppColors.onSurface,
-            dotColor: AppColors.electricCobalt,
           ),
         );
       }
@@ -234,9 +232,9 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
       effectiveActions = [
         if (showNotificationBell)
           IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.notifications_none_rounded,
-              color: AppColors.onSurfaceVariant,
+              color: c.textSecondary,
               size: 22,
             ),
             splashRadius: 20,
@@ -293,22 +291,23 @@ class MieeBrandHeader extends StatelessWidget implements PreferredSizeWidget {
     final topPadding = MediaQuery.paddingOf(context).top;
     final totalHeight = height + topPadding;
 
+    final effectiveBg = backgroundColor ?? c.backgroundPrimary;
     final headerBox = Container(
       height: totalHeight,
       padding: EdgeInsets.only(top: topPadding),
       decoration: isScrolled
           ? BoxDecoration(
-              color: backgroundColor.withValues(alpha: 0.90),
-              border: const Border(
+              color: effectiveBg.withValues(alpha: 0.90),
+              border: Border(
                 bottom: BorderSide(
-                  color: Color(0xFFECE7E4),
+                  color: c.borderSubtle,
                   width: 0.5,
                 ),
               ),
               boxShadow: AppShadows.shadowLow,
             )
           : BoxDecoration(
-              color: backgroundColor,
+              color: effectiveBg,
             ),
       child: SizedBox(
         height: height,

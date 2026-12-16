@@ -318,8 +318,10 @@ class _WaveformWidgetState extends State<WaveformWidget>
 
   @override
   Widget build(BuildContext context) {
-    final colorActive = widget.activeColor ?? AppColors.electricCobalt;
-    final colorInactive = widget.inactiveColor ?? AppColors.paleConcrete;
+    final c = context.colors;
+    final colorActive = widget.activeColor ?? c.accentCobalt;
+    final colorInactive = widget.inactiveColor ??
+        (context.isDarkMode ? c.borderSubtle : AppColors.paleConcrete);
     final heights = widget.customHeights ?? _defaultHeights;
 
     return LayoutBuilder(

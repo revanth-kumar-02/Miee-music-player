@@ -155,13 +155,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final isDesktop = width >= 900;
     final heroHeight = (height * 0.34).clamp(240.0, 360.0);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-      ),
-      child: PopScope(
+    return PopScope(
         canPop: context.canPop(),
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
@@ -172,12 +166,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           }
         },
         child: Scaffold(
-          backgroundColor: MieeAuthTheme.background,
+          backgroundColor: MieeAuthTheme.bg(context),
           body: isDesktop
               ? _buildDesktopLayout(height: height)
               : _buildMobileLayout(heroHeight: heroHeight),
         ),
-      ),
     );
   }
 
@@ -226,8 +219,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             padding: EdgeInsets.only(top: heroHeight - overlap),
             child: Container(
               width: double.infinity,
-              decoration: const BoxDecoration(
-                color: MieeAuthTheme.panelSurface,
+              decoration: BoxDecoration(
+                color: MieeAuthTheme.panel(context),
                 borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
               ),
               padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
@@ -248,7 +241,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.6,
-                      color: MieeAuthTheme.textPrimary,
+                      color: MieeAuthTheme.text1(context),
                       height: 1.15,
                     ),
                   ),
@@ -260,7 +253,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 15,
                       fontWeight: FontWeight.w400,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                       height: 1.35,
                     ),
                   ),
@@ -311,7 +304,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 fontSize: 32,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.6,
-                                color: MieeAuthTheme.textPrimary,
+                                color: MieeAuthTheme.text1(context),
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -320,7 +313,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
-                                color: MieeAuthTheme.textSecondary,
+                                color: MieeAuthTheme.text2(context),
                               ),
                             ),
                             const SizedBox(height: 28),
@@ -382,19 +375,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             // Error banner
             if (_errorMessage != null) ...[
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: MieeAuthTheme.errorContainer,
+                  color: MieeAuthTheme.errorBg(context),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: MieeAuthTheme.errorRed.withValues(alpha: 0.3),
+                    color: MieeAuthTheme.error(context).withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline_rounded,
-                      color: MieeAuthTheme.errorRed,
+                      color: MieeAuthTheme.error(context),
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -403,7 +396,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                         _errorMessage!,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12.5,
-                          color: MieeAuthTheme.errorRed,
+                          color: MieeAuthTheme.error(context),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -478,7 +471,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   _isPasswordVisible
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
-                  color: MieeAuthTheme.fieldIcon,
+                  color: MieeAuthTheme.icon(context),
                   size: 20,
                 ),
                 onPressed: () {
@@ -506,8 +499,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       : Icons.radio_button_unchecked_rounded,
                   size: 16,
                   color: isPasswordValid
-                      ? MieeAuthTheme.successGreen
-                      : MieeAuthTheme.textMuted,
+                      ? MieeAuthTheme.success(context)
+                      : MieeAuthTheme.muted(context),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -517,8 +510,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: isPasswordValid
-                          ? MieeAuthTheme.successGreen
-                          : MieeAuthTheme.textSecondary,
+                          ? MieeAuthTheme.success(context)
+                          : MieeAuthTheme.text2(context),
                     ),
                   ),
                 ),
@@ -546,7 +539,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w400,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                     ),
                   ),
                   GestureDetector(
@@ -565,7 +558,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: MieeAuthTheme.cobaltBlue,
+                        color: MieeAuthTheme.cobaltLink(context),
                       ),
                     ),
                   ),
@@ -574,7 +567,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w400,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                     ),
                   ),
                   GestureDetector(
@@ -593,7 +586,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: MieeAuthTheme.cobaltBlue,
+                        color: MieeAuthTheme.cobaltLink(context),
                       ),
                     ),
                   ),
@@ -602,7 +595,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w400,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                     ),
                   ),
                 ],
@@ -638,7 +631,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w500,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                     ),
                   ),
                   GestureDetector(
@@ -654,7 +647,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: MieeAuthTheme.cobaltBlue,
+                        color: MieeAuthTheme.cobaltLink(context),
                       ),
                     ),
                   ),

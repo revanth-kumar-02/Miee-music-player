@@ -264,13 +264,12 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
       _hasInitializedSelection = true;
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF131418) : AppColors.vanillaCream;
-    final cardBg = isDark ? const Color(0xFF1E1F24) : AppColors.white;
-    final primaryText = isDark ? const Color(0xFFF6F6F4) : AppColors.cocoaPlum;
-    final secondaryText =
-        isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve;
-    final borderColor = isDark ? Colors.white12 : AppColors.oatBeige;
+    final c = context.colors;
+    final bgColor = context.isDarkMode ? c.backgroundPrimary : AppColors.vanillaCream;
+    final cardBg = context.isDarkMode ? c.surfaceCard : AppColors.white;
+    final primaryText = c.textPrimary;
+    final secondaryText = c.textSecondary;
+    final borderColor = c.borderSubtle;
 
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= 800;
@@ -575,7 +574,9 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenBg = isDark ? const Color(0xFF131418) : AppColors.vanillaCream;
+    final screenBg = context.isDarkMode
+        ? context.colors.backgroundPrimary
+        : AppColors.vanillaCream;
 
     return GridView.builder(
       controller: _gridScrollController,

@@ -42,6 +42,14 @@ class PlaybackControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final playButtonBg = onPlayPauseTap == null
+        ? c.surfaceInput
+        : (context.isDarkMode ? c.accentCobalt : AppColors.inverseSurface);
+    final playButtonIcon = onPlayPauseTap == null
+        ? c.textSecondary.withValues(alpha: 0.4)
+        : Colors.white;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -50,8 +58,8 @@ class PlaybackControls extends StatelessWidget {
           icon: Icon(
             Icons.shuffle,
             color: onShuffleTap == null
-                ? AppColors.onBackground.withOpacity(0.3)
-                : (isShuffleActive ? AppColors.accentIndigo : AppColors.onBackground),
+                ? c.textPrimary.withValues(alpha: 0.3)
+                : (isShuffleActive ? c.accentTint : c.textPrimary),
             size: 24.0,
           ),
           onPressed: onShuffleTap,
@@ -62,8 +70,8 @@ class PlaybackControls extends StatelessWidget {
           icon: Icon(
             Icons.skip_previous,
             color: onPrevTap == null
-                ? AppColors.onBackground.withOpacity(0.3)
-                : AppColors.onBackground,
+                ? c.textPrimary.withValues(alpha: 0.3)
+                : c.textPrimary,
             size: 36.0,
           ),
           onPressed: onPrevTap,
@@ -76,9 +84,7 @@ class PlaybackControls extends StatelessWidget {
             width: 64.0,
             height: 64.0,
             decoration: BoxDecoration(
-              color: onPlayPauseTap == null
-                  ? AppColors.surfaceContainerHigh
-                  : AppColors.inverseSurface,
+              color: playButtonBg,
               shape: BoxShape.circle,
               boxShadow: onPlayPauseTap == null
                   ? null
@@ -92,9 +98,7 @@ class PlaybackControls extends StatelessWidget {
             ),
             child: Icon(
               isPlaying ? Icons.pause : Icons.play_arrow,
-              color: onPlayPauseTap == null
-                  ? AppColors.onSurfaceVariant.withOpacity(0.4)
-                  : Colors.white,
+              color: playButtonIcon,
               size: 40.0,
             ),
           ),
@@ -104,8 +108,8 @@ class PlaybackControls extends StatelessWidget {
           icon: Icon(
             Icons.skip_next,
             color: onNextTap == null
-                ? AppColors.onBackground.withOpacity(0.3)
-                : AppColors.onBackground,
+                ? c.textPrimary.withValues(alpha: 0.3)
+                : c.textPrimary,
             size: 36.0,
           ),
           onPressed: onNextTap,
@@ -116,8 +120,8 @@ class PlaybackControls extends StatelessWidget {
           icon: Icon(
             Icons.repeat,
             color: onRepeatTap == null
-                ? AppColors.onBackground.withOpacity(0.3)
-                : (isRepeatActive ? AppColors.accentIndigo : AppColors.onBackground),
+                ? c.textPrimary.withValues(alpha: 0.3)
+                : (isRepeatActive ? c.accentTint : c.textPrimary),
             size: 24.0,
           ),
           onPressed: onRepeatTap,

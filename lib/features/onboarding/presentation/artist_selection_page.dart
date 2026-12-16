@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme/app_colors.dart';
 import '../../../shared/widgets/artist_avatar.dart';
 import '../domain/artist_model.dart';
 import '../providers/onboarding_providers.dart';
@@ -19,15 +20,23 @@ class ArtistSelectionPage extends ConsumerStatefulWidget {
 }
 
 class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
-  static const Color _bgColor = Color(0xFFFAF8F5);
-  static const Color _textPrimary = Color(0xFF111111);
-  static const Color _textSecondary = Color(0xFF5C5B58);
-  static const Color _textMuted = Color(0xFF757470);
-  static const Color _surfaceColor = Color(0xFFFFFFFF);
-  static const Color _borderColor = Color(0xFFE6E3DD);
-  static const Color _selectionCobalt = Color(0xFF214ED6);
-  static const Color _errorRed = Color(0xFFB3261E);
-  static const Color _errorContainer = Color(0xFFFDECEC);
+  Color get _bgColor =>
+      context.isDarkMode ? context.colors.backgroundPrimary : const Color(0xFFFAF8F5);
+  Color get _textPrimary =>
+      context.isDarkMode ? context.colors.textPrimary : const Color(0xFF111111);
+  Color get _textSecondary =>
+      context.isDarkMode ? context.colors.textSecondary : const Color(0xFF5C5B58);
+  Color get _textMuted =>
+      context.isDarkMode ? context.colors.textMuted : const Color(0xFF757470);
+  Color get _surfaceColor =>
+      context.isDarkMode ? context.colors.surfaceCard : const Color(0xFFFFFFFF);
+  Color get _borderColor =>
+      context.isDarkMode ? context.colors.borderSubtle : const Color(0xFFE6E3DD);
+  Color get _selectionCobalt => const Color(0xFF214ED6);
+  Color get _errorRed =>
+      context.isDarkMode ? context.colors.error : const Color(0xFFB3261E);
+  Color get _errorContainer =>
+      context.isDarkMode ? context.colors.errorContainer : const Color(0xFFFDECEC);
 
   static const double _ringInnerGap = 1.5;
   static const double _ringStrokeWidth = 2.5;
@@ -77,7 +86,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
   TextStyle _satoshi({
     required double fontSize,
     FontWeight fontWeight = FontWeight.w500,
-    Color color = _textPrimary,
+    Color? color,
     double? height,
     double? letterSpacing,
   }) {
@@ -85,7 +94,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
       fontFamily: 'Satoshi',
       fontSize: fontSize,
       fontWeight: fontWeight,
-      color: color,
+      color: color ?? _textPrimary,
       height: height,
       letterSpacing: letterSpacing,
     );
@@ -931,7 +940,9 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _selectionCobalt,
                             foregroundColor: Colors.white,
-                            disabledBackgroundColor: const Color(0xFFE4E2DD),
+                            disabledBackgroundColor: context.isDarkMode
+                                ? context.colors.surfaceInput
+                                : const Color(0xFFE4E2DD),
                             disabledForegroundColor: _textMuted,
                             elevation: 0,
                             padding: EdgeInsets.symmetric(

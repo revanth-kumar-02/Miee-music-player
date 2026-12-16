@@ -1,11 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../app/theme/app_colors.dart';
 import '../../../../shared/widgets/miee_brand_header.dart';
 import '../../../../shared/widgets/miee_brand_mark.dart';
 
-/// Nordic Cobalt & Warm Ivory Authentication Design Tokens.
+/// Nordic Cobalt & Warm Ivory (Light) / Midnight Obsidian (Dark) Authentication Design Tokens.
 abstract class MieeAuthTheme {
+  static Color bg(BuildContext context) =>
+      context.isDarkMode ? context.colors.backgroundPrimary : background;
+  static Color panel(BuildContext context) =>
+      context.isDarkMode ? context.colors.surfaceCard : panelSurface;
+  static Color cobalt(BuildContext context) =>
+      context.isDarkMode ? context.colors.accentCobalt : cobaltBlue;
+  static Color cobaltLink(BuildContext context) =>
+      context.isDarkMode ? context.colors.accentTint : cobaltBlue;
+  static Color cobaltDisabled(BuildContext context) =>
+      cobalt(context).withValues(alpha: 0.45);
+  static Color text1(BuildContext context) =>
+      context.isDarkMode ? context.colors.textPrimary : textPrimary;
+  static Color text2(BuildContext context) =>
+      context.isDarkMode ? context.colors.textSecondary : textSecondary;
+  static Color muted(BuildContext context) =>
+      context.isDarkMode ? context.colors.textMuted : textMuted;
+  static Color inputFill(BuildContext context) =>
+      context.isDarkMode ? context.colors.surfaceInput : fieldFill;
+  static Color inputBorder(BuildContext context) =>
+      context.isDarkMode ? context.colors.borderSubtle : fieldBorder;
+  static Color focusBorder(BuildContext context) =>
+      context.isDarkMode ? context.colors.accentCobalt : fieldFocusedBorder;
+  static Color icon(BuildContext context) =>
+      context.isDarkMode ? context.colors.textSecondary : fieldIcon;
+  static Color guestStroke(BuildContext context) =>
+      context.isDarkMode ? context.colors.borderSubtle : guestBorder;
+  static Color success(BuildContext context) =>
+      context.isDarkMode ? const Color(0xFF4ADE80) : successGreen;
+  static Color error(BuildContext context) =>
+      context.isDarkMode ? context.colors.error : errorRed;
+  static Color errorBg(BuildContext context) =>
+      context.isDarkMode ? context.colors.errorContainer : errorContainer;
   /// Warm Ivory / Cream Substrate Canvas: `#FCF3EE` (seamlessly blends with `login_collage.png`)
   static const Color background = Color(0xFFFCF3EE);
 
@@ -49,7 +82,7 @@ abstract class MieeAuthTheme {
   static const Color errorContainer = Color(0xFFFEE2E2);
 }
 
-/// Centralized design tokens for Miee's Stitch Editorial aesthetic (retained for backward compatibility).
+'s Stitch Editorial aesthetic (retained for backward compatibility).
 abstract class AuthPalette {
   /// Base paper substrate canvas: `#FAF8F5`
   static const Color background = Color(0xFFFAF8F5);
@@ -117,7 +150,7 @@ class MieeAuthBrandMark extends StatelessWidget {
           width: emblemSize,
           height: emblemSize,
           decoration: BoxDecoration(
-            color: MieeAuthTheme.cobaltBlue,
+            color: MieeAuthTheme.cobaltLink(context),
             borderRadius: BorderRadius.circular(emblemSize * 0.28),
           ),
           child: Center(
@@ -141,8 +174,8 @@ class MieeAuthBrandMark extends StatelessWidget {
         const SizedBox(width: 12),
         MieeWordmarkDot(
           fontSize: fontSize,
-          textColor: MieeAuthTheme.textPrimary,
-          dotColor: MieeAuthTheme.cobaltBlue,
+          textColor: MieeAuthTheme.text1(context),
+          dotColor: MieeAuthTheme.cobaltLink(context),
           fontWeight: FontWeight.w800,
           letterSpacing: -0.6,
         ),
@@ -218,7 +251,7 @@ class AuthTextField extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: labelFontSize ?? 12,
               fontWeight: FontWeight.w600,
-              color: MieeAuthTheme.textPrimary,
+              color: MieeAuthTheme.text1(context),
               letterSpacing: 0.2,
             ),
           ),
@@ -236,21 +269,21 @@ class AuthTextField extends StatelessWidget {
           style: GoogleFonts.plusJakartaSans(
             fontSize: fontSize ?? 15,
             fontWeight: FontWeight.w500,
-            color: MieeAuthTheme.textPrimary,
+            color: MieeAuthTheme.text1(context),
           ),
           decoration: InputDecoration(
             hintText: hintText,
             hintStyle: GoogleFonts.plusJakartaSans(
               fontSize: fontSize ?? 14.5,
               fontWeight: FontWeight.w400,
-              color: MieeAuthTheme.textMuted,
+              color: MieeAuthTheme.muted(context),
             ),
             prefixIcon: prefixIcon != null
                 ? Padding(
-                    padding: const EdgeInsets.only(left: 14, right: 12),
+                    padding: EdgeInsets.only(left: 14, right: 12),
                     child: Icon(
                       prefixIcon,
-                      color: MieeAuthTheme.fieldIcon,
+                      color: MieeAuthTheme.icon(context),
                       size: 20,
                     ),
                   )
@@ -261,36 +294,36 @@ class AuthTextField extends StatelessWidget {
             ),
             suffixIcon: suffixIcon,
             filled: true,
-            fillColor: MieeAuthTheme.fieldFill,
+            fillColor: MieeAuthTheme.inputFill(context),
             contentPadding: contentPadding ??
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: const BorderSide(color: MieeAuthTheme.fieldBorder, width: 1.2),
+              borderSide: BorderSide(color: MieeAuthTheme.inputBorder(context), width: 1.2),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: const BorderSide(color: MieeAuthTheme.fieldBorder, width: 1.2),
+              borderSide: BorderSide(color: MieeAuthTheme.inputBorder(context), width: 1.2),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: const BorderSide(
-                color: MieeAuthTheme.fieldFocusedBorder,
+              borderSide: BorderSide(
+                color: MieeAuthTheme.focusBorder(context),
                 width: 1.5,
               ),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: const BorderSide(color: MieeAuthTheme.errorRed, width: 1.2),
+              borderSide: BorderSide(color: MieeAuthTheme.error(context), width: 1.2),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(borderRadius),
               borderSide:
-                  const BorderSide(color: MieeAuthTheme.errorRed, width: 1.5),
+                  BorderSide(color: MieeAuthTheme.error(context), width: 1.5),
             ),
             errorStyle: GoogleFonts.plusJakartaSans(
               fontSize: 12,
-              color: MieeAuthTheme.errorRed,
+              color: MieeAuthTheme.error(context),
             ),
           ),
           validator: validator,
@@ -329,9 +362,9 @@ class AuthPrimaryButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: MieeAuthTheme.cobaltBlue,
+          backgroundColor: MieeAuthTheme.cobaltLink(context),
           foregroundColor: Colors.white,
-          disabledBackgroundColor: MieeAuthTheme.primaryButtonDisabled,
+          disabledBackgroundColor: MieeAuthTheme.cobaltDisabled(context),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(borderRadius),
@@ -392,7 +425,7 @@ class MieeGuestOutlineButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: MieeAuthTheme.guestBorder, width: 1.2),
+          side: BorderSide(color: MieeAuthTheme.guestStroke(context), width: 1.2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(height / 2),
           ),
@@ -403,10 +436,10 @@ class MieeGuestOutlineButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.play_arrow_outlined,
               size: 20,
-              color: MieeAuthTheme.textPrimary,
+              color: MieeAuthTheme.text1(context),
             ),
             const SizedBox(width: 8),
             Text(
@@ -414,7 +447,7 @@ class MieeGuestOutlineButton extends StatelessWidget {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: MieeAuthTheme.textPrimary,
+                color: MieeAuthTheme.text1(context),
               ),
             ),
           ],
@@ -434,24 +467,24 @@ class MieeOrDivider extends StatelessWidget {
       children: [
         const Expanded(
           child: Divider(
-            color: MieeAuthTheme.guestBorder,
+            color: MieeAuthTheme.guestStroke(context),
             thickness: 1,
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14),
           child: Text(
             'or',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: MieeAuthTheme.textMuted,
+              color: MieeAuthTheme.muted(context),
             ),
           ),
         ),
         const Expanded(
           child: Divider(
-            color: MieeAuthTheme.guestBorder,
+            color: MieeAuthTheme.guestStroke(context),
             thickness: 1,
           ),
         ),
@@ -480,7 +513,7 @@ class AuthScaffold extends StatelessWidget {
     final isDesktop = width >= 900;
 
     return Scaffold(
-      backgroundColor: MieeAuthTheme.background,
+      backgroundColor: MieeAuthTheme.bg(context),
       body: SafeArea(
         child: Column(
           children: [
@@ -550,7 +583,7 @@ class AuthDesktopFooter extends StatelessWidget {
                 '© 2024 miee audio systems inc.',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: compact ? 11 : 12,
-                  color: MieeAuthTheme.textMuted,
+                  color: MieeAuthTheme.muted(context),
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -575,20 +608,20 @@ class AuthDesktopFooter extends StatelessWidget {
       label,
       style: GoogleFonts.plusJakartaSans(
         fontSize: fontSize,
-        color: MieeAuthTheme.textMuted,
+        color: MieeAuthTheme.muted(context),
         fontWeight: FontWeight.w400,
       ),
     );
   }
 
   Widget _dot() {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(horizontal: 8.0),
       child: Text(
         '•',
         style: TextStyle(
           fontSize: 12,
-          color: MieeAuthTheme.textMuted,
+          color: MieeAuthTheme.muted(context),
         ),
       ),
     );
@@ -646,7 +679,7 @@ class AuthBrandHeader extends StatelessWidget {
             fontSize: 28,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.6,
-            color: MieeAuthTheme.textPrimary,
+            color: MieeAuthTheme.text1(context),
             height: 1.2,
           ),
         ),
@@ -657,7 +690,7 @@ class AuthBrandHeader extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 15,
               fontWeight: FontWeight.w400,
-              color: MieeAuthTheme.textSecondary,
+              color: MieeAuthTheme.text2(context),
               height: 1.4,
             ),
           ),

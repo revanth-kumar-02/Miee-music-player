@@ -96,17 +96,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: MieeAuthTheme.panelSurface,
+          backgroundColor: MieeAuthTheme.panel(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: MieeAuthTheme.fieldBorder, width: 1),
+            side: BorderSide(color: MieeAuthTheme.inputBorder(context), width: 1),
           ),
           title: Text(
             'Reset Password',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: MieeAuthTheme.textPrimary,
+              color: MieeAuthTheme.text1(context),
             ),
           ),
           content: ConstrainedBox(
@@ -119,7 +119,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   'Enter your account email to receive a password reset link.',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13.5,
-                    color: MieeAuthTheme.textSecondary,
+                    color: MieeAuthTheme.text2(context),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -130,38 +130,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   autocorrect: false,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14.5,
-                    color: MieeAuthTheme.textPrimary,
+                    color: MieeAuthTheme.text1(context),
                   ),
                   decoration: InputDecoration(
                     hintText: 'Email address',
                     hintStyle: GoogleFonts.plusJakartaSans(
-                      color: MieeAuthTheme.textMuted,
+                      color: MieeAuthTheme.muted(context),
                       fontSize: 14,
                     ),
                     filled: true,
-                    fillColor: MieeAuthTheme.fieldFill,
-                    contentPadding: const EdgeInsets.symmetric(
+                    fillColor: MieeAuthTheme.inputFill(context),
+                    contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 14,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: MieeAuthTheme.fieldBorder,
+                      borderSide: BorderSide(
+                        color: MieeAuthTheme.inputBorder(context),
                         width: 1.2,
                       ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: MieeAuthTheme.fieldBorder,
+                      borderSide: BorderSide(
+                        color: MieeAuthTheme.inputBorder(context),
                         width: 1.2,
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: MieeAuthTheme.cobaltBlue,
+                      borderSide: BorderSide(
+                        color: MieeAuthTheme.cobaltLink(context),
                         width: 1.5,
                       ),
                     ),
@@ -175,8 +175,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                       color: isSuccess
-                          ? MieeAuthTheme.successGreen
-                          : MieeAuthTheme.errorRed,
+                          ? MieeAuthTheme.success(context)
+                          : MieeAuthTheme.error(context),
                     ),
                   ),
                 ],
@@ -189,7 +189,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               child: Text(
                 'Cancel',
                 style: GoogleFonts.plusJakartaSans(
-                  color: MieeAuthTheme.textSecondary,
+                  color: MieeAuthTheme.text2(context),
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -232,7 +232,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       }
                     },
               style: ElevatedButton.styleFrom(
-                backgroundColor: MieeAuthTheme.cobaltBlue,
+                backgroundColor: MieeAuthTheme.cobaltLink(context),
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -270,13 +270,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final isDesktop = width >= 900;
     final heroHeight = (height * 0.38).clamp(280.0, 420.0);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-      ),
-      child: PopScope(
+    return PopScope(
         canPop: context.canPop(),
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
@@ -287,12 +281,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           }
         },
         child: Scaffold(
-          backgroundColor: MieeAuthTheme.background,
+          backgroundColor: MieeAuthTheme.bg(context),
           body: isDesktop
               ? _buildDesktopLayout(height: height)
               : _buildMobileLayout(heroHeight: heroHeight),
         ),
-      ),
     );
   }
 
@@ -361,7 +354,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.6,
-                    color: MieeAuthTheme.textPrimary,
+                    color: MieeAuthTheme.text1(context),
                     height: 1.15,
                   ),
                 ),
@@ -373,7 +366,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w400,
-                    color: MieeAuthTheme.textSecondary,
+                    color: MieeAuthTheme.text2(context),
                     height: 1.35,
                   ),
                 ),
@@ -424,7 +417,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 fontSize: 32,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.6,
-                                color: MieeAuthTheme.textPrimary,
+                                color: MieeAuthTheme.text1(context),
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -433,7 +426,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
-                                color: MieeAuthTheme.textSecondary,
+                                color: MieeAuthTheme.text2(context),
                               ),
                             ),
                             const SizedBox(height: 28),
@@ -493,19 +486,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             // Error banner
             if (_errorMessage != null) ...[
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: MieeAuthTheme.errorContainer,
+                  color: MieeAuthTheme.errorBg(context),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: MieeAuthTheme.errorRed.withValues(alpha: 0.3),
+                    color: MieeAuthTheme.error(context).withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline_rounded,
-                      color: MieeAuthTheme.errorRed,
+                      color: MieeAuthTheme.error(context),
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -514,7 +507,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         _errorMessage!,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12.5,
-                          color: MieeAuthTheme.errorRed,
+                          color: MieeAuthTheme.error(context),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -568,7 +561,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   _isPasswordVisible
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
-                  color: MieeAuthTheme.fieldIcon,
+                  color: MieeAuthTheme.icon(context),
                   size: 20,
                 ),
                 onPressed: () {
@@ -607,12 +600,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               onChanged: (val) {
                                 setState(() => _rememberMe = val ?? false);
                               },
-                              activeColor: MieeAuthTheme.cobaltBlue,
+                              activeColor: MieeAuthTheme.cobaltLink(context),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              side: const BorderSide(
-                                color: MieeAuthTheme.fieldBorder,
+                              side: BorderSide(
+                                color: MieeAuthTheme.inputBorder(context),
                                 width: 1.5,
                               ),
                             ),
@@ -624,7 +617,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
-                                color: MieeAuthTheme.textPrimary,
+                                color: MieeAuthTheme.text1(context),
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -642,7 +635,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: MieeAuthTheme.cobaltBlue,
+                      color: MieeAuthTheme.cobaltLink(context),
                     ),
                   ),
                 ),
@@ -670,7 +663,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w500,
-                      color: MieeAuthTheme.textSecondary,
+                      color: MieeAuthTheme.text2(context),
                     ),
                   ),
                   GestureDetector(
@@ -680,7 +673,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: MieeAuthTheme.cobaltBlue,
+                        color: MieeAuthTheme.cobaltLink(context),
                       ),
                     ),
                   ),

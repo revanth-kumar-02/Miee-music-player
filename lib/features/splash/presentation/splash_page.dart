@@ -57,8 +57,10 @@ class _SplashPageState extends ConsumerState<SplashPage> {
   Widget build(BuildContext context) {
     debugPrint('STARTUP: SplashPage.build() entered');
 
+    final c = context.colors;
+
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: c.backgroundPrimary,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -67,22 +69,22 @@ class _SplashPageState extends ConsumerState<SplashPage> {
               TextSpan(
                 text: 'Miee',
                 style: AppTypography.displayLarge.copyWith(
-                  color: AppColors.onSurface,
+                  color: c.textPrimary,
                 ),
-                children: const [
+                children: [
                   TextSpan(
                     text: '.',
                     style: TextStyle(
-                      color: AppColors.electricCobalt,
+                      color: c.accentCobalt,
                     ),
                   ),
                 ],
               ),
             ),
             AppSpacing.heightMd,
-            const CircularProgressIndicator(
+            CircularProgressIndicator(
               valueColor: AlwaysStoppedAnimation<Color>(
-                AppColors.electricCobalt,
+                c.accentCobalt,
               ),
               strokeWidth: 2.0,
             ),
