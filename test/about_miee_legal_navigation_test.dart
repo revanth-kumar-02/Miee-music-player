@@ -284,39 +284,35 @@ void main() {
 
     // Verify exact pacing and body copy
     expect(
-      find.text('Somewhere between a memory and a feeling, a little name found its way into something bigger.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('And that is how Miee came to be.'),
-      findsOneWidget,
-    );
-    expect(
       find.text(
-        'This little space was created in memory of someone who will always be my favorite — someone whose place in my story doesn\'t need to be explained to the world.',
+        'Miee carries the name of someone who will always have a special place in my heart. It is a name connected to moments, memories and a person I could never consider ordinary.',
       ),
       findsOneWidget,
     );
     expect(
       find.text(
-        'Maybe time changes things. Maybe life takes people in different directions. But some feelings leave behind something beautiful.',
+        'Things may not always remain the way they once were, and life can take people in different directions. Still, the memories we share and the meaning someone brings into our lives don\'t simply disappear. Some feelings remain special, even as everything around them changes.',
       ),
       findsOneWidget,
     );
     expect(
-      find.text('For me, that something became Miee.'),
+      find.text(
+        'And that\'s what makes this name so special to me. I wanted it to become part of something beyond my own story. Miee is now a space for everyone, but its beginning will always remain personal.',
+      ),
       findsOneWidget,
     );
 
     // Verify callout box line
     expect(
-      find.text('A little piece of a memory, made to live on in music.'),
+      find.text(
+        'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
+      ),
       findsOneWidget,
     );
 
     // Verify closing whisper line
     expect(
-      find.text('Some things are better kept in the heart than explained in words.'),
+      find.text('Some stories don\'t need to be told to be remembered.'),
       findsOneWidget,
     );
 

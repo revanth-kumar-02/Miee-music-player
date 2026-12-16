@@ -104,35 +104,21 @@ class MieeDedicationPage extends StatelessWidget {
 
                   // Paragraph 1
                   _buildParagraph(
-                    'Somewhere between a memory and a feeling, a little name found its way into something bigger.',
+                    'Miee carries the name of someone who will always have a special place in my heart. It is a name connected to moments, memories and a person I could never consider ordinary.',
                   ),
 
-                  const SizedBox(height: 26.0),
+                  const SizedBox(height: 28.0),
 
                   // Paragraph 2
                   _buildParagraph(
-                    'And that is how Miee came to be.',
+                    'Things may not always remain the way they once were, and life can take people in different directions. Still, the memories we share and the meaning someone brings into our lives don\'t simply disappear. Some feelings remain special, even as everything around them changes.',
                   ),
 
-                  const SizedBox(height: 30.0),
+                  const SizedBox(height: 28.0),
 
                   // Paragraph 3
                   _buildParagraph(
-                    'This little space was created in memory of someone who will always be my favorite — someone whose place in my story doesn\'t need to be explained to the world.',
-                  ),
-
-                  const SizedBox(height: 30.0),
-
-                  // Paragraph 4
-                  _buildParagraph(
-                    'Maybe time changes things. Maybe life takes people in different directions. But some feelings leave behind something beautiful.',
-                  ),
-
-                  const SizedBox(height: 26.0),
-
-                  // Paragraph 5
-                  _buildParagraph(
-                    'For me, that something became Miee.',
+                    'And that\'s what makes this name so special to me. I wanted it to become part of something beyond my own story. Miee is now a space for everyone, but its beginning will always remain personal.',
                   ),
 
                   const SizedBox(height: 44.0),
@@ -166,7 +152,7 @@ class MieeDedicationPage extends StatelessWidget {
                         ),
                         Expanded(
                           child: Text(
-                            'A little piece of a memory, made to live on in music.',
+                            'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 18.0,
                               fontWeight: FontWeight.w600,
@@ -197,7 +183,7 @@ class MieeDedicationPage extends StatelessWidget {
                       ),
                       Expanded(
                         child: Text(
-                          'Some things are better kept in the heart than explained in words.',
+                          'Some stories don\'t need to be told to be remembered.',
                           style: GoogleFonts.geist(
                             fontSize: 13.5,
                             fontStyle: FontStyle.italic,
