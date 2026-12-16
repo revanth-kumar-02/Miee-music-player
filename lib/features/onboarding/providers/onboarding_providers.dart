@@ -316,13 +316,19 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
     state = state.copyWith(isSaving: true, clearError: true);
     try {
       final profileRepo = _ref.read(userProfileRepositoryProvider);
-      final updatedProfile = await profileRepo.completeOnboarding(
+      final orderedLanguages = state.resolveOrderedPreferredLanguages();
+      var updatedProfile = await profileRepo.completeOnboarding(
         uid: user.uid,
         artists: state.selectedArtists,
-        preferredLanguages: state.resolveOrderedPreferredLanguages(),
         displayName: user.displayName,
         email: user.email,
       );
+      if (orderedLanguages.isNotEmpty) {
+        updatedProfile = updatedProfile.copyWith(
+          preferredLanguages: orderedLanguages,
+        );
+        await profileRepo.saveUserProfile(updatedProfile);
+      }
 
       // Update the user profile notifier state immediately
       _ref.read(userProfileNotifierProvider.notifier).updateProfileLocally(updatedProfile);

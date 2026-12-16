@@ -121,7 +121,6 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
   Future<UserProfile> completeOnboarding({
     required String uid,
     required List<ArtistSummary> artists,
-    List<String> preferredLanguages = const [],
     String? displayName,
     String? email,
   }) async {
@@ -169,9 +168,6 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
       onboardingCompleted: true,
       selectedArtistIds: artistIds,
       selectedArtists: artists,
-      preferredLanguages: preferredLanguages.isNotEmpty
-          ? preferredLanguages
-          : base.preferredLanguages,
       updatedAt: DateTime.now(),
     );
 
