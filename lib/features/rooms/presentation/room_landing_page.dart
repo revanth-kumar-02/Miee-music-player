@@ -18,14 +18,14 @@ class RoomLandingPage extends ConsumerWidget {
     final activeRoom = roomState.activeRoom;
 
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: context.canPop()
             ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: AppColors.cocoaPlum),
+                icon: Icon(Icons.arrow_back_ios_new_rounded,
+                    color: context.colors.textPrimary),
                 onPressed: () {
                   if (context.canPop()) {
                     context.pop();
@@ -38,7 +38,7 @@ class RoomLandingPage extends ConsumerWidget {
         title: Text(
           'Listen Together',
           style: GoogleFonts.playfairDisplay(
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
             fontSize: 22,
             fontWeight: FontWeight.bold,
           ),
@@ -54,12 +54,12 @@ class RoomLandingPage extends ConsumerWidget {
             children: [
               // 1. Hero Card
               Container(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      AppColors.cocoaPlum,
-                      AppColors.cocoaPlum.withOpacity(0.92),
+                      context.colors.textPrimary,
+                      context.colors.textPrimary.withOpacity(0.92),
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -67,7 +67,7 @@ class RoomLandingPage extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(AppRadius.xl),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.cocoaPlum.withOpacity(0.2),
+                      color: context.colors.textPrimary.withOpacity(0.2),
                       blurRadius: 16,
                       offset: const Offset(0, 8),
                     ),
@@ -77,20 +77,20 @@ class RoomLandingPage extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: AppColors.dustyRose.withOpacity(0.25),
+                        color: context.colors.accentTint.withOpacity(0.25),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.bolt_rounded, size: 14, color: AppColors.dustyRose),
-                          const SizedBox(width: 4),
+                          Icon(Icons.bolt_rounded, size: 14, color: context.colors.accentTint),
+                          SizedBox(width: 4),
                           Text(
                             'REALTIME AUDIO SYNC',
                             style: GoogleFonts.geist(
-                              color: AppColors.dustyRose,
+                              color: context.colors.accentTint,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.2,
@@ -99,21 +99,21 @@ class RoomLandingPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16),
                     Text(
                       'Stream music with your friends in real-time.',
                       style: GoogleFonts.playfairDisplay(
-                        color: AppColors.vanillaCream,
+                        color: context.colors.backgroundPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     Text(
                       'Host a private room for up to 5 listeners. Playback, seeking, and queue changes synchronize across devices instantly.',
                       style: GoogleFonts.geist(
-                        color: AppColors.vanillaCream.withOpacity(0.8),
+                        color: context.colors.backgroundPrimary.withOpacity(0.8),
                         fontSize: 13,
                         height: 1.45,
                       ),
@@ -122,16 +122,16 @@ class RoomLandingPage extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              SizedBox(height: 24),
 
               // 2. Active Session Card (if user is currently in a room)
               if (activeRoom != null) ...[
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: AppColors.softClay.withOpacity(0.12),
+                    color: context.colors.surfaceInput.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(color: AppColors.softClay.withOpacity(0.4)),
+                    border: Border.all(color: context.colors.surfaceInput.withOpacity(0.4)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,14 +149,14 @@ class RoomLandingPage extends ConsumerWidget {
                                   shape: BoxShape.circle,
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              SizedBox(width: 8),
                               Text(
                                 'ACTIVE SESSION',
                                 style: GoogleFonts.geist(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 1.2,
-                                  color: AppColors.cocoaPlum,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                             ],
@@ -166,26 +166,26 @@ class RoomLandingPage extends ConsumerWidget {
                             style: GoogleFonts.geist(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: 10),
                       Text(
                         activeRoom.name,
                         style: GoogleFonts.playfairDisplay(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: 4),
                       Text(
                         '${roomState.members.length} / ${activeRoom.capacity} participants • ${roomState.isHost ? "Host" : "Listener"}',
                         style: GoogleFonts.geist(
                           fontSize: 12,
-                          color: AppColors.cocoaPlum.withOpacity(0.7),
+                          color: context.colors.textPrimary.withOpacity(0.7),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -194,11 +194,11 @@ class RoomLandingPage extends ConsumerWidget {
                           Expanded(
                             child: ElevatedButton.icon(
                               onPressed: () => context.push('/rooms/active'),
-                              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                              label: const Text('Return to Room'),
+                              icon: Icon(Icons.arrow_forward_rounded, size: 16),
+                              label: Text('Return to Room'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.cocoaPlum,
-                                foregroundColor: AppColors.vanillaCream,
+                                backgroundColor: context.colors.textPrimary,
+                                foregroundColor: context.colors.backgroundPrimary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -206,13 +206,13 @@ class RoomLandingPage extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           OutlinedButton(
                             onPressed: () async {
                               final confirm = await showDialog<bool>(
                                 context: context,
                                 builder: (ctx) => AlertDialog(
-                                  backgroundColor: AppColors.vanillaCream,
+                                  backgroundColor: context.colors.backgroundPrimary,
                                   title: Text('Leave Room', style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.bold)),
                                   content: Text(
                                     roomState.isHost
@@ -223,7 +223,7 @@ class RoomLandingPage extends ConsumerWidget {
                                   actions: [
                                     TextButton(
                                       onPressed: () => Navigator.pop(ctx, false),
-                                      child: const Text('Cancel', style: TextStyle(color: AppColors.cocoaPlum)),
+                                      child: Text('Cancel', style: TextStyle(color: context.colors.textPrimary)),
                                     ),
                                     ElevatedButton(
                                       onPressed: () => Navigator.pop(ctx, true),
@@ -272,7 +272,7 @@ class RoomLandingPage extends ConsumerWidget {
                       title: 'Create Room',
                       subtitle: 'Choose capacity (1-5) and share code with friends',
                       icon: Icons.add_circle_outline_rounded,
-                      accentColor: AppColors.dustyRose,
+                      accentColor: context.colors.accentTint,
                       onTap: () => context.push('/rooms/create'),
                     ),
                   ),
@@ -284,7 +284,7 @@ class RoomLandingPage extends ConsumerWidget {
                       title: 'Join Room',
                       subtitle: 'Enter a 6-digit room code to listen in sync',
                       icon: Icons.login_rounded,
-                      accentColor: AppColors.softClay,
+                      accentColor: context.colors.surfaceInput,
                       onTap: () => context.push('/rooms/join'),
                     ),
                   ),
@@ -300,7 +300,7 @@ class RoomLandingPage extends ConsumerWidget {
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
-                  color: AppColors.cocoaPlum.withOpacity(0.6),
+                  color: context.colors.textPrimary.withOpacity(0.6),
                 ),
               ),
               const SizedBox(height: 14),
@@ -342,14 +342,14 @@ class RoomLandingPage extends ConsumerWidget {
       borderRadius: BorderRadius.circular(AppRadius.xl),
       child: Container(
         height: 175,
-        padding: const EdgeInsets.all(18),
+        padding: EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+          border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
           boxShadow: [
             BoxShadow(
-              color: AppColors.cocoaPlum.withOpacity(0.04),
+              color: context.colors.textPrimary.withOpacity(0.04),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -375,15 +375,15 @@ class RoomLandingPage extends ConsumerWidget {
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
                   subtitle,
                   style: GoogleFonts.geist(
                     fontSize: 11,
-                    color: AppColors.cocoaPlum.withOpacity(0.65),
+                    color: context.colors.textPrimary.withOpacity(0.65),
                     height: 1.3,
                   ),
                   maxLines: 2,
@@ -403,16 +403,16 @@ class RoomLandingPage extends ConsumerWidget {
     required String description,
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.7),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.05)),
+        border: Border.all(color: context.colors.textPrimary.withOpacity(0.05)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: AppColors.dustyRose),
+          Icon(icon, size: 20, color: context.colors.accentTint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -423,15 +423,15 @@ class RoomLandingPage extends ConsumerWidget {
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   description,
                   style: GoogleFonts.geist(
                     fontSize: 11,
-                    color: AppColors.cocoaPlum.withOpacity(0.65),
+                    color: context.colors.textPrimary.withOpacity(0.65),
                     height: 1.35,
                   ),
                 ),

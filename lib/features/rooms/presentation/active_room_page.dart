@@ -32,7 +32,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
         content: Text('Room code $code copied to clipboard!'),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
-        backgroundColor: AppColors.cocoaPlum,
+        backgroundColor: context.colors.textPrimary,
       ),
     );
   }
@@ -49,23 +49,23 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         title: Text(
           isHost ? 'End Listening Room?' : 'Leave Room?',
           style: GoogleFonts.playfairDisplay(
-              fontWeight: FontWeight.bold, color: AppColors.cocoaPlum),
+              fontWeight: FontWeight.bold, color: context.colors.textPrimary),
         ),
         content: Text(
           isHost
               ? 'As host, ending this room will disconnect all listeners and close the session.'
               : 'You will stop receiving synchronized audio from the host.',
-          style: GoogleFonts.geist(color: AppColors.cocoaPlum.withOpacity(0.8)),
+          style: GoogleFonts.geist(color: context.colors.textPrimary.withOpacity(0.8)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel',
-                style: TextStyle(color: AppColors.cocoaPlum)),
+            child: Text('Cancel',
+                style: TextStyle(color: context.colors.textPrimary)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -103,42 +103,42 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
     // If room has ended, show overlay / notification and direct to home
     if (roomState.roomEnded) {
       return Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(32),
+            padding: EdgeInsets.all(32),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.meeting_room_outlined,
-                    size: 64, color: AppColors.dustyRose),
-                const SizedBox(height: 20),
+                Icon(Icons.meeting_room_outlined,
+                    size: 64, color: context.colors.accentTint),
+                SizedBox(height: 20),
                 Text(
                   'Room Has Ended',
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
                   'The host has ended this listening session. Your local player is now back to individual mode.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.geist(
                     fontSize: 14,
-                    color: AppColors.cocoaPlum.withOpacity(0.7),
+                    color: context.colors.textPrimary.withOpacity(0.7),
                   ),
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: () {
                     ref.read(roomControllerProvider.notifier).leaveRoom();
                     context.go('/home');
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.cocoaPlum,
-                    foregroundColor: AppColors.vanillaCream,
+                    backgroundColor: context.colors.textPrimary,
+                    foregroundColor: context.colors.backgroundPrimary,
                     padding: const EdgeInsets.symmetric(
                         horizontal: 24, vertical: 12),
                   ),
@@ -153,7 +153,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
 
     if (activeRoom == null) {
       return Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -194,13 +194,13 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 28, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.keyboard_arrow_down_rounded,
+                size: 28, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -214,7 +214,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
               Text(
                 activeRoom.name,
                 style: GoogleFonts.playfairDisplay(
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -230,14 +230,14 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Text(
                     roomState.syncStatusText ??
                         (isHost ? 'Hosting' : 'In Sync'),
                     style: GoogleFonts.geist(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.cocoaPlum.withOpacity(0.6),
+                      color: context.colors.textPrimary.withOpacity(0.6),
                     ),
                   ),
                 ],
@@ -249,8 +249,8 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
             // Host Search & Play Quick Action in AppBar
             if (isHost)
               IconButton(
-                icon: const Icon(Icons.search_rounded,
-                    color: AppColors.cocoaPlum),
+                icon: Icon(Icons.search_rounded,
+                    color: context.colors.textPrimary),
                 tooltip: 'Search & Play in Room',
                 onPressed: () => InRoomSongSearchSheet.show(context,
                     isSuggestionMode: false),
@@ -272,15 +272,15 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
               children: [
                 // 1. Join Code Card
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                        color: AppColors.cocoaPlum.withOpacity(0.08)),
+                        color: context.colors.textPrimary.withOpacity(0.08)),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.cocoaPlum.withOpacity(0.04),
+                        color: context.colors.textPrimary.withOpacity(0.04),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
@@ -298,32 +298,32 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 1.2,
-                                color: AppColors.cocoaPlum.withOpacity(0.5),
+                                color: context.colors.textPrimary.withOpacity(0.5),
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            SizedBox(height: 2),
                             Text(
                               activeRoom.joinCode,
                               style: GoogleFonts.geistMono(
                                 fontSize: 24,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 5,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.copy_rounded,
-                            color: AppColors.dustyRose, size: 20),
+                        icon: Icon(Icons.copy_rounded,
+                            color: context.colors.accentTint, size: 20),
                         tooltip: 'Copy Code',
                         onPressed: () =>
                             _copyJoinCode(context, activeRoom.joinCode),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.share_rounded,
-                            color: AppColors.cocoaPlum, size: 20),
+                        icon: Icon(Icons.share_rounded,
+                            color: context.colors.textPrimary, size: 20),
                         tooltip: 'Share Invite',
                         onPressed: () => _shareJoinCode(
                             activeRoom.joinCode, activeRoom.name),
@@ -332,17 +332,17 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                SizedBox(height: 14),
 
                 // 2. Currently Playing Synchronized Track Card
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.cocoaPlum.withOpacity(0.3),
+                        color: context.colors.textPrimary.withOpacity(0.3),
                         blurRadius: 16,
                         offset: const Offset(0, 6),
                       ),
@@ -357,20 +357,20 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                             child: Container(
                               width: 64,
                               height: 64,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                               child: currentImageUrl != null &&
                                       currentImageUrl.isNotEmpty
                                   ? Image.network(
                                       currentImageUrl,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(
+                                      errorBuilder: (_, __, ___) => Icon(
                                         Icons.music_note_rounded,
-                                        color: AppColors.vanillaCream,
+                                        color: context.colors.backgroundPrimary,
                                       ),
                                     )
-                                  : const Icon(
+                                  : Icon(
                                       Icons.music_note_rounded,
-                                      color: AppColors.vanillaCream,
+                                      color: context.colors.backgroundPrimary,
                                     ),
                             ),
                           ),
@@ -386,7 +386,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                   style: GoogleFonts.playfairDisplay(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.vanillaCream,
+                                    color: context.colors.backgroundPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -399,15 +399,15 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                   style: GoogleFonts.geist(
                                     fontSize: 12,
                                     color:
-                                        AppColors.vanillaCream.withOpacity(0.7),
+                                        context.colors.backgroundPrimary.withOpacity(0.7),
                                   ),
                                 ),
-                                const SizedBox(height: 6),
+                                SizedBox(height: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(
+                                  padding: EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: AppColors.dustyRose.withOpacity(0.2),
+                                    color: context.colors.accentTint.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -418,7 +418,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 1.0,
-                                      color: AppColors.dustyRose,
+                                      color: context.colors.accentTint,
                                     ),
                                   ),
                                 ),
@@ -436,14 +436,14 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.skip_previous_rounded,
-                                  color: AppColors.vanillaCream, size: 28),
+                              icon: Icon(Icons.skip_previous_rounded,
+                                  color: context.colors.backgroundPrimary, size: 28),
                               onPressed: () => playerCtrl.previous(),
                             ),
-                            const SizedBox(width: 16),
+                            SizedBox(width: 16),
                             Container(
-                              decoration: const BoxDecoration(
-                                color: AppColors.dustyRose,
+                              decoration: BoxDecoration(
+                                color: context.colors.accentTint,
                                 shape: BoxShape.circle,
                               ),
                               child: IconButton(
@@ -457,22 +457,22 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                 onPressed: () => playerCtrl.togglePlayPause(),
                               ),
                             ),
-                            const SizedBox(width: 16),
+                            SizedBox(width: 16),
                             IconButton(
-                              icon: const Icon(Icons.skip_next_rounded,
-                                  color: AppColors.vanillaCream, size: 28),
+                              icon: Icon(Icons.skip_next_rounded,
+                                  color: context.colors.backgroundPrimary, size: 28),
                               onPressed: () => playerCtrl.next(),
                             ),
                           ],
                         )
                       else
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: EdgeInsets.symmetric(vertical: 6),
                           child: Text(
                             'Playback is controlled authoritatively by the host.',
                             style: GoogleFonts.geist(
                               fontSize: 12,
-                              color: AppColors.vanillaCream.withOpacity(0.6),
+                              color: context.colors.backgroundPrimary.withOpacity(0.6),
                               fontStyle: FontStyle.italic,
                             ),
                           ),
@@ -483,14 +483,14 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
 
                 // Host "Search & Play in Room" Action Button
                 if (isHost) ...[
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   ElevatedButton.icon(
                     onPressed: () => InRoomSongSearchSheet.show(context,
                         isSuggestionMode: false),
-                    icon: const Icon(Icons.search_rounded, size: 18),
-                    label: const Text('Search & Play Song in Room'),
+                    icon: Icon(Icons.search_rounded, size: 18),
+                    label: Text('Search & Play Song in Room'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.dustyRose,
+                      backgroundColor: context.colors.accentTint,
                       foregroundColor: Colors.white,
                       elevation: 2,
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -502,13 +502,13 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                   ),
                 ],
 
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
 
                 // 3. Segmented Tab Selector (Chat & Requests / Queue / Listeners)
                 Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: AppColors.softClay.withOpacity(0.12),
+                    color: context.colors.surfaceInput.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -577,14 +577,14 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
         onTap: () => setState(() => _selectedTab = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
             color: isSelected ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: AppColors.cocoaPlum.withOpacity(0.06),
+                      color: context.colors.textPrimary.withOpacity(0.06),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),
@@ -598,8 +598,8 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                 icon,
                 size: 15,
                 color: isSelected
-                    ? AppColors.cocoaPlum
-                    : AppColors.cocoaPlum.withOpacity(0.55),
+                    ? context.colors.textPrimary
+                    : context.colors.textPrimary.withOpacity(0.55),
               ),
               const SizedBox(width: 5),
               Flexible(
@@ -611,20 +611,20 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     fontSize: 11,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                     color: isSelected
-                        ? AppColors.cocoaPlum
-                        : AppColors.cocoaPlum.withOpacity(0.65),
+                        ? context.colors.textPrimary
+                        : context.colors.textPrimary.withOpacity(0.65),
                   ),
                 ),
               ),
               if (countBadge != null) ...[
-                const SizedBox(width: 4),
+                SizedBox(width: 4),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.dustyRose
-                        : AppColors.cocoaPlum.withOpacity(0.12),
+                        ? context.colors.accentTint
+                        : context.colors.textPrimary.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -632,7 +632,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     style: GoogleFonts.geist(
                       fontSize: 9,
                       fontWeight: FontWeight.bold,
-                      color: isSelected ? Colors.white : AppColors.cocoaPlum,
+                      color: isSelected ? Colors.white : context.colors.textPrimary,
                     ),
                   ),
                 ),
@@ -650,10 +650,10 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+        border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.cocoaPlum.withOpacity(0.04),
+            color: context.colors.textPrimary.withOpacity(0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -673,7 +673,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 if (isHost)
@@ -686,11 +686,11 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                             final confirm = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                backgroundColor: AppColors.vanillaCream,
+                                backgroundColor: context.colors.backgroundPrimary,
                                 title: Text(
                                   'Clear Room Queue?',
                                   style: GoogleFonts.playfairDisplay(
-                                    color: AppColors.cocoaPlum,
+                                    color: context.colors.textPrimary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -698,14 +698,14 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                   'This will remove all upcoming tracks from the room queue.',
                                   style: GoogleFonts.geist(
                                       color:
-                                          AppColors.cocoaPlum.withOpacity(0.8)),
+                                          context.colors.textPrimary.withOpacity(0.8)),
                                 ),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(ctx, false),
-                                    child: const Text('Cancel',
+                                    child: Text('Cancel',
                                         style: TextStyle(
-                                            color: AppColors.cocoaPlum)),
+                                            color: context.colors.textPrimary)),
                                   ),
                                   ElevatedButton(
                                     onPressed: () => Navigator.pop(ctx, true),
@@ -735,19 +735,19 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        SizedBox(width: 4),
                       ],
                       TextButton.icon(
                         onPressed: () => InRoomSongSearchSheet.show(context,
                             isSuggestionMode: false),
-                        icon: const Icon(Icons.add_rounded,
-                            size: 16, color: AppColors.dustyRose),
+                        icon: Icon(Icons.add_rounded,
+                            size: 16, color: context.colors.accentTint),
                         label: Text(
                           'Add Songs',
                           style: GoogleFonts.geist(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.dustyRose,
+                            color: context.colors.accentTint,
                           ),
                         ),
                         style: TextButton.styleFrom(
@@ -761,27 +761,27 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
           const Divider(height: 1),
           if (queue.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(32),
+              padding: EdgeInsets.all(32),
               child: Center(
                 child: Column(
                   children: [
                     Icon(Icons.queue_music_rounded,
-                        size: 36, color: AppColors.cocoaPlum.withOpacity(0.2)),
-                    const SizedBox(height: 8),
+                        size: 36, color: context.colors.textPrimary.withOpacity(0.2)),
+                    SizedBox(height: 8),
                     Text(
                       'No tracks in queue',
                       style: GoogleFonts.geist(
                           fontSize: 13,
-                          color: AppColors.cocoaPlum.withOpacity(0.6)),
+                          color: context.colors.textPrimary.withOpacity(0.6)),
                     ),
                     if (isHost) ...[
-                      const SizedBox(height: 10),
+                      SizedBox(height: 10),
                       ElevatedButton(
                         onPressed: () => InRoomSongSearchSheet.show(context,
                             isSuggestionMode: false),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.cocoaPlum,
-                          foregroundColor: AppColors.vanillaCream,
+                          backgroundColor: context.colors.textPrimary,
+                          foregroundColor: context.colors.backgroundPrimary,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8)),
                           padding: const EdgeInsets.symmetric(
@@ -800,7 +800,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
               physics: const NeverScrollableScrollPhysics(),
               itemCount: queue.length,
               separatorBuilder: (_, __) => Divider(
-                  height: 1, color: AppColors.cocoaPlum.withOpacity(0.06)),
+                  height: 1, color: context.colors.textPrimary.withOpacity(0.06)),
               itemBuilder: (context, idx) {
                 final item = queue[idx];
                 final title = item['title'] as String? ?? 'Track';
@@ -819,7 +819,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                           '${idx + 1}',
                           style: GoogleFonts.geist(
                             fontWeight: FontWeight.bold,
-                            color: AppColors.cocoaPlum.withOpacity(0.4),
+                            color: context.colors.textPrimary.withOpacity(0.4),
                             fontSize: 12,
                           ),
                         ),
@@ -836,17 +836,17 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                                 errorBuilder: (_, __, ___) => Container(
                                   width: 40,
                                   height: 40,
-                                  color: AppColors.cocoaPlum.withOpacity(0.1),
-                                  child: const Icon(Icons.music_note_rounded,
-                                      size: 20, color: AppColors.cocoaPlum),
+                                  color: context.colors.textPrimary.withOpacity(0.1),
+                                  child: Icon(Icons.music_note_rounded,
+                                      size: 20, color: context.colors.textPrimary),
                                 ),
                               )
                             : Container(
                                 width: 40,
                                 height: 40,
-                                color: AppColors.cocoaPlum.withOpacity(0.1),
-                                child: const Icon(Icons.music_note_rounded,
-                                    size: 20, color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary.withOpacity(0.1),
+                                child: Icon(Icons.music_note_rounded,
+                                    size: 20, color: context.colors.textPrimary),
                               ),
                       ),
                     ],
@@ -858,7 +858,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     style: GoogleFonts.geist(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.cocoaPlum),
+                        color: context.colors.textPrimary),
                   ),
                   subtitle: Text(
                     artist,
@@ -866,17 +866,17 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.geist(
                         fontSize: 11,
-                        color: AppColors.cocoaPlum.withOpacity(0.6)),
+                        color: context.colors.textPrimary.withOpacity(0.6)),
                   ),
                   trailing: isHost
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                   Icons.play_circle_outline_rounded,
                                   size: 22,
-                                  color: AppColors.dustyRose),
+                                  color: context.colors.accentTint),
                               tooltip: 'Play Now in Room',
                               onPressed: () => ref
                                   .read(roomControllerProvider.notifier)
@@ -886,8 +886,8 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                               padding: EdgeInsets.zero,
                             ),
                             IconButton(
-                              icon: const Icon(Icons.close_rounded,
-                                  size: 20, color: AppColors.cocoaPlum),
+                              icon: Icon(Icons.close_rounded,
+                                  size: 20, color: context.colors.textPrimary),
                               tooltip: 'Remove from Queue',
                               onPressed: () async {
                                 await ref
@@ -924,10 +924,10 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+        border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.cocoaPlum.withOpacity(0.04),
+            color: context.colors.textPrimary.withOpacity(0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -947,16 +947,16 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: roomState.members.length >= activeRoom.capacity
                         ? Colors.red.shade100
-                        : AppColors.softClay.withOpacity(0.15),
+                        : context.colors.surfaceInput.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -966,20 +966,20 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                       fontWeight: FontWeight.bold,
                       color: roomState.members.length >= activeRoom.capacity
                           ? Colors.red.shade800
-                          : AppColors.cocoaPlum,
+                          : context.colors.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1),
+          Divider(height: 1),
           ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: roomState.members.length,
             separatorBuilder: (_, __) => Divider(
-                height: 1, color: AppColors.cocoaPlum.withOpacity(0.06)),
+                height: 1, color: context.colors.textPrimary.withOpacity(0.06)),
             itemBuilder: (context, index) {
               final member = roomState.members[index];
               final isMemberHost = member.role == 'host';
@@ -1002,8 +1002,8 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
               return ListTile(
                 leading: CircleAvatar(
                   backgroundColor: isMemberHost
-                      ? AppColors.dustyRose.withOpacity(0.2)
-                      : AppColors.cocoaPlum.withOpacity(0.1),
+                      ? context.colors.accentTint.withOpacity(0.2)
+                      : context.colors.textPrimary.withOpacity(0.1),
                   backgroundImage: (() {
                     final resolved = ProfileImageService.resolveDisplayUrl(
                         member.avatarUrl);
@@ -1015,8 +1015,8 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                   })(),
                   child: (member.avatarUrl == null || member.avatarUrl!.isEmpty)
                       ? (isMemberHost
-                          ? const Icon(Icons.star_rounded,
-                              color: AppColors.dustyRose, size: 20)
+                          ? Icon(Icons.star_rounded,
+                              color: context.colors.accentTint, size: 20)
                           : Text(
                               primaryName.isNotEmpty
                                   ? primaryName[0].toUpperCase()
@@ -1024,7 +1024,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                               style: GoogleFonts.geist(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ))
                       : null,
@@ -1034,7 +1034,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                   style: GoogleFonts.geist(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 subtitle: handleSubtitle != null
@@ -1042,16 +1042,16 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                         handleSubtitle,
                         style: GoogleFonts.geist(
                           fontSize: 11,
-                          color: AppColors.cocoaPlum.withOpacity(0.55),
+                          color: context.colors.textPrimary.withOpacity(0.55),
                         ),
                       )
                     : null,
                 trailing: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: isMemberHost
-                        ? AppColors.dustyRose.withOpacity(0.15)
+                        ? context.colors.accentTint.withOpacity(0.15)
                         : Colors.green.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
@@ -1062,7 +1062,7 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8,
                       color: isMemberHost
-                          ? AppColors.dustyRose
+                          ? context.colors.accentTint
                           : Colors.green.shade800,
                     ),
                   ),

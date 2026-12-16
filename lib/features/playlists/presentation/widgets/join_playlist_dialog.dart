@@ -74,15 +74,15 @@ class _JoinPlaylistDialogState extends ConsumerState<_JoinPlaylistDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceCard,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       title: Row(
         children: [
-          const Icon(Icons.group_add_outlined, color: AppColors.primary),
-          const SizedBox(width: 8.0),
+          Icon(Icons.group_add_outlined, color: context.colors.accentCobalt),
+          SizedBox(width: 8.0),
           Text(
             'Join Playlist',
-            style: AppTypography.headlineMedium.copyWith(color: AppColors.onSurface),
+            style: AppTypography.headlineMedium.copyWith(color: context.colors.textPrimary),
           ),
         ],
       ),
@@ -92,19 +92,19 @@ class _JoinPlaylistDialogState extends ConsumerState<_JoinPlaylistDialog> {
         children: [
           Text(
             'Enter the invite code you received to join and collaborate on this playlist.',
-            style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
+            style: AppTypography.bodySmall.copyWith(color: context.colors.textSecondary),
           ),
-          const SizedBox(height: 16.0),
+          SizedBox(height: 16.0),
           TextField(
             controller: _controller,
             autofocus: true,
-            style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
+            style: AppTypography.bodyMedium.copyWith(color: context.colors.textPrimary),
             decoration: InputDecoration(
               hintText: 'Invite code (e.g. 8f2a...)',
-              hintStyle: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+              hintStyle: AppTypography.bodyMedium.copyWith(color: context.colors.textSecondary),
               errorText: _error,
               filled: true,
-              fillColor: AppColors.surfaceContainerHighest,
+              fillColor: context.colors.surfaceInput,
               border: OutlineInputBorder(
                 borderRadius: AppRadius.radiusMd,
                 borderSide: BorderSide.none,
@@ -120,13 +120,13 @@ class _JoinPlaylistDialogState extends ConsumerState<_JoinPlaylistDialog> {
           onPressed: () => Navigator.of(context).pop(null),
           child: Text(
             'Cancel',
-            style: AppTypography.labelMedium.copyWith(color: AppColors.onSurfaceVariant),
+            style: AppTypography.labelMedium.copyWith(color: context.colors.textSecondary),
           ),
         ),
         FilledButton(
           onPressed: _isLoading ? null : _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
+            backgroundColor: context.colors.accentCobalt,
             shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
           ),
           child: _isLoading

@@ -357,11 +357,11 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
     }
 
     return AlertDialog(
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceCard,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       title: Text(
         _isRename ? 'Edit Playlist' : 'New Playlist',
-        style: AppTypography.headlineMedium.copyWith(color: AppColors.onSurface),
+        style: AppTypography.headlineMedium.copyWith(color: context.colors.textPrimary),
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -421,34 +421,34 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
             ),
           ),
 
-          const SizedBox(height: 6.0),
+          SizedBox(height: 6.0),
 
           // Hint label below cover picker
           Center(
             child: Text(
               hasCover ? 'Tap to change  ·  ✕ to remove' : 'Tap to add a cover photo',
               style: AppTypography.labelSmall.copyWith(
-                color: AppColors.onSurfaceVariant,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
 
-          const SizedBox(height: 16.0),
+          SizedBox(height: 16.0),
 
           // ── Name field ────────────────────────────────────────────────────
           TextField(
             controller: _controller,
             autofocus: true,
             maxLength: 100,
-            style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
+            style: AppTypography.bodyMedium.copyWith(color: context.colors.textPrimary),
             decoration: InputDecoration(
               hintText: 'Playlist name',
               hintStyle: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.onSurfaceVariant),
+                  .copyWith(color: context.colors.textSecondary),
               errorText: _error,
               counterText: '',
               filled: true,
-              fillColor: AppColors.surfaceContainerHighest,
+              fillColor: context.colors.surfaceInput,
               border: OutlineInputBorder(
                 borderRadius: AppRadius.radiusMd,
                 borderSide: BorderSide.none,
@@ -468,13 +468,13 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
           child: Text(
             'Cancel',
             style: AppTypography.labelMedium
-                .copyWith(color: AppColors.onSurfaceVariant),
+                .copyWith(color: context.colors.textSecondary),
           ),
         ),
         FilledButton(
           onPressed: canSubmit ? _submit : null,
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
+            backgroundColor: context.colors.accentCobalt,
             shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
           ),
           child: Text(

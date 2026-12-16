@@ -193,7 +193,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     });
 
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: isDesktop ? null : const MieeBrandHeader(title: 'Search'),
       body: SingleChildScrollView(
         controller: _scrollController,
@@ -232,14 +232,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
               // Active Query Header (Editorial indicator when searching)
               Padding(
-                padding: const EdgeInsets.only(bottom: 20),
+                padding: EdgeInsets.only(bottom: 20),
                 child: Row(
                   children: [
                     Text(
                       'Results for ',
                       style: GoogleFonts.geist(
                         fontSize: 14,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                     Flexible(
@@ -248,7 +248,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         style: GoogleFonts.playfairDisplay(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -264,23 +264,23 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.oatBeige.withValues(alpha: 0.5),
+                          color: context.colors.borderSubtle.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.close_rounded,
-                                size: 14, color: AppColors.mutedMauve),
-                            const SizedBox(width: 3),
+                            Icon(Icons.close_rounded,
+                                size: 14, color: context.colors.textSecondary),
+                            SizedBox(width: 3),
                             Text(
                               'Clear',
                               style: GoogleFonts.geist(
                                 fontSize: 11.5,
-                                color: AppColors.mutedMauve,
+                                color: context.colors.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -334,12 +334,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             borderRadius: BorderRadius.circular(17),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.dustyRose : AppColors.white,
+                color: isSelected ? context.colors.accentTint : context.colors.surfaceCard,
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(
-                  color: isSelected ? AppColors.dustyRose : AppColors.oatBeige,
+                  color: isSelected ? context.colors.accentTint : context.colors.borderSubtle,
                   width: 1.0,
                 ),
               ),
@@ -348,7 +348,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 style: GoogleFonts.geist(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? AppColors.white : AppColors.cocoaPlum,
+                  color: isSelected ? context.colors.surfaceCard : context.colors.textPrimary,
                 ),
               ),
             ),
@@ -376,21 +376,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           style: GoogleFonts.playfairDisplay(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: 12),
         InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: Container(
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.cocoaPlum,
+              color: context.colors.textPrimary,
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.cocoaPlum.withValues(alpha: 0.15),
+                  color: context.colors.textPrimary.withValues(alpha: 0.15),
                   blurRadius: 16,
                   offset: const Offset(0, 4),
                 ),
@@ -405,8 +405,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     width: 72,
                     height: 72,
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.softClay, width: 2),
-                      color: AppColors.softClay,
+                      border: Border.all(color: context.colors.surfaceInput, width: 2),
+                      color: context.colors.surfaceInput,
                     ),
                     child: (imageUrl != null && imageUrl.isNotEmpty)
                         ? MieeArtworkImage(
@@ -421,7 +421,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 isSong
                                     ? Icons.music_note_rounded
                                     : Icons.person_rounded,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                                 size: 32,
                               ),
                             ),
@@ -432,7 +432,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               style: GoogleFonts.playfairDisplay(
                                 fontSize: 28,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -452,15 +452,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         style: GoogleFonts.playfairDisplay(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.vanillaCream,
+                          color: context.colors.backgroundPrimary,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: 4),
                       Text(
                         subtitle ?? (isSong ? 'Song' : 'Artist'),
                         style: GoogleFonts.geist(
                           fontSize: 13,
-                          color: AppColors.softClay,
+                          color: context.colors.surfaceInput,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -471,7 +471,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
                 // Circular Dusty Rose Play Button
                 Material(
-                  color: AppColors.dustyRose,
+                  color: context.colors.accentTint,
                   shape: const CircleBorder(),
                   elevation: 2,
                   child: InkWell(
@@ -481,10 +481,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 44,
                       height: 44,
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.play_arrow_rounded,
                         size: 26,
-                        color: AppColors.white,
+                        color: context.colors.surfaceCard,
                       ),
                     ),
                   ),
@@ -557,7 +557,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           style: GoogleFonts.geist(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppColors.denseObsidian,
+            color: context.colors.textPrimary,
             letterSpacing: -0.3,
           ),
         ),
@@ -573,13 +573,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 child: Container(
                   height: 76,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.electricCobalt,
+                    color: context.colors.accentCobalt,
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.electricCobalt.withValues(alpha: 0.28),
+                        color: context.colors.accentCobalt.withValues(alpha: 0.28),
                         blurRadius: 10,
                         offset: const Offset(0, 3),
                       ),
@@ -615,9 +615,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 child: Container(
                   height: 76,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.paleConcrete,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -630,12 +630,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           height: 1.15,
-                          color: AppColors.denseObsidian,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.history_toggle_off_rounded,
-                        color: AppColors.electricCobalt,
+                        color: context.colors.accentCobalt,
                         size: 24,
                       ),
                     ],
@@ -657,9 +657,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 child: Container(
                   height: 76,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.paleConcrete,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -671,12 +671,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         style: GoogleFonts.geist(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.denseObsidian,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.local_offer_outlined,
-                        color: AppColors.electricCobalt,
+                        color: context.colors.accentCobalt,
                         size: 22,
                       ),
                     ],
@@ -692,9 +692,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 child: Container(
                   height: 76,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.paleConcrete,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -706,12 +706,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         style: GoogleFonts.geist(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.denseObsidian,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.sentiment_satisfied_alt_rounded,
-                        color: AppColors.electricCobalt,
+                        color: context.colors.accentCobalt,
                         size: 24,
                       ),
                     ],
@@ -730,7 +730,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           style: GoogleFonts.geist(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppColors.denseObsidian,
+            color: context.colors.textPrimary,
             letterSpacing: -0.3,
           ),
         ),
@@ -758,7 +758,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       child: Container(
                         width: 40,
                         height: 40,
-                        color: AppColors.paleConcrete,
+                        color: context.colors.surfaceInput,
                         child: item.item != null
                             ? MieeArtworkImage(
                                 musicItem: item.item,
@@ -766,28 +766,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 height: 40,
                                 borderRadius: BorderRadius.circular(10),
                               )
-                            : const Icon(
+                            : Icon(
                                 Icons.trending_up_rounded,
-                                color: AppColors.electricCobalt,
+                                color: context.colors.accentCobalt,
                                 size: 20,
                               ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: Text(
                         item.title,
                         style: GoogleFonts.geist(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.denseObsidian,
+                          color: context.colors.textPrimary,
                         ),
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: AppColors.industrialSteel,
+                      color: context.colors.textSecondary,
                     ),
                   ],
                 ),
@@ -823,18 +823,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               explicitUrl: imageUrl,
                               fit: BoxFit.cover,
                               errorWidget: Container(
-                                color: AppColors.softClay,
-                                child: const Icon(
+                                color: context.colors.surfaceInput,
+                                child: Icon(
                                   Icons.album_rounded,
-                                  color: AppColors.cocoaPlum,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                             )
                           : Container(
-                              color: AppColors.softClay,
-                              child: const Icon(
+                              color: context.colors.surfaceInput,
+                              child: Icon(
                                 Icons.album_rounded,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                     ),
@@ -851,20 +851,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             errorWidget: Container(
                               width: 130,
                               height: 130,
-                              color: AppColors.softClay,
-                              child: const Icon(
+                              color: context.colors.surfaceInput,
+                              child: Icon(
                                 Icons.album_rounded,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                           )
                         : Container(
                             width: 130,
                             height: 130,
-                            color: AppColors.softClay,
-                            child: const Icon(
+                            color: context.colors.surfaceInput,
+                            child: Icon(
                               Icons.album_rounded,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                   ),
@@ -876,7 +876,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.geist(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Text(
@@ -885,7 +885,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.geist(
                 fontSize: 11,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -945,10 +945,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           errorWidget: Container(
                             width: 130,
                             height: 130,
-                            color: AppColors.softClay,
-                            child: const Icon(
+                            color: context.colors.surfaceInput,
+                            child: Icon(
                               Icons.queue_music_rounded,
-                              color: AppColors.mutedMauve,
+                              color: context.colors.textSecondary,
                               size: 36,
                             ),
                           ),
@@ -956,10 +956,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       : Container(
                           width: 130,
                           height: 130,
-                          color: AppColors.softClay,
-                          child: const Icon(
+                          color: context.colors.surfaceInput,
+                          child: Icon(
                             Icons.queue_music_rounded,
-                            color: AppColors.mutedMauve,
+                            color: context.colors.textSecondary,
                             size: 36,
                           ),
                         ),
@@ -972,7 +972,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.geist(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Text(
@@ -981,7 +981,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.geist(
                 fontSize: 11,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -998,19 +998,19 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     required VoidCallback onTap,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: 8),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.oatBeige, width: 1),
+            border: Border.all(color: context.colors.borderSubtle, width: 1),
             boxShadow: [
               BoxShadow(
-                color: AppColors.cocoaPlum.withValues(alpha: 0.04),
+                color: context.colors.textPrimary.withValues(alpha: 0.04),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -1032,10 +1032,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             errorWidget: Container(
                               width: 52,
                               height: 52,
-                              color: AppColors.softClay,
-                              child: const Icon(
+                              color: context.colors.surfaceInput,
+                              child: Icon(
                                 Icons.queue_music_rounded,
-                                color: AppColors.mutedMauve,
+                                color: context.colors.textSecondary,
                                 size: 24,
                               ),
                             ),
@@ -1043,10 +1043,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         : Container(
                             width: 52,
                             height: 52,
-                            color: AppColors.softClay,
-                            child: const Icon(
+                            color: context.colors.surfaceInput,
+                            child: Icon(
                               Icons.queue_music_rounded,
-                              color: AppColors.mutedMauve,
+                              color: context.colors.textSecondary,
                               size: 24,
                             ),
                           ),
@@ -1061,17 +1061,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       style: GoogleFonts.geist(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 3),
+                    SizedBox(height: 3),
                     Text(
                       subtitle,
                       style: GoogleFonts.geist(
                         fontSize: 12,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1079,8 +1079,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  color: AppColors.mutedMauve),
+              Icon(Icons.chevron_right_rounded,
+                  color: context.colors.textSecondary),
             ],
           ),
         ),
@@ -1099,21 +1099,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
       if (!hasLocalResults) {
         return Container(
-          padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+          padding: EdgeInsets.symmetric(vertical: 36, horizontal: 20),
           alignment: Alignment.center,
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.wifi_off_outlined,
                 size: 48,
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Text(
                 state.errorMessage!,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.geist(
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
@@ -1158,22 +1158,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 32,
                 height: 32,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
                   valueColor:
-                      AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                      AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               Text(
                 'Searching for "${state.query}"...',
                 style: GoogleFonts.geist(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.mutedMauve,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -1243,32 +1243,32 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 Container(
                   width: 64,
                   height: 64,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.softClay,
+                    color: context.colors.surfaceInput,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.search_off_rounded,
                     size: 32,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 Text(
                   'No results found',
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Text(
                   'No matches found for "${state.query}". Try searching another title.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.geist(
                     fontSize: 13.5,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1302,28 +1302,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         // Offline Notification Banner when offline with local items
         if (state.errorMessage != null && state.errorMessage!.isNotEmpty) ...[
           Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            margin: EdgeInsets.only(bottom: 16),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: AppColors.softClay.withValues(alpha: 0.6),
+              color: context.colors.surfaceInput.withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.oatBeige),
+              border: Border.all(color: context.colors.borderSubtle),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.wifi_off_outlined,
                   size: 20,
-                  color: AppColors.dustyRose,
+                  color: context.colors.accentTint,
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Offline — Showing local library results',
                     style: GoogleFonts.geist(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                 ),
@@ -1389,7 +1389,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Text(
@@ -1397,7 +1397,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.geist(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -1414,14 +1414,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Text(
                     '${allArtists.length} found',
                     style: GoogleFonts.geist(
                       fontSize: 12,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -1456,14 +1456,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Text(
                   '${state.localSongs.length} found',
                   style: GoogleFonts.geist(
                     fontSize: 12,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1501,7 +1501,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Text(
@@ -1509,7 +1509,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   style: GoogleFonts.geist(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1542,7 +1542,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Text(
@@ -1552,7 +1552,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     fontWeight: filter == 'Albums'
                         ? FontWeight.w600
                         : FontWeight.normal,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1645,7 +1645,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Text(
@@ -1653,7 +1653,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.geist(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -1709,14 +1709,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Text(
                     '${state.totalPlaylistsCount} found',
                     style: GoogleFonts.geist(
                       fontSize: 12,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -1816,17 +1816,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       borderRadius: BorderRadius.circular(16),
       child: Container(
         width: 104,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.oatBeige, width: 2),
+                border: Border.all(color: context.colors.borderSubtle, width: 2),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.cocoaPlum.withValues(alpha: 0.08),
+                    color: context.colors.textPrimary.withValues(alpha: 0.08),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -1847,15 +1847,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.geist(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               'Artist',
               style: GoogleFonts.geist(
                 fontSize: 11,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1868,19 +1868,19 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   Widget _buildArtistListTile(ArtistModel artist) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: 8),
       child: InkWell(
         onTap: () => _navigateToArtist(context, artist),
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.oatBeige, width: 1),
+            border: Border.all(color: context.colors.borderSubtle, width: 1),
             boxShadow: [
               BoxShadow(
-                color: AppColors.cocoaPlum.withValues(alpha: 0.04),
+                color: context.colors.textPrimary.withValues(alpha: 0.04),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -1891,7 +1891,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.softClay, width: 1.5),
+                  border: Border.all(color: context.colors.surfaceInput, width: 1.5),
                 ),
                 child: ArtistAvatar(
                   name: artist.name,
@@ -1909,19 +1909,19 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       style: GoogleFonts.geist(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 3),
+                    SizedBox(height: 3),
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
+                          padding: EdgeInsets.symmetric(
                               horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: AppColors.oatBeige.withValues(alpha: 0.4),
+                            color: context.colors.borderSubtle.withValues(alpha: 0.4),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -1929,7 +1929,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             style: GoogleFonts.geist(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.dustyRose,
+                              color: context.colors.accentTint,
                             ),
                           ),
                         ),
@@ -1938,10 +1938,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 14,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ],
           ),
@@ -1964,32 +1964,32 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             Container(
               width: 64,
               height: 64,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.softClay,
+                color: context.colors.surfaceInput,
               ),
               child: Icon(
                 icon,
                 size: 32,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: 18),
             Text(
               title,
               style: GoogleFonts.playfairDisplay(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
               style: GoogleFonts.geist(
                 fontSize: 13.5,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -2010,28 +2010,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.playfairDisplay(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                        AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'SEARCHING SONGS...',
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2042,15 +2042,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         const SizedBox(height: 12),
         for (int i = 0; i < 3; i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.only(bottom: 8),
             child: Container(
               height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.softClay.withValues(alpha: 0.45),
+                color: context.colors.surfaceInput.withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: AppColors.oatBeige.withValues(alpha: 0.5)),
+                    color: context.colors.borderSubtle.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [
@@ -2058,7 +2058,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.softClay,
+                      color: context.colors.surfaceInput,
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
@@ -2073,16 +2073,16 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           constraints: const BoxConstraints(maxWidth: 160),
                           height: 12,
                           decoration: BoxDecoration(
-                            color: AppColors.softClay,
+                            color: context.colors.surfaceInput,
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(height: 6),
                         Container(
                           width: 90,
                           height: 10,
                           decoration: BoxDecoration(
-                            color: AppColors.softClay.withValues(alpha: 0.7),
+                            color: context.colors.surfaceInput.withValues(alpha: 0.7),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -2110,28 +2110,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.playfairDisplay(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                        AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'SEARCHING ARTISTS...',
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2154,15 +2154,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   height: 96,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.softClay.withValues(alpha: 0.5),
+                    color: context.colors.surfaceInput.withValues(alpha: 0.5),
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Container(
                   width: 70,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: AppColors.softClay,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -2187,28 +2187,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.playfairDisplay(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                        AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'SEARCHING ALBUMS...',
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2232,15 +2232,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   height: 130,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    color: AppColors.softClay.withValues(alpha: 0.5),
+                    color: context.colors.surfaceInput.withValues(alpha: 0.5),
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Container(
                   width: 100,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: AppColors.softClay,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -2265,28 +2265,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.playfairDisplay(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                        AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'SEARCHING PLAYLISTS...',
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2310,15 +2310,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   height: 130,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    color: AppColors.softClay.withValues(alpha: 0.5),
+                    color: context.colors.surfaceInput.withValues(alpha: 0.5),
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Container(
                   width: 100,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: AppColors.softClay,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -2349,20 +2349,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const SizedBox(
+            SizedBox(
               width: 18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2.0,
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                valueColor: AlwaysStoppedAnimation<Color>(context.colors.accentTint),
               ),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: 12),
             Text(
               'Finding music for "$_searchQuery"...',
               style: GoogleFonts.geist(
                 fontSize: 13.5,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -2378,26 +2378,26 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.music_off_outlined,
               size: 36,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Text(
               'No music suggestions for "$_searchQuery"',
               style: GoogleFonts.geist(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             Text(
               'Press Enter or search to see all results',
               style: GoogleFonts.geist(
                 fontSize: 12,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -2419,17 +2419,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.8,
-                  color: AppColors.mutedMauve,
+                  color: context.colors.textSecondary,
                 ),
               ),
               if (isLoading)
-                const SizedBox(
+                SizedBox(
                   width: 12,
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 1.5,
                     valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                        AlwaysStoppedAnimation<Color>(context.colors.accentTint),
                   ),
                 ),
             ],
@@ -2437,12 +2437,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         ),
         Container(
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.oatBeige),
+            border: Border.all(color: context.colors.borderSubtle),
             boxShadow: [
               BoxShadow(
-                color: AppColors.cocoaPlum.withValues(alpha: 0.04),
+                color: context.colors.textPrimary.withValues(alpha: 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -2453,7 +2453,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             physics: const NeverScrollableScrollPhysics(),
             itemCount: suggestions.length,
             separatorBuilder: (_, __) =>
-                const Divider(color: AppColors.oatBeige, height: 1, indent: 58),
+                Divider(color: context.colors.borderSubtle, height: 1, indent: 58),
             itemBuilder: (context, index) {
               final suggestion = suggestions[index];
               return _buildSuggestionTile(suggestion);
@@ -2477,11 +2477,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: AppColors.softClay,
+          color: context.colors.surfaceInput,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Icon(Icons.search_rounded,
-            color: AppColors.dustyRose, size: 20),
+        child: Icon(Icons.search_rounded,
+            color: context.colors.accentTint, size: 20),
       );
     } else if (isArtist) {
       leadingWidget = ClipOval(
@@ -2494,17 +2494,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 errorWidget: Container(
                   width: 40,
                   height: 40,
-                  color: AppColors.softClay,
-                  child: const Icon(Icons.person,
-                      color: AppColors.cocoaPlum, size: 22),
+                  color: context.colors.surfaceInput,
+                  child: Icon(Icons.person,
+                      color: context.colors.textPrimary, size: 22),
                 ),
               )
             : Container(
                 width: 40,
                 height: 40,
-                color: AppColors.softClay,
-                child: const Icon(Icons.person,
-                    color: AppColors.cocoaPlum, size: 22),
+                color: context.colors.surfaceInput,
+                child: Icon(Icons.person,
+                    color: context.colors.textPrimary, size: 22),
               ),
       );
     } else {
@@ -2520,14 +2520,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 errorWidget: Container(
                   width: 40,
                   height: 40,
-                  color: AppColors.softClay,
+                  color: context.colors.surfaceInput,
                   child: Icon(
                     isAlbum
                         ? Icons.album_rounded
                         : isPlaylist
                             ? Icons.queue_music_rounded
                             : Icons.music_note_rounded,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                     size: 20,
                   ),
                 ),
@@ -2535,14 +2535,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             : Container(
                 width: 40,
                 height: 40,
-                color: AppColors.softClay,
+                color: context.colors.surfaceInput,
                 child: Icon(
                   isAlbum
                       ? Icons.album_rounded
                       : isPlaylist
                           ? Icons.queue_music_rounded
                           : Icons.music_note_rounded,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                   size: 20,
                 ),
               ),
@@ -2551,21 +2551,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
     Widget trailingWidget;
     if (isSong) {
-      trailingWidget = const Icon(
+      trailingWidget = Icon(
         Icons.play_circle_outline_rounded,
-        color: AppColors.dustyRose,
+        color: context.colors.accentTint,
         size: 22,
       );
     } else if (isQuery) {
-      trailingWidget = const Icon(
+      trailingWidget = Icon(
         Icons.north_west_rounded,
-        color: AppColors.mutedMauve,
+        color: context.colors.textSecondary,
         size: 16,
       );
     } else {
-      trailingWidget = const Icon(
+      trailingWidget = Icon(
         Icons.chevron_right_rounded,
-        color: AppColors.mutedMauve,
+        color: context.colors.textSecondary,
         size: 20,
       );
     }
@@ -2592,18 +2592,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color:
-                          isQuery ? AppColors.dustyRose : AppColors.cocoaPlum,
+                          isQuery ? context.colors.accentTint : context.colors.textPrimary,
                     ),
                   ),
                   if (!isQuery) ...[
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       suggestion.typeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.geist(
                         fontSize: 12,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
@@ -2703,32 +2703,32 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             Container(
               width: 56,
               height: 56,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.softClay,
+                color: context.colors.surfaceInput,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.search_rounded,
                 size: 28,
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             Text(
               'Play what you love',
               style: GoogleFonts.playfairDisplay(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               'Search for artists, songs, albums, and playlists.',
               textAlign: TextAlign.center,
               style: GoogleFonts.geist(
                 fontSize: 13,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -2747,7 +2747,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               style: GoogleFonts.playfairDisplay(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             TextButton(
@@ -2758,36 +2758,36 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 'Clear All',
                 style: GoogleFonts.geist(
                   fontSize: 12.5,
-                  color: AppColors.dustyRose,
+                  color: context.colors.accentTint,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Material(
-          color: AppColors.white,
+          color: context.colors.surfaceCard,
           borderRadius: BorderRadius.circular(16),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.oatBeige),
+              border: Border.all(color: context.colors.borderSubtle),
             ),
             child: ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: history.length,
               separatorBuilder: (_, __) =>
-                  const Divider(color: AppColors.oatBeige, height: 1),
+                  Divider(color: context.colors.borderSubtle, height: 1),
               itemBuilder: (context, index) {
                 final query = history[index];
                 return ListTile(
-                  leading: const Icon(Icons.history,
-                      color: AppColors.mutedMauve, size: 20.0),
+                  leading: Icon(Icons.history,
+                      color: context.colors.textSecondary, size: 20.0),
                   title: Text(
                     query,
-                    style: GoogleFonts.geist(color: AppColors.cocoaPlum),
+                    style: GoogleFonts.geist(color: context.colors.textPrimary),
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.clear, size: 16.0),

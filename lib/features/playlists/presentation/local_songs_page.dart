@@ -106,12 +106,12 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
       },
       child: Scaffold(
         extendBody: true,
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppHeader(
           title: 'Local Songs',
           isScrolled: _isScrolled,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -123,7 +123,7 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.refresh, color: AppColors.cocoaPlum),
+              icon: Icon(Icons.refresh, color: context.colors.textPrimary),
               onPressed: () => ref
                   .read(mediaLibraryServiceProvider.notifier)
                   .scanDevice(forceRefresh: true),
@@ -148,18 +148,18 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                       child: TextField(
                         controller: _searchController,
                         style: AppTypography.bodyMedium
-                            .copyWith(color: AppColors.onSurface),
+                            .copyWith(color: context.colors.textPrimary),
                         decoration: InputDecoration(
                           hintText: 'Search songs...',
                           hintStyle: AppTypography.bodyMedium
-                              .copyWith(color: AppColors.onSurfaceVariant),
-                          prefixIcon: const Icon(Icons.search,
-                              size: 20.0, color: AppColors.onSurfaceVariant),
+                              .copyWith(color: context.colors.textSecondary),
+                          prefixIcon: Icon(Icons.search,
+                              size: 20.0, color: context.colors.textSecondary),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.clear,
+                                  icon: Icon(Icons.clear,
                                       size: 18.0,
-                                      color: AppColors.onSurfaceVariant),
+                                      color: context.colors.textSecondary),
                                   onPressed: () {
                                     _searchController.clear();
                                     setState(() {});
@@ -167,7 +167,7 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                 )
                               : null,
                           filled: true,
-                          fillColor: AppColors.surfaceContainerLowest,
+                          fillColor: context.colors.surfaceCard,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12.0),
                             borderSide: BorderSide.none,
@@ -178,17 +178,17 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
-                    const SizedBox(width: 12.0),
+                    SizedBox(width: 12.0),
                     Container(
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceContainerLowest,
+                        color: context.colors.surfaceCard,
                         borderRadius: BorderRadius.circular(12.0),
                       ),
                       child: PopupMenuButton<_SortOption>(
                         icon:
-                            const Icon(Icons.sort, color: AppColors.onSurface),
+                            Icon(Icons.sort, color: context.colors.textPrimary),
                         tooltip: 'Sort songs',
-                        color: AppColors.surfaceContainerLowest,
+                        color: context.colors.surfaceCard,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12.0),
                         ),
@@ -197,17 +197,17 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                           const PopupMenuItem(
                             value: _SortOption.title,
                             child: Text('Sort by Title',
-                                style: TextStyle(color: AppColors.onSurface)),
+                                style: TextStyle(color: context.colors.textPrimary)),
                           ),
                           const PopupMenuItem(
                             value: _SortOption.artist,
                             child: Text('Sort by Artist',
-                                style: TextStyle(color: AppColors.onSurface)),
+                                style: TextStyle(color: context.colors.textPrimary)),
                           ),
                           const PopupMenuItem(
                             value: _SortOption.duration,
                             child: Text('Sort by Duration',
-                                style: TextStyle(color: AppColors.onSurface)),
+                                style: TextStyle(color: context.colors.textPrimary)),
                           ),
                         ],
                       ),
@@ -223,13 +223,13 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const CircularProgressIndicator(
-                                color: AppColors.primary),
+                            CircularProgressIndicator(
+                                color: context.colors.accentCobalt),
                             AppSpacing.heightMd,
                             Text(
                               'Scanning device for music...',
                               style: AppTypography.bodyMedium
-                                  .copyWith(color: AppColors.onSurfaceVariant),
+                                  .copyWith(color: context.colors.textSecondary),
                             ),
                           ],
                         ),
@@ -238,21 +238,21 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                         ? Center(
                             child: Padding(
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 24.0),
+                                  EdgeInsets.symmetric(horizontal: 24.0),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.security_outlined,
                                     size: 64.0,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: context.colors.textSecondary,
                                   ),
                                   AppSpacing.heightMd,
                                   Text(
                                     'Storage Permission Required',
                                     style:
                                         AppTypography.headlineMedium.copyWith(
-                                      color: AppColors.onSurface,
+                                      color: context.colors.textPrimary,
                                     ),
                                   ),
                                   AppSpacing.heightSm,
@@ -260,7 +260,7 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                     'Miee needs permission to scan your device for local audio files.',
                                     textAlign: TextAlign.center,
                                     style: AppTypography.bodyMedium.copyWith(
-                                      color: AppColors.onSurfaceVariant,
+                                      color: context.colors.textSecondary,
                                     ),
                                   ),
                                   AppSpacing.heightLg,
@@ -278,12 +278,12 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                             .scanDevice(forceRefresh: true);
                                       }
                                     },
-                                    icon: const Icon(Icons.settings,
+                                    icon: Icon(Icons.settings,
                                         color: Colors.white),
-                                    label: const Text('Grant Permission',
+                                    label: Text('Grant Permission',
                                         style: TextStyle(color: Colors.white)),
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
+                                      backgroundColor: context.colors.accentCobalt,
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 24.0, vertical: 12.0),
                                     ),
@@ -298,10 +298,10 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.music_note_outlined,
                                       size: 64.0,
-                                      color: AppColors.onSurfaceVariant,
+                                      color: context.colors.textSecondary,
                                     ),
                                     AppSpacing.heightMd,
                                     Text(
@@ -310,7 +310,7 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                           : 'No local songs',
                                       style:
                                           AppTypography.headlineMedium.copyWith(
-                                        color: AppColors.onSurface,
+                                        color: context.colors.textPrimary,
                                       ),
                                     ),
                                     AppSpacing.heightSm,
@@ -320,7 +320,7 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                           : 'Scanned songs on your device will appear here.',
                                       textAlign: TextAlign.center,
                                       style: AppTypography.bodyMedium.copyWith(
-                                        color: AppColors.onSurfaceVariant,
+                                        color: context.colors.textSecondary,
                                       ),
                                     ),
                                     if (_searchController.text.isEmpty) ...[
@@ -330,13 +330,13 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                                             .read(mediaLibraryServiceProvider
                                                 .notifier)
                                             .scanDevice(forceRefresh: true),
-                                        icon: const Icon(Icons.sync,
+                                        icon: Icon(Icons.sync,
                                             color: Colors.white),
-                                        label: const Text('Scan Device',
+                                        label: Text('Scan Device',
                                             style:
                                                 TextStyle(color: Colors.white)),
                                         style: FilledButton.styleFrom(
-                                          backgroundColor: AppColors.primary,
+                                          backgroundColor: context.colors.accentCobalt,
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 24.0, vertical: 12.0),
                                         ),

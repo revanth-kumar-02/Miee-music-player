@@ -39,11 +39,11 @@ class PlaylistDetailPage extends ConsumerWidget {
 
     if (playlist == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
+          backgroundColor: context.colors.backgroundPrimary,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.onSurface),
+            icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -150,7 +150,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         body: _isReorderMode
             ? _buildReorderView()
             : _buildNormalView(currentPlayingTrackId, controller),
@@ -168,9 +168,9 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
         SliverAppBar(
           pinned: true,
           elevation: 1,
-          backgroundColor: AppColors.background,
+          backgroundColor: context.colors.backgroundPrimary,
           leading: IconButton(
-            icon: const Icon(Icons.close, color: AppColors.onSurface),
+            icon: Icon(Icons.close, color: context.colors.textPrimary),
             tooltip: 'Cancel',
             onPressed: _cancelReorderMode,
             splashRadius: 20.0,
@@ -179,7 +179,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
             'Reorder Songs',
             style: AppTypography.labelLarge.copyWith(
               fontSize: 18.0,
-              color: AppColors.onSurface,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -189,7 +189,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
               child: Text(
                 'Done',
                 style: AppTypography.labelLarge.copyWith(
-                  color: AppColors.primary,
+                  color: context.colors.accentCobalt,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -207,16 +207,16 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.drag_indicator_rounded,
                   size: 16.0,
-                  color: AppColors.onSurfaceVariant,
+                  color: context.colors.textSecondary,
                 ),
-                const SizedBox(width: 8.0),
+                SizedBox(width: 8.0),
                 Text(
                   'Drag the handles to rearrange songs',
                   style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -239,13 +239,13 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
 
             return Padding(
               key: ValueKey('reorder_${track.id}'),
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AppSpacing.marginMobile,
                 vertical: 2.0,
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLowest,
+                  color: context.colors.surfaceCard,
                   borderRadius: BorderRadius.circular(8.0),
                 ),
                 child: Row(
@@ -262,14 +262,14 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     ),
                     ReorderableDragStartListener(
                       index: index,
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 16.0,
                           vertical: 16.0,
                         ),
                         child: Icon(
                           Icons.drag_handle_rounded,
-                          color: AppColors.onSurfaceVariant,
+                          color: context.colors.textSecondary,
                           size: 24.0,
                         ),
                       ),
@@ -297,9 +297,9 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
         SliverAppBar(
           expandedHeight: 280.0,
           pinned: true,
-          backgroundColor: AppColors.background,
+          backgroundColor: context.colors.backgroundPrimary,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.onSurface),
+            icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -313,7 +313,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
             if (playlist.canEdit)
               IconButton(
                 icon:
-                    const Icon(Icons.playlist_add, color: AppColors.onSurface),
+                    Icon(Icons.playlist_add, color: context.colors.textPrimary),
                 tooltip: 'Add Songs',
                 onPressed: () => showAddSongsToPlaylistSheet(context, playlist),
                 splashRadius: 20.0,
@@ -323,7 +323,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                 playlist.isCollaborative
                     ? Icons.group_outlined
                     : Icons.person_add_outlined,
-                color: AppColors.onSurface,
+                color: context.colors.textPrimary,
               ),
               tooltip: 'Collaborate & Share',
               onPressed: () =>
@@ -331,7 +331,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
               splashRadius: 20.0,
             ),
             IconButton(
-              icon: const Icon(Icons.more_vert, color: AppColors.onSurface),
+              icon: Icon(Icons.more_vert, color: context.colors.textPrimary),
               onPressed: () => _showOptionsMenu(context, ref),
               splashRadius: 20.0,
             ),
@@ -344,14 +344,14 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
         // ── Playlist metadata ───────────────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.marginMobile),
+            padding: EdgeInsets.all(AppSpacing.marginMobile),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   playlist.name,
                   style: AppTypography.headlineLargeMobile
-                      .copyWith(color: AppColors.onSurface),
+                      .copyWith(color: context.colors.textPrimary),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -361,23 +361,23 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     Text(
                       '${playlist.songCount} ${playlist.songCount == 1 ? 'song' : 'songs'} · ${playlist.totalDurationFormatted}',
                       style: AppTypography.labelMedium
-                          .copyWith(color: AppColors.onSurfaceVariant),
+                          .copyWith(color: context.colors.textSecondary),
                     ),
                     if (playlist.isCollaborative ||
                         playlist.type == PlaylistType.shared) ...[
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                             horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
                           color: playlist.isCollaborative
-                              ? AppColors.primary.withValues(alpha: 0.15)
-                              : AppColors.surfaceContainerHighest,
+                              ? context.colors.accentCobalt.withValues(alpha: 0.15)
+                              : context.colors.surfaceInput,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: playlist.isCollaborative
-                                ? AppColors.primary.withValues(alpha: 0.4)
-                                : AppColors.outlineVariant,
+                                ? context.colors.accentCobalt.withValues(alpha: 0.4)
+                                : context.colors.borderSubtle,
                             width: 0.8,
                           ),
                         ),
@@ -390,18 +390,18 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                                   : Icons.share_outlined,
                               size: 13,
                               color: playlist.isCollaborative
-                                  ? AppColors.primary
-                                  : AppColors.onSurfaceVariant,
+                                  ? context.colors.accentCobalt
+                                  : context.colors.textSecondary,
                             ),
-                            const SizedBox(width: 4),
+                            SizedBox(width: 4),
                             Text(
                               playlist.isCollaborative
                                   ? 'Collaborative'
                                   : 'Shared',
                               style: AppTypography.labelSmall.copyWith(
                                 color: playlist.isCollaborative
-                                    ? AppColors.primary
-                                    : AppColors.onSurfaceVariant,
+                                    ? context.colors.accentCobalt
+                                    : context.colors.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -416,7 +416,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                   Text(
                     playlist.description,
                     style: AppTypography.bodySmall
-                        .copyWith(color: AppColors.onSurfaceVariant),
+                        .copyWith(color: context.colors.textSecondary),
                   ),
                 ],
                 AppSpacing.heightMd,
@@ -437,7 +437,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                                 context.push('/player');
                               },
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: context.colors.accentCobalt,
                           shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.radiusMd),
                         ),
@@ -446,10 +446,10 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     AppSpacing.widthSm,
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.shuffle, size: 20.0),
+                        icon: Icon(Icons.shuffle, size: 20.0),
                         label: Text('Shuffle',
                             style: AppTypography.labelMedium
-                                .copyWith(color: AppColors.onSurface)),
+                                .copyWith(color: context.colors.textPrimary)),
                         onPressed: playlist.isEmpty
                             ? null
                             : () {
@@ -457,8 +457,8 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                                 context.push('/player');
                               },
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(
-                              color: AppColors.outline, width: 1.0),
+                          side: BorderSide(
+                              color: context.colors.borderSubtle, width: 1.0),
                           shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.radiusMd),
                         ),
@@ -467,13 +467,13 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     if (playlist.canEdit) ...[
                       AppSpacing.widthSm,
                       IconButton.filledTonal(
-                        icon: const Icon(Icons.playlist_add, size: 22.0),
+                        icon: Icon(Icons.playlist_add, size: 22.0),
                         tooltip: 'Add Songs',
                         onPressed: () =>
                             showAddSongsToPlaylistSheet(context, playlist),
                         style: IconButton.styleFrom(
-                          backgroundColor: AppColors.surfaceContainerHigh,
-                          foregroundColor: AppColors.primary,
+                          backgroundColor: context.colors.surfaceInput,
+                          foregroundColor: context.colors.accentCobalt,
                           shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.radiusMd),
                         ),
@@ -493,35 +493,35 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                 hasScrollBody: false,
                 child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24.0),
+                    padding: EdgeInsets.all(24.0),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.queue_music_rounded,
                           size: 64,
-                          color: AppColors.outlineVariant,
+                          color: context.colors.borderSubtle,
                         ),
-                        const SizedBox(height: 16),
+                        SizedBox(height: 16),
                         Text(
                           'No songs yet',
                           style: AppTypography.headlineMedium
-                              .copyWith(color: AppColors.onSurface),
+                              .copyWith(color: context.colors.textPrimary),
                         ),
-                        const SizedBox(height: 8),
+                        SizedBox(height: 8),
                         Text(
                           'Add songs to build your playlist',
                           style: AppTypography.bodyMedium
-                              .copyWith(color: AppColors.onSurfaceVariant),
+                              .copyWith(color: context.colors.textSecondary),
                         ),
-                        const SizedBox(height: 24),
+                        SizedBox(height: 24),
                         FilledButton.icon(
-                          icon: const Icon(Icons.add, size: 20),
-                          label: const Text('Add Songs'),
+                          icon: Icon(Icons.add, size: 20),
+                          label: Text('Add Songs'),
                           onPressed: () =>
                               showAddSongsToPlaylistSheet(context, playlist),
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: context.colors.accentCobalt,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 24,
                               vertical: 12,
@@ -605,10 +605,10 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
 
   Widget _defaultArtwork() {
     return Container(
-      color: AppColors.surfaceContainerHighest,
-      child: const Center(
+      color: context.colors.surfaceInput,
+      child: Center(
         child: Icon(Icons.queue_music,
-            size: 80.0, color: AppColors.onSurfaceVariant),
+            size: 80.0, color: context.colors.textSecondary),
       ),
     );
   }
@@ -623,7 +623,7 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
@@ -639,12 +639,12 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
               children: [
                 // Modal Handle
                 Padding(
-                  padding: const EdgeInsets.only(top: 12.0, bottom: 8.0),
+                  padding: EdgeInsets.only(top: 12.0, bottom: 8.0),
                   child: Container(
                     width: 36.0,
                     height: 4.0,
                     decoration: BoxDecoration(
-                      color: AppColors.outlineVariant,
+                      color: context.colors.borderSubtle,
                       borderRadius: BorderRadius.circular(2.0),
                     ),
                   ),
@@ -677,16 +677,16 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                               track.displayTitle,
                               style: AppTypography.bodyMedium.copyWith(
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.onSurface,
+                                color: context.colors.textPrimary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 2.0),
+                            SizedBox(height: 2.0),
                             Text(
                               track.artist,
                               style: AppTypography.labelSmall.copyWith(
-                                color: AppColors.onSurfaceVariant,
+                                color: context.colors.textSecondary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -697,13 +697,13 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     ],
                   ),
                 ),
-                const Divider(height: 16.0),
+                Divider(height: 16.0),
 
                 // 1. Play next
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.playlist_play_rounded,
-                    color: AppColors.primary,
+                    color: context.colors.accentCobalt,
                   ),
                   title: const Text('Play next'),
                   onTap: () async {
@@ -725,9 +725,9 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
 
                 // 2. Add to queue
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.queue_music_rounded,
-                    color: AppColors.primary,
+                    color: context.colors.accentCobalt,
                   ),
                   title: const Text('Add to queue'),
                   onTap: () async {
@@ -761,13 +761,13 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                 // 4. Remove from this playlist (if canEdit)
                 if (playlist.canEdit)
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.remove_circle_outline,
-                      color: AppColors.error,
+                      color: context.colors.error,
                     ),
-                    title: const Text(
+                    title: Text(
                       'Remove from this playlist',
-                      style: TextStyle(color: AppColors.error),
+                      style: TextStyle(color: context.colors.error),
                     ),
                     onTap: () {
                       Navigator.of(sheetContext).pop();
@@ -845,12 +845,12 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
 
   void _showOptionsMenu(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? const Color(0xFF1E1F24) : AppColors.white;
+    final surfaceColor = isDark ? const Color(0xFF1E1F24) : context.colors.surfaceCard;
     final primaryTextColor =
-        isDark ? const Color(0xFFF6F6F4) : AppColors.cocoaPlum;
+        isDark ? const Color(0xFFF6F6F4) : context.colors.textPrimary;
     final secondaryTextColor =
-        isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve;
-    final handleColor = isDark ? Colors.white24 : AppColors.outlineVariant;
+        isDark ? const Color(0xFFA1A1AA) : context.colors.textSecondary;
+    final handleColor = isDark ? Colors.white24 : context.colors.borderSubtle;
 
     showModalBottomSheet<void>(
       context: context,
@@ -898,8 +898,8 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     ),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.group_outlined,
-                        color: AppColors.primary),
+                    leading: Icon(Icons.group_outlined,
+                        color: context.colors.accentCobalt),
                     title: const Text('Collaboration & Sharing'),
                     subtitle: Text(
                       playlist.isCollaborative
@@ -913,8 +913,8 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                   ),
                   if (playlist.canEdit)
                     ListTile(
-                      leading: const Icon(Icons.playlist_add,
-                          color: AppColors.primary),
+                      leading: Icon(Icons.playlist_add,
+                          color: context.colors.accentCobalt),
                       title: const Text('Add Songs'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
@@ -923,9 +923,9 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                     ),
                   if (playlist.canEdit && playlist.tracks.length > 1)
                     ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.swap_vert_rounded,
-                        color: AppColors.primary,
+                        color: context.colors.accentCobalt,
                       ),
                       title: const Text('Reorder Songs'),
                       subtitle: const Text('Rearrange track sequence'),
@@ -984,11 +984,11 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
                       },
                     ),
                   ListTile(
-                    leading: const Icon(Icons.delete_outline,
-                        color: AppColors.error),
-                    title: const Text('Delete',
+                    leading: Icon(Icons.delete_outline,
+                        color: context.colors.error),
+                    title: Text('Delete',
                         style: TextStyle(
-                            color: AppColors.error,
+                            color: context.colors.error,
                             fontWeight: FontWeight.w600)),
                     onTap: () async {
                       Navigator.of(sheetContext).pop();
@@ -1035,24 +1035,24 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
       context: context,
       barrierDismissible: true,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1E1F24) : AppColors.white,
+        backgroundColor: isDark ? const Color(0xFF1E1F24) : context.colors.surfaceCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
-            color: isDark ? Colors.white12 : AppColors.oatBeige,
+            color: isDark ? Colors.white12 : context.colors.borderSubtle,
           ),
         ),
         title: Text(
           'Delete Playlist?',
           style: GoogleFonts.playfairDisplay(
             fontWeight: FontWeight.bold,
-            color: isDark ? const Color(0xFFF6F6F4) : AppColors.cocoaPlum,
+            color: isDark ? const Color(0xFFF6F6F4) : context.colors.textPrimary,
           ),
         ),
         content: Text(
           'Are you sure you want to delete "${playlist.name}"?\nThis cannot be undone.',
           style: GoogleFonts.geist(
-            color: isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve,
+            color: isDark ? const Color(0xFFA1A1AA) : context.colors.textSecondary,
             height: 1.4,
           ),
         ),
@@ -1062,14 +1062,14 @@ class _PlaylistDetailViewState extends ConsumerState<_PlaylistDetailView> {
             child: Text(
               'Cancel',
               style: GoogleFonts.geist(
-                color: isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve,
+                color: isDark ? const Color(0xFFA1A1AA) : context.colors.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.error,
+              backgroundColor: context.colors.error,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),

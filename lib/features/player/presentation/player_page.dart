@@ -117,7 +117,7 @@ class PlayerPage extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.chalkWhite,
+        backgroundColor: context.colors.backgroundPrimary,
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -133,10 +133,10 @@ class PlayerPage extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.chevron_left_rounded,
                             size: 32,
-                            color: AppColors.denseObsidian,
+                            color: context.colors.textPrimary,
                           ),
                           onPressed: () {
                             if (context.canPop()) {
@@ -150,19 +150,19 @@ class PlayerPage extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.cast_rounded,
                                 size: 22,
-                                color: AppColors.denseObsidian,
+                                color: context.colors.textPrimary,
                               ),
                               tooltip: 'Cast Audio',
                               onPressed: () => NotificationSheet.show(context),
                             ),
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.more_vert_rounded,
                                 size: 22,
-                                color: AppColors.denseObsidian,
+                                color: context.colors.textPrimary,
                               ),
                               tooltip: 'More Options',
                               onPressed: hasTrack
@@ -186,11 +186,11 @@ class PlayerPage extends ConsumerWidget {
                           aspectRatio: 1.0,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: AppColors.paleConcrete,
+                              color: context.colors.surfaceInput,
                               borderRadius: BorderRadius.circular(28),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.denseObsidian
+                                  color: context.colors.textPrimary
                                       .withValues(alpha: 0.12),
                                   blurRadius: 28,
                                   offset: const Offset(0, 10),
@@ -231,7 +231,7 @@ class PlayerPage extends ConsumerWidget {
                                   style: GoogleFonts.geist(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.denseObsidian,
+                                    color: context.colors.textPrimary,
                                     letterSpacing: -0.4,
                                   ),
                                 ),
@@ -243,7 +243,7 @@ class PlayerPage extends ConsumerWidget {
                                   style: GoogleFonts.geist(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w500,
-                                    color: AppColors.industrialSteel,
+                                    color: context.colors.textSecondary,
                                   ),
                                 ),
                               ],
@@ -256,8 +256,8 @@ class PlayerPage extends ConsumerWidget {
                                   : Icons.favorite_border_rounded,
                               size: 26,
                               color: isLiked
-                                  ? AppColors.electricCobalt
-                                  : AppColors.denseObsidian,
+                                  ? context.colors.accentCobalt
+                                  : context.colors.textPrimary,
                             ),
                             onPressed: hasTrack
                                 ? () {
@@ -291,31 +291,31 @@ class PlayerPage extends ConsumerWidget {
                       GestureDetector(
                         onTap: () => ConnectSheet.show(context),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
+                          padding: EdgeInsets.symmetric(
                               horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
                             color:
-                                AppColors.electricCobalt.withValues(alpha: 0.1),
+                                context.colors.accentCobalt.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                                color: AppColors.electricCobalt
+                                color: context.colors.accentCobalt
                                     .withValues(alpha: 0.3)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.speaker_group_rounded,
-                                color: AppColors.electricCobalt,
+                                color: context.colors.accentCobalt,
                                 size: 14,
                               ),
-                              const SizedBox(width: 8),
+                              SizedBox(width: 8),
                               Text(
                                 'Playing on ${connectState.activeDevice.name}',
                                 style: GoogleFonts.geist(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.electricCobalt,
+                                  color: context.colors.accentCobalt,
                                 ),
                               ),
                             ],
@@ -357,7 +357,7 @@ class PlayerPage extends ConsumerWidget {
                                 style: GoogleFonts.geist(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
-                                  color: AppColors.denseObsidian,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                             ),
@@ -367,11 +367,11 @@ class PlayerPage extends ConsumerWidget {
                                   ? () => controller.playTrack(currentTrack)
                                   : () => controller.play(),
                               style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
+                                padding: EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 4),
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                foregroundColor: AppColors.electricCobalt,
+                                foregroundColor: context.colors.accentCobalt,
                               ),
                               child: Text(
                                 'Retry',
@@ -404,26 +404,26 @@ class PlayerPage extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.shuffle_rounded),
+                            icon: Icon(Icons.shuffle_rounded),
                             iconSize: 22,
                             color: isShuffleEnabled
-                                ? AppColors.electricCobalt
-                                : AppColors.industrialSteel,
+                                ? context.colors.accentCobalt
+                                : context.colors.textSecondary,
                             onPressed: () => controller.toggleShuffle(),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.skip_previous_rounded),
+                            icon: Icon(Icons.skip_previous_rounded),
                             iconSize: 34,
-                            color: AppColors.denseObsidian,
+                            color: context.colors.textPrimary,
                             onPressed: () => controller.previous(),
                           ),
 
                           // Large Circular Electric Cobalt Play Button
                           Material(
-                            color: AppColors.electricCobalt,
+                            color: context.colors.accentCobalt,
                             shape: const CircleBorder(),
                             elevation: 4,
-                            shadowColor: AppColors.electricCobalt
+                            shadowColor: context.colors.accentCobalt
                                 .withValues(alpha: 0.38),
                             child: InkWell(
                               customBorder: const CircleBorder(),
@@ -463,9 +463,9 @@ class PlayerPage extends ConsumerWidget {
                           ),
 
                           IconButton(
-                            icon: const Icon(Icons.skip_next_rounded),
+                            icon: Icon(Icons.skip_next_rounded),
                             iconSize: 34,
-                            color: AppColors.denseObsidian,
+                            color: context.colors.textPrimary,
                             onPressed: () => controller.next(),
                           ),
                           IconButton(
@@ -477,7 +477,7 @@ class PlayerPage extends ConsumerWidget {
                             iconSize: 22,
                             color: repeatMode != RepeatMode.off
                                 ? const Color(0xFF214ED6)
-                                : AppColors.industrialSteel,
+                                : context.colors.textSecondary,
                             tooltip: switch (repeatMode) {
                               RepeatMode.off => 'Repeat Off',
                               RepeatMode.one => 'Repeat One',
@@ -517,13 +517,13 @@ class PlayerPage extends ConsumerWidget {
                               : null,
                           borderRadius: BorderRadius.circular(20),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
+                            padding: EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 8),
                             decoration: BoxDecoration(
-                              color: AppColors.paleConcrete,
+                              color: context.colors.surfaceInput,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: AppColors.outlineVariant
+                                color: context.colors.borderSubtle
                                     .withValues(alpha: 0.4),
                                 width: 1.0,
                               ),
@@ -531,18 +531,18 @@ class PlayerPage extends ConsumerWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lyrics_outlined,
                                   size: 16,
-                                  color: AppColors.denseObsidian,
+                                  color: context.colors.textPrimary,
                                 ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: 8),
                                 Text(
                                   'Lyrics',
                                   style: GoogleFonts.geist(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.denseObsidian,
+                                    color: context.colors.textPrimary,
                                   ),
                                 ),
                               ],
@@ -554,13 +554,13 @@ class PlayerPage extends ConsumerWidget {
                           onTap: () => context.push('/queue'),
                           borderRadius: BorderRadius.circular(20),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
+                            padding: EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 8),
                             decoration: BoxDecoration(
-                              color: AppColors.paleConcrete,
+                              color: context.colors.surfaceInput,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: AppColors.outlineVariant
+                                color: context.colors.borderSubtle
                                     .withValues(alpha: 0.4),
                                 width: 1.0,
                               ),
@@ -568,18 +568,18 @@ class PlayerPage extends ConsumerWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.queue_music_rounded,
                                   size: 16,
-                                  color: AppColors.denseObsidian,
+                                  color: context.colors.textPrimary,
                                 ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: 8),
                                 Text(
                                   'Queue',
                                   style: GoogleFonts.geist(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.denseObsidian,
+                                    color: context.colors.textPrimary,
                                   ),
                                 ),
                               ],
@@ -858,14 +858,14 @@ class PlayerPage extends ConsumerWidget {
                                       isCompactHeight ? 16 : 20),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF1A0F12)
+                                      color: const context.colors.textPrimary
                                           .withValues(alpha: 0.12),
                                       blurRadius: isCompactHeight ? 28 : 42,
                                       offset:
                                           Offset(0, isCompactHeight ? 12 : 18),
                                     ),
                                     BoxShadow(
-                                      color: const Color(0xFF1A0F12)
+                                      color: const context.colors.textPrimary
                                           .withValues(alpha: 0.06),
                                       blurRadius: 10,
                                       offset: const Offset(0, 3),
@@ -1917,12 +1917,12 @@ class PlayerPage extends ConsumerWidget {
 
   Widget _buildFallbackArtwork() {
     return Container(
-      color: AppColors.softClay,
+      color: context.colors.surfaceInput,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         size: 80,
-        color: AppColors.cocoaPlum,
+        color: context.colors.textPrimary,
       ),
     );
   }
@@ -2016,8 +2016,8 @@ class _WaveformProgressSection extends ConsumerWidget {
               duration: effectiveDuration,
               trackKey: currentTrack?.id,
               activeProgress: progress,
-              activeColor: AppColors.electricCobalt,
-              inactiveColor: AppColors.paleConcrete,
+              activeColor: context.colors.accentCobalt,
+              inactiveColor: context.colors.surfaceInput,
               onScrub: (val) {
                 if (hasTrack &&
                     !isLoadingNewTrack &&
@@ -2038,7 +2038,7 @@ class _WaveformProgressSection extends ConsumerWidget {
                   style: GoogleFonts.geist(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.industrialSteel,
+                    color: context.colors.textSecondary,
                   ),
                 ),
                 Text(
@@ -2048,7 +2048,7 @@ class _WaveformProgressSection extends ConsumerWidget {
                   style: GoogleFonts.geist(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.industrialSteel,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],

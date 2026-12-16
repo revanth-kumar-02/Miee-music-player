@@ -142,7 +142,7 @@ class _AddSongsToPlaylistSheetState
                 ? 'Added 1 song to "${widget.playlist.name}"'
                 : 'Added $count songs to "${widget.playlist.name}"',
           ),
-          backgroundColor: AppColors.primary,
+          backgroundColor: context.colors.accentCobalt,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -162,20 +162,20 @@ class _AddSongsToPlaylistSheetState
     return Container(
       height: sheetHeight,
       margin: EdgeInsets.only(bottom: bottomInset),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceContainerLowest,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceCard,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       child: Column(
         children: [
           // Drag handle
           Padding(
-            padding: const EdgeInsets.only(top: 12.0, bottom: 8.0),
+            padding: EdgeInsets.only(top: 12.0, bottom: 8.0),
             child: Container(
               width: 40.0,
               height: 4.0,
               decoration: BoxDecoration(
-                color: AppColors.outlineVariant,
+                color: context.colors.borderSubtle,
                 borderRadius: AppRadius.radiusFull,
               ),
             ),
@@ -198,15 +198,15 @@ class _AddSongsToPlaylistSheetState
                         style: GoogleFonts.geist(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.onSurface,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         widget.playlist.name,
                         style: GoogleFonts.geist(
                           fontSize: 13,
-                          color: AppColors.onSurfaceVariant,
+                          color: context.colors.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -215,8 +215,8 @@ class _AddSongsToPlaylistSheetState
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close),
-                  color: AppColors.onSurfaceVariant,
+                  icon: Icon(Icons.close),
+                  color: context.colors.textSecondary,
                   onPressed: () => Navigator.of(context).pop(),
                   splashRadius: 20.0,
                 ),
@@ -236,10 +236,10 @@ class _AddSongsToPlaylistSheetState
               decoration: InputDecoration(
                 hintText: 'Search songs, artists, or albums...',
                 hintStyle: GoogleFonts.geist(
-                  color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+                  color: context.colors.textSecondary.withValues(alpha: 0.6),
                   fontSize: 14,
                 ),
-                prefixIcon: const Icon(Icons.search, color: AppColors.onSurfaceVariant),
+                prefixIcon: Icon(Icons.search, color: context.colors.textSecondary),
                 suffixIcon: _currentQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 18),
@@ -250,7 +250,7 @@ class _AddSongsToPlaylistSheetState
                       )
                     : null,
                 filled: true,
-                fillColor: AppColors.surfaceContainerHigh,
+                fillColor: context.colors.surfaceInput,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: AppRadius.radiusMd,
@@ -264,9 +264,9 @@ class _AddSongsToPlaylistSheetState
           if (_currentQuery.isEmpty) ...[
             TabBar(
               controller: _tabController,
-              indicatorColor: AppColors.primary,
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.onSurfaceVariant,
+              indicatorColor: context.colors.accentCobalt,
+              labelColor: context.colors.accentCobalt,
+              unselectedLabelColor: context.colors.textSecondary,
               labelStyle: GoogleFonts.geist(fontWeight: FontWeight.w600, fontSize: 13),
               tabs: [
                 Tab(text: 'Liked Songs (${likedSongs.length})'),
@@ -299,10 +299,10 @@ class _AddSongsToPlaylistSheetState
                 safeBottom > 0 ? safeBottom : 12.0,
               ),
               decoration: BoxDecoration(
-                color: AppColors.surfaceContainerLowest,
+                color: context.colors.surfaceCard,
                 border: Border(
                   top: BorderSide(
-                    color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                    color: context.colors.borderSubtle.withValues(alpha: 0.3),
                     width: 1.0,
                   ),
                 ),
@@ -323,9 +323,9 @@ class _AddSongsToPlaylistSheetState
                     ),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: context.colors.accentCobalt,
                     disabledBackgroundColor:
-                        AppColors.surfaceContainerHighest,
+                        context.colors.surfaceInput,
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.radiusMd,
                     ),
@@ -347,12 +347,12 @@ class _AddSongsToPlaylistSheetState
     }).toList();
 
     if (_isSearchingOnline && matchingLocal.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24.0),
           child: CircularProgressIndicator(
             strokeWidth: 2.0,
-            color: AppColors.primary,
+            color: context.colors.accentCobalt,
           ),
         ),
       );
@@ -368,16 +368,16 @@ class _AddSongsToPlaylistSheetState
     if (combined.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.search_off, size: 48, color: AppColors.outlineVariant),
-              const SizedBox(height: 12),
+              Icon(Icons.search_off, size: 48, color: context.colors.borderSubtle),
+              SizedBox(height: 12),
               Text(
                 'No songs found for "$_currentQuery"',
                 style: GoogleFonts.geist(
-                  color: AppColors.onSurfaceVariant,
+                  color: context.colors.textSecondary,
                   fontSize: 14,
                 ),
               ),
@@ -401,11 +401,11 @@ class _AddSongsToPlaylistSheetState
     if (tracks.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(24.0),
           child: Text(
             emptyMessage,
             style: GoogleFonts.geist(
-              color: AppColors.onSurfaceVariant,
+              color: context.colors.textSecondary,
               fontSize: 14,
             ),
           ),
@@ -430,12 +430,12 @@ class _AddSongsToPlaylistSheetState
     return InkWell(
       onTap: inPlaylist ? null : () => _toggleSelection(track),
       child: Container(
-        padding: const EdgeInsets.symmetric(
+        padding: EdgeInsets.symmetric(
           horizontal: AppSpacing.marginMobile,
           vertical: 8.0,
         ),
         color: isSelected
-            ? AppColors.primary.withValues(alpha: 0.08)
+            ? context.colors.accentCobalt.withValues(alpha: 0.08)
             : Colors.transparent,
         child: Row(
           children: [
@@ -443,25 +443,25 @@ class _AddSongsToPlaylistSheetState
             Container(
               width: 24,
               height: 24,
-              margin: const EdgeInsets.only(right: 12),
+              margin: EdgeInsets.only(right: 12),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: inPlaylist
-                    ? AppColors.surfaceContainerHighest
+                    ? context.colors.surfaceInput
                     : isSelected
-                        ? AppColors.primary
+                        ? context.colors.accentCobalt
                         : Colors.transparent,
                 border: Border.all(
                   color: inPlaylist
-                      ? AppColors.outlineVariant
+                      ? context.colors.borderSubtle
                       : isSelected
-                          ? AppColors.primary
-                          : AppColors.outlineVariant,
+                          ? context.colors.accentCobalt
+                          : context.colors.borderSubtle,
                   width: 1.5,
                 ),
               ),
               child: inPlaylist
-                  ? const Icon(Icons.check, size: 14, color: AppColors.onSurfaceVariant)
+                  ? Icon(Icons.check, size: 14, color: context.colors.textSecondary)
                   : isSelected
                       ? const Icon(Icons.check, size: 14, color: Colors.white)
                       : null,
@@ -495,18 +495,18 @@ class _AddSongsToPlaylistSheetState
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: inPlaylist
-                          ? AppColors.onSurfaceVariant
-                          : AppColors.onSurface,
+                          ? context.colors.textSecondary
+                          : context.colors.textPrimary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   Text(
                     track.artist,
                     style: GoogleFonts.geist(
                       fontSize: 12,
-                      color: AppColors.onSurfaceVariant,
+                      color: context.colors.textSecondary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -518,9 +518,9 @@ class _AddSongsToPlaylistSheetState
             // Status or Duration
             if (inPlaylist)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHighest,
+                  color: context.colors.surfaceInput,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -528,7 +528,7 @@ class _AddSongsToPlaylistSheetState
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.onSurfaceVariant,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               )
@@ -537,7 +537,7 @@ class _AddSongsToPlaylistSheetState
                 track.duration,
                 style: GoogleFonts.geist(
                   fontSize: 12,
-                  color: AppColors.onSurfaceVariant,
+                  color: context.colors.textSecondary,
                 ),
               ),
           ],
@@ -548,11 +548,11 @@ class _AddSongsToPlaylistSheetState
 
   Widget _defaultArtwork() {
     return Container(
-      color: AppColors.surfaceContainerHighest,
-      child: const Icon(
+      color: context.colors.surfaceInput,
+      child: Icon(
         Icons.music_note,
         size: 22,
-        color: AppColors.outlineVariant,
+        color: context.colors.borderSubtle,
       ),
     );
   }

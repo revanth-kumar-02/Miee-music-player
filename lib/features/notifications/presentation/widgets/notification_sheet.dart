@@ -141,18 +141,18 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
 
             // Top Header Bar
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+              padding: EdgeInsets.symmetric(horizontal: 24),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.15),
+                      color: context.colors.accentCobalt.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.speaker_rounded,
-                      color: AppColors.primary,
+                      color: context.colors.accentCobalt,
                       size: 20,
                     ),
                   ),
@@ -845,11 +845,11 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
         else if (!isUserLoggedIn)
           _buildStatusCard(
             icon: Icons.storage_rounded,
-            iconColor: AppColors.dustyRose,
+            iconColor: context.colors.accentTint,
             title: 'Local Storage Active',
             subtitle: 'Offline database active via Hive • Sign in to sync across devices',
             status: 'Local',
-            statusColor: AppColors.dustyRose,
+            statusColor: context.colors.accentTint,
           )
         else
           _buildStatusCard(
@@ -881,12 +881,12 @@ class _NotificationSheetState extends ConsumerState<NotificationSheet> {
             status: 'Standby',
             statusColor: Colors.white38,
           ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
 
         // 4. Android Media Controls
         _buildStatusCard(
           icon: Icons.notifications_active_outlined,
-          iconColor: AppColors.primary,
+          iconColor: context.colors.accentCobalt,
           title: 'System Media Controls',
           subtitle: 'Background audio session active with media notification and lock screen controls',
           status: 'Active',

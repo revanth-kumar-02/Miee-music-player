@@ -67,12 +67,12 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -84,7 +84,7 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
         title: Text(
           'Join Room',
           style: GoogleFonts.playfairDisplay(
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -103,7 +103,7 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
-                  color: AppColors.cocoaPlum.withOpacity(0.6),
+                  color: context.colors.textPrimary.withOpacity(0.6),
                 ),
               ),
               const SizedBox(height: 12),
@@ -115,7 +115,7 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.cocoaPlum.withOpacity(0.04),
+                      color: context.colors.textPrimary.withOpacity(0.04),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -130,7 +130,7 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 12,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
@@ -142,32 +142,32 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
                     hintStyle: GoogleFonts.geistMono(
                       fontSize: 32,
                       letterSpacing: 12,
-                      color: AppColors.cocoaPlum.withOpacity(0.2),
+                      color: context.colors.textPrimary.withOpacity(0.2),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 20),
+                    contentPadding: EdgeInsets.symmetric(vertical: 20),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                      borderSide: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                      borderSide: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: AppColors.softClay, width: 2),
+                      borderSide: BorderSide(color: context.colors.surfaceInput, width: 2),
                     ),
                   ),
                 ),
               ),
 
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Center(
                 child: Text(
                   'Ask the room host for their 6-character join code.',
                   style: GoogleFonts.geist(
                     fontSize: 12,
-                    color: AppColors.cocoaPlum.withOpacity(0.6),
+                    color: context.colors.textPrimary.withOpacity(0.6),
                   ),
                 ),
               ),
@@ -200,13 +200,13 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
                 ),
               ],
 
-              const SizedBox(height: 36),
+              SizedBox(height: 36),
 
               ElevatedButton(
                 onPressed: _isJoining ? null : _handleJoin,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.cocoaPlum,
-                  foregroundColor: AppColors.vanillaCream,
+                  backgroundColor: context.colors.textPrimary,
+                  foregroundColor: context.colors.backgroundPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.full),
                   ),

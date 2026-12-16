@@ -116,7 +116,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28.0)),
           child: Container(
-            color: AppColors.vanillaCream,
+            color: context.colors.backgroundPrimary,
             child: Column(
               children: [
                 // Top drag pill
@@ -124,9 +124,9 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                   child: Container(
                     width: 38,
                     height: 4,
-                    margin: const EdgeInsets.only(top: 10.0, bottom: 4.0),
+                    margin: EdgeInsets.only(top: 10.0, bottom: 4.0),
                     decoration: BoxDecoration(
-                      color: AppColors.oatBeige,
+                      color: context.colors.borderSubtle,
                       borderRadius: BorderRadius.circular(2.0),
                     ),
                   ),
@@ -146,7 +146,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                         style: AppTypography.labelSmall.copyWith(
                           fontWeight: FontWeight.bold,
                           letterSpacing: 2.0,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       if (isSynced)
@@ -157,12 +157,12 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                               onTap: () => setState(() => _syncOffsetMs -= 500),
                               borderRadius: BorderRadius.circular(8),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(
+                                padding: EdgeInsets.symmetric(
                                     horizontal: 6, vertical: 3),
                                 child: Text(
                                   '-0.5s',
                                   style: AppTypography.labelSmall.copyWith(
-                                    color: AppColors.cocoaPlum,
+                                    color: context.colors.textPrimary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -175,14 +175,14 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                                   : null,
                               child: Padding(
                                 padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
+                                    EdgeInsets.symmetric(horizontal: 4),
                                 child: Text(
                                   _syncOffsetMs == 0
                                       ? 'Sync'
                                       : '${_syncOffsetMs > 0 ? '+' : ''}${(_syncOffsetMs / 1000).toStringAsFixed(1)}s',
                                   style: AppTypography.labelSmall.copyWith(
                                     color: _syncOffsetMs == 0
-                                        ? AppColors.mutedMauve
+                                        ? context.colors.textSecondary
                                         : const Color(0xFF214ED6),
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -194,12 +194,12 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                               onTap: () => setState(() => _syncOffsetMs += 500),
                               borderRadius: BorderRadius.circular(8),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(
+                                padding: EdgeInsets.symmetric(
                                     horizontal: 6, vertical: 3),
                                 child: Text(
                                   '+0.5s',
                                   style: AppTypography.labelSmall.copyWith(
-                                    color: AppColors.cocoaPlum,
+                                    color: context.colors.textPrimary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -209,8 +209,8 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                           ],
                         ),
                       IconButton(
-                        icon: const Icon(Icons.close),
-                        color: AppColors.cocoaPlum,
+                        icon: Icon(Icons.close),
+                        color: context.colors.textPrimary,
                         onPressed: widget.onClose,
                         splashRadius: 20.0,
                       ),
@@ -221,26 +221,26 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                 // Unsynchronized indicator badge if timing is unavailable
                 if (!isSynced)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    padding: EdgeInsets.only(bottom: AppSpacing.xs),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: AppColors.cocoaPlum.withValues(alpha: 0.08),
+                        color: context.colors.textPrimary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.info_outline,
                             size: 13,
-                            color: AppColors.mutedMauve,
+                            color: context.colors.textSecondary,
                           ),
-                          const SizedBox(width: 5),
+                          SizedBox(width: 5),
                           Text(
                             'Unsynchronized lyrics',
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.mutedMauve,
+                              color: context.colors.textSecondary,
                               fontSize: 11,
                             ),
                           ),
@@ -289,17 +289,17 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                             style: isSynced
                                 ? (isActive
                                     ? AppTypography.headlineMedium.copyWith(
-                                        color: AppColors.primary,
+                                        color: context.colors.accentCobalt,
                                         fontWeight: FontWeight.bold,
                                         height: 1.45,
                                       )
                                     : AppTypography.bodyLarge.copyWith(
-                                        color: AppColors.cocoaPlum.withValues(alpha: 0.40),
+                                        color: context.colors.textPrimary.withValues(alpha: 0.40),
                                         fontWeight: FontWeight.w500,
                                         height: 1.4,
                                       ))
                                 : AppTypography.bodyLarge.copyWith(
-                                    color: AppColors.cocoaPlum.withValues(alpha: 0.85),
+                                    color: context.colors.textPrimary.withValues(alpha: 0.85),
                                     fontWeight: FontWeight.w500,
                                     height: 1.4,
                                   ),

@@ -54,7 +54,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: AppHeader(
         title: 'Albums',
         isScrolled: _isScrolled,
@@ -117,7 +117,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
                             Expanded(
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: AppColors.surfaceContainerHigh,
+                                  color: context.colors.surfaceInput,
                                   borderRadius: BorderRadius.circular(16.0),
                                   image: hasArt
                                       ? DecorationImage(
@@ -129,29 +129,29 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
                                 ),
                                 alignment: Alignment.center,
                                 child: !hasArt
-                                    ? const Icon(
+                                    ? Icon(
                                         Icons.album,
                                         size: 48.0,
-                                        color: AppColors.onSurfaceVariant,
+                                        color: context.colors.textSecondary,
                                       )
                                     : null,
                               ),
                             ),
-                            const SizedBox(height: 8.0),
+                            SizedBox(height: 8.0),
                             Text(
                               album.title,
                               style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.onSurface,
+                                color: context.colors.textPrimary,
                                 fontWeight: FontWeight.bold,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 2.0),
+                            SizedBox(height: 2.0),
                             Text(
                               '${album.artist} · ${album.trackCount} track${album.trackCount != 1 ? 's' : ''}',
                               style: AppTypography.labelSmall.copyWith(
-                                color: AppColors.onSurfaceVariant,
+                                color: context.colors.textSecondary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

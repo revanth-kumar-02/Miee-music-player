@@ -52,7 +52,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: AppColors.white,
+      backgroundColor: context.colors.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
@@ -75,20 +75,20 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     child: Container(
                       width: 36,
                       height: 4,
-                      margin: const EdgeInsets.only(top: 12.0, bottom: 8.0),
+                      margin: EdgeInsets.only(top: 12.0, bottom: 8.0),
                       decoration: BoxDecoration(
-                        color: AppColors.oatBeige,
+                        color: context.colors.borderSubtle,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+                    padding: EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
                     child: Text(
                       playlist.name,
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 18,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                         fontWeight: FontWeight.bold,
                       ),
                       textAlign: TextAlign.center,
@@ -96,12 +96,12 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Divider(color: AppColors.oatBeige, height: 1),
+                  Divider(color: context.colors.borderSubtle, height: 1),
                   ListTile(
                     leading:
-                        const Icon(Icons.group_outlined, color: AppColors.cocoaPlum),
+                        Icon(Icons.group_outlined, color: context.colors.textPrimary),
                     title: Text('Collaboration & Sharing',
-                        style: GoogleFonts.geist(color: AppColors.cocoaPlum)),
+                        style: GoogleFonts.geist(color: context.colors.textPrimary)),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       showPlaylistCollaborationSheet(context, playlist);
@@ -109,9 +109,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   ),
                   ListTile(
                     leading:
-                        const Icon(Icons.edit_outlined, color: AppColors.cocoaPlum),
+                        Icon(Icons.edit_outlined, color: context.colors.textPrimary),
                     title: Text('Rename Playlist',
-                        style: GoogleFonts.geist(color: AppColors.cocoaPlum)),
+                        style: GoogleFonts.geist(color: context.colors.textPrimary)),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       showCreatePlaylistDialog(
@@ -123,9 +123,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   ),
                   ListTile(
                     leading:
-                        const Icon(Icons.copy_outlined, color: AppColors.cocoaPlum),
+                        Icon(Icons.copy_outlined, color: context.colors.textPrimary),
                     title: Text('Duplicate Playlist',
-                        style: GoogleFonts.geist(color: AppColors.cocoaPlum)),
+                        style: GoogleFonts.geist(color: context.colors.textPrimary)),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       ref
@@ -141,9 +141,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   ),
                   ListTile(
                     leading:
-                        const Icon(Icons.image_outlined, color: AppColors.cocoaPlum),
+                        Icon(Icons.image_outlined, color: context.colors.textPrimary),
                     title: Text('Change Cover',
-                        style: GoogleFonts.geist(color: AppColors.cocoaPlum)),
+                        style: GoogleFonts.geist(color: context.colors.textPrimary)),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       _pickPlaylistCover(context, ref, playlist.id);
@@ -151,10 +151,10 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   ),
                   if (playlist.customCoverPath != null)
                     ListTile(
-                      leading: const Icon(Icons.hide_image_outlined,
-                          color: AppColors.mutedMauve),
+                      leading: Icon(Icons.hide_image_outlined,
+                          color: context.colors.textSecondary),
                       title: Text('Remove Custom Cover',
-                          style: GoogleFonts.geist(color: AppColors.mutedMauve)),
+                          style: GoogleFonts.geist(color: context.colors.textSecondary)),
                       onTap: () {
                         Navigator.pop(sheetContext);
                         ref
@@ -199,22 +199,22 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1E1F24) : AppColors.white,
+        backgroundColor: isDark ? const Color(0xFF1E1F24) : context.colors.surfaceCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: isDark ? Colors.white12 : AppColors.oatBeige),
+          side: BorderSide(color: isDark ? Colors.white12 : context.colors.borderSubtle),
         ),
         title: Text(
           'Delete Playlist',
           style: GoogleFonts.playfairDisplay(
             fontWeight: FontWeight.bold,
-            color: isDark ? const Color(0xFFF6F6F4) : AppColors.cocoaPlum,
+            color: isDark ? const Color(0xFFF6F6F4) : context.colors.textPrimary,
           ),
         ),
         content: Text(
           'Are you sure you want to delete "${playlist.name}"? This action cannot be undone.',
           style: GoogleFonts.geist(
-            color: isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve,
+            color: isDark ? const Color(0xFFA1A1AA) : context.colors.textSecondary,
           ),
         ),
         actions: [
@@ -223,13 +223,13 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
             child: Text(
               'Cancel',
               style: GoogleFonts.geist(
-                color: isDark ? const Color(0xFFA1A1AA) : AppColors.mutedMauve,
+                color: isDark ? const Color(0xFFA1A1AA) : context.colors.textSecondary,
               ),
             ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.error,
+              backgroundColor: context.colors.error,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -255,11 +255,11 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
 
   Widget _buildSortDropdown() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: context.colors.surfaceCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.oatBeige),
+        border: Border.all(color: context.colors.borderSubtle),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -269,14 +269,14 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
             style: GoogleFonts.geist(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.cocoaPlum,
+              color: context.colors.textPrimary,
             ),
           ),
-          const SizedBox(width: 4),
-          const Icon(
+          SizedBox(width: 4),
+          Icon(
             Icons.keyboard_arrow_down_rounded,
             size: 18,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ],
       ),
@@ -300,16 +300,16 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
     final isDesktop = screenWidth >= 960;
 
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: isDesktop
           ? null
           : MieeBrandHeader(
               title: 'Library',
               actions: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.group_add_outlined,
-                    color: AppColors.denseObsidian,
+                    color: context.colors.textPrimary,
                     size: 24,
                   ),
                   splashRadius: 20,
@@ -317,9 +317,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   onPressed: () => showJoinPlaylistDialog(context),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.add_rounded,
-                    color: AppColors.denseObsidian,
+                    color: context.colors.textPrimary,
                     size: 26,
                   ),
                   splashRadius: 20,
@@ -327,9 +327,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   onPressed: () => showCreatePlaylistDialog(context),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.settings_outlined,
-                    color: AppColors.denseObsidian,
+                    color: context.colors.textPrimary,
                     size: 22,
                   ),
                   splashRadius: 20,
@@ -403,7 +403,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                       style: GoogleFonts.geist(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.denseObsidian,
+                        color: context.colors.textPrimary,
                         letterSpacing: -0.3,
                       ),
                       maxLines: 1,
@@ -423,14 +423,14 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                           style: GoogleFonts.geist(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.industrialSteel,
+                            color: context.colors.textSecondary,
                           ),
                         ),
-                        const SizedBox(width: 2),
-                        const Icon(
+                        SizedBox(width: 2),
+                        Icon(
                           Icons.chevron_right_rounded,
                           size: 16,
-                          color: AppColors.industrialSteel,
+                          color: context.colors.textSecondary,
                         ),
                       ],
                     ),
@@ -454,16 +454,16 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const Spacer(),
 
                   // Search Icon Button
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.search_rounded,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                       size: 22,
                     ),
                     onPressed: () => context.go('/search'),
@@ -485,7 +485,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                       style: GoogleFonts.geist(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -520,19 +520,19 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     borderRadius: BorderRadius.circular(17),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: isWrappedPill
-                            ? AppColors.cocoaPlum
-                            : (isSelected ? AppColors.dustyRose : AppColors.white),
+                            ? context.colors.textPrimary
+                            : (isSelected ? context.colors.accentTint : context.colors.surfaceCard),
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
                           color: isWrappedPill
-                              ? AppColors.dustyRose
-                              : (isSelected ? AppColors.dustyRose : AppColors.oatBeige),
+                              ? context.colors.accentTint
+                              : (isSelected ? context.colors.accentTint : context.colors.borderSubtle),
                           width: 1.0,
                         ),
                       ),
@@ -543,8 +543,8 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                           fontWeight:
                               (isSelected || isWrappedPill) ? FontWeight.w700 : FontWeight.w500,
                           color: (isSelected || isWrappedPill)
-                              ? AppColors.white
-                              : AppColors.cocoaPlum,
+                              ? context.colors.surfaceCard
+                              : context.colors.textPrimary,
                         ),
                       ),
                     ),
@@ -586,19 +586,19 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        padding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
         child: Row(
           children: [
             Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.paleConcrete,
+                color: context.colors.surfaceInput,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 icon,
-                color: AppColors.electricCobalt,
+                color: context.colors.accentCobalt,
                 size: 22,
               ),
             ),
@@ -612,26 +612,26 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     style: GoogleFonts.geist(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.denseObsidian,
+                      color: context.colors.textPrimary,
                       letterSpacing: -0.2,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: GoogleFonts.geist(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.industrialSteel,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
               size: 20,
-              color: AppColors.industrialSteel,
+              color: context.colors.textSecondary,
             ),
           ],
         ),
@@ -701,10 +701,10 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
               height: 104,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                color: AppColors.paleConcrete,
+                color: context.colors.surfaceInput,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.denseObsidian.withValues(alpha: 0.04),
+                    color: context.colors.textPrimary.withValues(alpha: 0.04),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -720,9 +720,9 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                       width: null,
                       height: null,
                       fit: BoxFit.cover,
-                      fallback: const Center(
+                      fallback: Center(
                         child: Icon(Icons.album_rounded,
-                            color: AppColors.industrialSteel, size: 32),
+                            color: context.colors.textSecondary, size: 32),
                       ),
                     ),
                     // Gradient overlay with title
@@ -783,13 +783,13 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
             child: Container(
               width: 146,
               height: 180,
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.dustyRose.withOpacity(0.3),
+                    color: context.colors.accentTint.withOpacity(0.3),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -799,13 +799,13 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Center(
+                  Center(
                     child: Padding(
                       padding: EdgeInsets.only(top: 24),
                       child: Icon(
                         Icons.favorite_rounded,
                         size: 44,
-                        color: AppColors.white,
+                        color: context.colors.surfaceCard,
                       ),
                     ),
                   ),
@@ -817,15 +817,15 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                         style: GoogleFonts.geist(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.white,
+                          color: context.colors.surfaceCard,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         '${favorites.length} songs',
                         style: GoogleFonts.geist(
                           fontSize: 11.5,
-                          color: AppColors.white.withOpacity(0.8),
+                          color: context.colors.surfaceCard.withOpacity(0.8),
                         ),
                       ),
                     ],
@@ -856,10 +856,10 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
               width: 146,
               height: 180,
               decoration: BoxDecoration(
-                color: AppColors.white.withOpacity(0.6),
+                color: context.colors.surfaceCard.withOpacity(0.6),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: AppColors.oatBeige,
+                  color: context.colors.borderSubtle,
                   width: 1.5,
                 ),
               ),
@@ -871,21 +871,21 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     height: 44,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: AppColors.softClay.withOpacity(0.4),
+                      color: context.colors.surfaceInput.withOpacity(0.4),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.add_rounded,
                       size: 26,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   Text(
                     'Create Playlist',
                     style: GoogleFonts.geist(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                 ],
@@ -912,8 +912,8 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
         height: 180,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.oatBeige),
-          color: AppColors.softClay.withOpacity(0.2),
+          border: Border.all(color: context.colors.borderSubtle),
+          color: context.colors.surfaceInput.withOpacity(0.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -936,7 +936,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   end: Alignment.bottomCenter,
                   colors: [
                     Colors.transparent,
-                    AppColors.cocoaPlum.withOpacity(0.85),
+                    context.colors.textPrimary.withOpacity(0.85),
                   ],
                   stops: const [0.4, 1.0],
                 ),
@@ -954,14 +954,14 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     style: GoogleFonts.geist(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.white,
+                      color: context.colors.surfaceCard,
                     ),
                   ),
                   Text(
                     subtitle,
                     style: GoogleFonts.geist(
                       fontSize: 11,
-                      color: AppColors.softClay,
+                      color: context.colors.surfaceInput,
                     ),
                   ),
                 ],
@@ -1026,12 +1026,12 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
 
   Widget _buildFallbackCover() {
     return Container(
-      color: AppColors.cocoaPlum,
+      color: context.colors.textPrimary,
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.music_note_rounded,
         size: 40,
-        color: AppColors.softClay,
+        color: context.colors.surfaceInput,
       ),
     );
   }
@@ -1124,22 +1124,22 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.softClay.withOpacity(0.3),
+                color: context.colors.surfaceInput.withOpacity(0.3),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.library_music_rounded,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
                 size: 28,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             Text(
               'No ${_selectedFilter.toLowerCase()} found',
               style: GoogleFonts.playfairDisplay(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -1150,7 +1150,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
               textAlign: TextAlign.center,
               style: GoogleFonts.geist(
                 fontSize: 13,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -1172,7 +1172,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   style: GoogleFonts.geist(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
@@ -1183,7 +1183,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   style: GoogleFonts.geist(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
@@ -1194,15 +1194,15 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                   style: GoogleFonts.geist(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
-              const SizedBox(width: 32),
+              SizedBox(width: 32),
             ],
           ),
         ),
-        const Divider(color: AppColors.oatBeige, height: 1),
+        Divider(color: context.colors.borderSubtle, height: 1),
 
         // Rows
         ListView.separated(
@@ -1210,7 +1210,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: rows.length,
           separatorBuilder: (_, __) =>
-              const Divider(color: AppColors.oatBeige, height: 1),
+              Divider(color: context.colors.borderSubtle, height: 1),
           itemBuilder: (context, index) {
             final row = rows[index];
             final title = row['title'] as String;
@@ -1266,11 +1266,11 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                                 ? Container(
                                     width: 36,
                                     height: 36,
-                                    color: AppColors.dustyRose,
-                                    child: const Icon(
+                                    color: context.colors.accentTint,
+                                    child: Icon(
                                       Icons.favorite_rounded,
                                       size: 18,
-                                      color: AppColors.white,
+                                      color: context.colors.surfaceCard,
                                     ),
                                   )
                                 : _buildSafeImage(
@@ -1283,11 +1283,11 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                                     fallback: Container(
                                       width: 36,
                                       height: 36,
-                                      color: AppColors.softClay,
-                                      child: const Icon(
+                                      color: context.colors.surfaceInput,
+                                      child: Icon(
                                         Icons.music_note_rounded,
                                         size: 18,
-                                        color: AppColors.cocoaPlum,
+                                        color: context.colors.textPrimary,
                                       ),
                                     ),
                                   ),
@@ -1301,7 +1301,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                               style: GoogleFonts.geist(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -1316,7 +1316,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                         type,
                         style: GoogleFonts.geist(
                           fontSize: 12.5,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -1328,7 +1328,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                         added,
                         style: GoogleFonts.geist(
                           fontSize: 12.5,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -1336,10 +1336,10 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                     // Three dots options
                     if (item is PlaylistModel)
                       IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.more_vert_rounded,
                           size: 18,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                         onPressed: () {
                           _showPlaylistOptions(context, ref, item);

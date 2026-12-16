@@ -111,7 +111,7 @@ class _OnlinePlaylistDetailPageState
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.backgroundPrimary,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
       ),
@@ -174,7 +174,7 @@ class _OnlinePlaylistDetailPageState
     return PopScope(
       canPop: true,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
@@ -182,10 +182,10 @@ class _OnlinePlaylistDetailPageState
             SliverAppBar(
               expandedHeight: 280.0,
               pinned: true,
-              backgroundColor: AppColors.background,
+              backgroundColor: context.colors.backgroundPrimary,
               leading: IconButton(
-                icon: const Icon(Icons.arrow_back_rounded,
-                    color: AppColors.cocoaPlum),
+                icon: Icon(Icons.arrow_back_rounded,
+                    color: context.colors.textPrimary),
                 onPressed: () {
                   if (context.canPop()) {
                     context.pop();
@@ -204,9 +204,9 @@ class _OnlinePlaylistDetailPageState
                       explicitUrl: resolvedHeroUrl ?? heroArtwork,
                       fit: BoxFit.cover,
                       errorWidget: Container(
-                        color: AppColors.cocoaPlum,
-                        child: const Icon(Icons.queue_music_rounded,
-                            size: 72, color: AppColors.softClay),
+                        color: context.colors.textPrimary,
+                        child: Icon(Icons.queue_music_rounded,
+                            size: 72, color: context.colors.surfaceInput),
                       ),
                     ),
                     // Gradient overlay to ensure text contrast and aesthetic depth
@@ -219,8 +219,8 @@ class _OnlinePlaylistDetailPageState
                             colors: [
                               Colors.black.withValues(alpha: 0.2),
                               Colors.transparent,
-                              AppColors.background.withValues(alpha: 0.8),
-                              AppColors.background,
+                              context.colors.backgroundPrimary.withValues(alpha: 0.8),
+                              context.colors.backgroundPrimary,
                             ],
                             stops: const [0.0, 0.4, 0.8, 1.0],
                           ),
@@ -245,7 +245,7 @@ class _OnlinePlaylistDetailPageState
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                         height: 1.2,
                       ),
                       maxLines: 2,
@@ -259,7 +259,7 @@ class _OnlinePlaylistDetailPageState
                           style: GoogleFonts.geist(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.dustyRose,
+                            color: context.colors.accentTint,
                           ),
                         ),
                         if (trackCountStr.isNotEmpty) ...[
@@ -267,7 +267,7 @@ class _OnlinePlaylistDetailPageState
                             ' · $trackCountStr',
                             style: GoogleFonts.geist(
                               fontSize: 13,
-                              color: AppColors.mutedMauve,
+                              color: context.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -281,20 +281,20 @@ class _OnlinePlaylistDetailPageState
                         Expanded(
                           child: FilledButton.icon(
                             onPressed: _videos.isNotEmpty ? () => _playAll() : null,
-                            icon: const Icon(Icons.play_arrow_rounded,
-                                size: 22, color: AppColors.white),
+                            icon: Icon(Icons.play_arrow_rounded,
+                                size: 22, color: context.colors.surfaceCard),
                             label: Text(
                               'Play All',
                               style: GoogleFonts.geist(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.white,
+                                color: context.colors.surfaceCard,
                               ),
                             ),
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.dustyRose,
+                              backgroundColor: context.colors.accentTint,
                               disabledBackgroundColor:
-                                  AppColors.dustyRose.withValues(alpha: 0.4),
+                                  context.colors.accentTint.withValues(alpha: 0.4),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
@@ -303,25 +303,25 @@ class _OnlinePlaylistDetailPageState
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: _videos.isNotEmpty
                                 ? () => _playAll(shuffle: true)
                                 : null,
-                            icon: const Icon(Icons.shuffle_rounded,
-                                size: 20, color: AppColors.cocoaPlum),
+                            icon: Icon(Icons.shuffle_rounded,
+                                size: 20, color: context.colors.textPrimary),
                             label: Text(
                               'Shuffle',
                               style: GoogleFonts.geist(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                  color: AppColors.softClay, width: 1.5),
+                              side: BorderSide(
+                                  color: context.colors.surfaceInput, width: 1.5),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
@@ -331,8 +331,8 @@ class _OnlinePlaylistDetailPageState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    const Divider(color: AppColors.softClay, height: 1),
+                    SizedBox(height: 20),
+                    Divider(color: context.colors.surfaceInput, height: 1),
                     const SizedBox(height: 12),
                   ],
                 ),
@@ -352,26 +352,26 @@ class _OnlinePlaylistDetailPageState
                 hasScrollBody: false,
                 child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24.0),
+                    padding: EdgeInsets.all(24.0),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.error_outline_rounded,
-                            size: 48, color: AppColors.dustyRose),
-                        const SizedBox(height: 12),
+                        Icon(Icons.error_outline_rounded,
+                            size: 48, color: context.colors.accentTint),
+                        SizedBox(height: 12),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
                           style: GoogleFonts.geist(
                             fontSize: 15,
-                            color: AppColors.cocoaPlum,
+                            color: context.colors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        SizedBox(height: 16),
                         FilledButton(
                           onPressed: _loadPlaylistVideos,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.cocoaPlum,
+                            backgroundColor: context.colors.textPrimary,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -441,15 +441,15 @@ class _OnlinePlaylistDetailPageState
             SizedBox(
               width: 28,
               child: isPlaying
-                  ? const Icon(Icons.volume_up_rounded,
-                      size: 20, color: AppColors.dustyRose)
+                  ? Icon(Icons.volume_up_rounded,
+                      size: 20, color: context.colors.accentTint)
                   : Text(
                       '$index',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.geist(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                     ),
             ),
@@ -461,14 +461,14 @@ class _OnlinePlaylistDetailPageState
               child: Container(
                 width: 48,
                 height: 48,
-                color: AppColors.softClay,
+                color: context.colors.surfaceInput,
                 child: MieeArtworkImage(
                   musicItem: video,
                   query: trackQuery,
                   explicitUrl: inheritedAlbumArt,
                   fit: BoxFit.cover,
-                  errorWidget: const Icon(Icons.music_note_rounded,
-                      color: AppColors.cocoaPlum, size: 24),
+                  errorWidget: Icon(Icons.music_note_rounded,
+                      color: context.colors.textPrimary, size: 24),
                 ),
               ),
             ),
@@ -488,18 +488,18 @@ class _OnlinePlaylistDetailPageState
                       fontWeight:
                           isPlaying ? FontWeight.bold : FontWeight.w600,
                       color: isPlaying
-                          ? AppColors.dustyRose
-                          : AppColors.cocoaPlum,
+                          ? context.colors.accentTint
+                          : context.colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   Text(
                     video.channelTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.geist(
                       fontSize: 13,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -512,14 +512,14 @@ class _OnlinePlaylistDetailPageState
                 video.duration,
                 style: GoogleFonts.geist(
                   fontSize: 12,
-                  color: AppColors.mutedMauve,
+                  color: context.colors.textSecondary,
                 ),
               ),
 
             // Overflow Options Menu
             IconButton(
-              icon: const Icon(Icons.more_vert_rounded,
-                  color: AppColors.mutedMauve, size: 20),
+              icon: Icon(Icons.more_vert_rounded,
+                  color: context.colors.textSecondary, size: 20),
               onPressed: onMoreTap,
               splashRadius: 18,
             ),
@@ -531,23 +531,23 @@ class _OnlinePlaylistDetailPageState
 
   Widget _buildTrackSkeletonTile() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Row(
         children: [
           Container(
             width: 24,
             height: 16,
             decoration: BoxDecoration(
-              color: AppColors.softClay.withValues(alpha: 0.5),
+              color: context.colors.surfaceInput.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Container(
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.softClay.withValues(alpha: 0.6),
+              color: context.colors.surfaceInput.withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -560,28 +560,28 @@ class _OnlinePlaylistDetailPageState
                   width: double.infinity,
                   height: 16,
                   decoration: BoxDecoration(
-                    color: AppColors.softClay.withValues(alpha: 0.6),
+                    color: context.colors.surfaceInput.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 Container(
                   width: 120,
                   height: 12,
                   decoration: BoxDecoration(
-                    color: AppColors.softClay.withValues(alpha: 0.4),
+                    color: context.colors.surfaceInput.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: 16),
           Container(
             width: 32,
             height: 12,
             decoration: BoxDecoration(
-              color: AppColors.softClay.withValues(alpha: 0.4),
+              color: context.colors.surfaceInput.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(4),
             ),
           ),

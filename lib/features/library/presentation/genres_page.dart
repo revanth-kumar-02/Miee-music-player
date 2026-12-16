@@ -52,7 +52,7 @@ class _GenresPageState extends ConsumerState<GenresPage> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: AppHeader(
         title: 'Genres',
         isScrolled: _isScrolled,
@@ -101,33 +101,33 @@ class _GenresPageState extends ConsumerState<GenresPage> {
                       final genre = filteredGenres[index];
 
                       return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4.0),
+                        padding: EdgeInsets.symmetric(vertical: 4.0),
                         child: ListTile(
                           leading: Container(
                             width: 48.0,
                             height: 48.0,
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerHigh,
+                              color: context.colors.surfaceInput,
                               borderRadius: BorderRadius.circular(12.0),
                             ),
-                            child: const Icon(Icons.music_note,
-                                color: AppColors.onSurfaceVariant),
+                            child: Icon(Icons.music_note,
+                                color: context.colors.textSecondary),
                           ),
                           title: Text(
                             genre.name,
                             style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.onSurface,
+                              color: context.colors.textPrimary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           subtitle: Text(
                             '${genre.trackCount} track${genre.trackCount != 1 ? 's' : ''}',
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                              color: context.colors.textSecondary,
                             ),
                           ),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.onSurfaceVariant),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () => context.push('/genre/${genre.id}'),
                         ),
                       );

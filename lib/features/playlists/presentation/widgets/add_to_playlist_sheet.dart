@@ -38,19 +38,19 @@ class _AddToPlaylistSheet extends ConsumerWidget {
       expand: false,
       builder: (context, scrollController) {
         return Material(
-          color: AppColors.surfaceContainerLowest,
+          color: context.colors.surfaceCard,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24.0)),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               // Drag handle
               Padding(
-                padding: const EdgeInsets.only(top: 12.0, bottom: 8.0),
+                padding: EdgeInsets.only(top: 12.0, bottom: 8.0),
                 child: Container(
                   width: 36.0,
                   height: 4.0,
                   decoration: BoxDecoration(
-                    color: AppColors.outlineVariant,
+                    color: context.colors.borderSubtle,
                     borderRadius: AppRadius.radiusFull,
                   ),
                 ),
@@ -68,12 +68,12 @@ class _AddToPlaylistSheet extends ConsumerWidget {
                       child: Text(
                         'Add to Playlist',
                         style: AppTypography.headlineMedium
-                            .copyWith(color: AppColors.onSurface),
+                            .copyWith(color: context.colors.textPrimary),
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close),
-                      color: AppColors.onSurfaceVariant,
+                      icon: Icon(Icons.close),
+                      color: context.colors.textSecondary,
                       onPressed: () => Navigator.of(context).pop(),
                       splashRadius: 20.0,
                     ),
@@ -94,18 +94,18 @@ class _AddToPlaylistSheet extends ConsumerWidget {
                         width: 48.0,
                         height: 48.0,
                         decoration: BoxDecoration(
-                          color: AppColors.dustyRose.withValues(alpha: 0.15),
+                          color: context.colors.accentTint.withValues(alpha: 0.15),
                           borderRadius: AppRadius.radiusMd,
                         ),
-                        child: const Icon(Icons.sensors_rounded, color: AppColors.dustyRose),
+                        child: Icon(Icons.sensors_rounded, color: context.colors.accentTint),
                       ),
                       title: Text(
                         'Share with Music Drop',
-                        style: AppTypography.labelMedium.copyWith(color: AppColors.onSurface),
+                        style: AppTypography.labelMedium.copyWith(color: context.colors.textPrimary),
                       ),
                       subtitle: Text(
                         track.isYoutube ? 'Share track reference nearby' : 'Transfer audio to nearby device',
-                        style: GoogleFonts.geist(fontSize: 12, color: AppColors.onSurfaceVariant),
+                        style: GoogleFonts.geist(fontSize: 12, color: context.colors.textSecondary),
                       ),
                       onTap: () {
                         Navigator.of(context).pop();
@@ -120,15 +120,15 @@ class _AddToPlaylistSheet extends ConsumerWidget {
                         width: 48.0,
                         height: 48.0,
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerHighest,
+                          color: context.colors.surfaceInput,
                           borderRadius: AppRadius.radiusMd,
                         ),
-                        child: const Icon(Icons.add, color: AppColors.primary),
+                        child: Icon(Icons.add, color: context.colors.accentCobalt),
                       ),
                       title: Text(
                         'New Playlist',
                         style: AppTypography.labelMedium
-                            .copyWith(color: AppColors.onSurface),
+                            .copyWith(color: context.colors.textPrimary),
                       ),
                       onTap: () async {
                         Navigator.of(context).pop();
@@ -160,31 +160,31 @@ class _AddToPlaylistSheet extends ConsumerWidget {
                           width: 48.0,
                           height: 48.0,
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceContainerHighest,
+                            color: context.colors.surfaceInput,
                             borderRadius: AppRadius.radiusMd,
                           ),
                           child: Icon(
                             Icons.queue_music,
                             color: alreadyIn
-                                ? AppColors.primary
-                                : AppColors.onSurfaceVariant,
+                                ? context.colors.accentCobalt
+                                : context.colors.textSecondary,
                           ),
                         ),
                         title: Text(
                           playlist.name,
                           style: AppTypography.labelMedium
-                              .copyWith(color: AppColors.onSurface),
+                              .copyWith(color: context.colors.textPrimary),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
                           '${playlist.songCount} songs',
                           style: AppTypography.labelSmall
-                              .copyWith(color: AppColors.onSurfaceVariant),
+                              .copyWith(color: context.colors.textSecondary),
                         ),
                         trailing: alreadyIn
-                            ? const Icon(Icons.check_circle,
-                                color: AppColors.primary, size: 20.0)
+                            ? Icon(Icons.check_circle,
+                                color: context.colors.accentCobalt, size: 20.0)
                             : null,
                         onTap: alreadyIn
                             ? null

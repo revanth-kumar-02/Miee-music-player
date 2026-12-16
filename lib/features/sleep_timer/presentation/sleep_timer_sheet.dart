@@ -28,8 +28,8 @@ class SleepTimerSheet extends ConsumerWidget {
     final timerNotifier = ref.read(sleepTimerProvider.notifier);
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.vanillaCream,
+      decoration: BoxDecoration(
+        color: context.colors.backgroundPrimary,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
         boxShadow: [
           BoxShadow(
@@ -49,14 +49,14 @@ class SleepTimerSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               // Drag Handle
               Center(
                 child: Container(
                   width: 44,
                   height: 4.5,
                   decoration: BoxDecoration(
-                    color: AppColors.oatBeige,
+                    color: context.colors.borderSubtle,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -65,18 +65,18 @@ class SleepTimerSheet extends ConsumerWidget {
 
               // Sheet Header
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                padding: EdgeInsets.symmetric(horizontal: 24.0),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: AppColors.dustyRose.withValues(alpha: 0.12),
+                        color: context.colors.accentTint.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.bedtime_rounded,
-                        color: AppColors.dustyRose,
+                        color: context.colors.accentTint,
                         size: 22,
                       ),
                     ),
@@ -90,7 +90,7 @@ class SleepTimerSheet extends ConsumerWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                               letterSpacing: -0.3,
                             ),
                           ),
@@ -103,8 +103,8 @@ class SleepTimerSheet extends ConsumerWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
                               color: timerState.isActive
-                                  ? AppColors.dustyRose
-                                  : AppColors.industrialSteel,
+                                  ? context.colors.accentTint
+                                  : context.colors.textSecondary,
                               fontWeight: timerState.isActive
                                   ? FontWeight.w600
                                   : FontWeight.w500,
@@ -137,8 +137,8 @@ class SleepTimerSheet extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 18),
-              const Divider(height: 1, color: AppColors.oatBeige),
+              SizedBox(height: 18),
+              Divider(height: 1, color: context.colors.borderSubtle),
               const SizedBox(height: 14),
 
               // End of Current Track Option
@@ -158,16 +158,16 @@ class SleepTimerSheet extends ConsumerWidget {
                   },
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       color: timerState.isEndOfTrack
-                          ? AppColors.dustyRose.withValues(alpha: 0.12)
-                          : AppColors.white,
+                          ? context.colors.accentTint.withValues(alpha: 0.12)
+                          : context.colors.surfaceCard,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: timerState.isEndOfTrack
-                            ? AppColors.dustyRose
-                            : AppColors.oatBeige,
+                            ? context.colors.accentTint
+                            : context.colors.borderSubtle,
                         width: timerState.isEndOfTrack ? 1.5 : 1.0,
                       ),
                     ),
@@ -176,8 +176,8 @@ class SleepTimerSheet extends ConsumerWidget {
                         Icon(
                           Icons.skip_next_rounded,
                           color: timerState.isEndOfTrack
-                              ? AppColors.dustyRose
-                              : AppColors.cocoaPlum,
+                              ? context.colors.accentTint
+                              : context.colors.textPrimary,
                           size: 24,
                         ),
                         const SizedBox(width: 14),
@@ -190,23 +190,23 @@ class SleepTimerSheet extends ConsumerWidget {
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.cocoaPlum,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                               Text(
                                 'Let the active track finish naturally',
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12.5,
-                                  color: AppColors.industrialSteel,
+                                  color: context.colors.textSecondary,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         if (timerState.isEndOfTrack)
-                          const Icon(
+                          Icon(
                             Icons.check_circle_rounded,
-                            color: AppColors.dustyRose,
+                            color: context.colors.accentTint,
                             size: 22,
                           ),
                       ],
@@ -219,14 +219,14 @@ class SleepTimerSheet extends ConsumerWidget {
 
               // Section Label: Preset Durations
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                padding: EdgeInsets.symmetric(horizontal: 24.0),
                 child: Text(
                   'TIMER DURATION',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.8,
-                    color: AppColors.industrialSteel,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
@@ -248,13 +248,13 @@ class SleepTimerSheet extends ConsumerWidget {
                       labelStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                        color: isSelected ? Colors.white : AppColors.cocoaPlum,
+                        color: isSelected ? Colors.white : context.colors.textPrimary,
                       ),
                       selected: isSelected,
-                      selectedColor: AppColors.dustyRose,
-                      backgroundColor: AppColors.white,
+                      selectedColor: context.colors.accentTint,
+                      backgroundColor: context.colors.surfaceCard,
                       side: BorderSide(
-                        color: isSelected ? AppColors.dustyRose : AppColors.oatBeige,
+                        color: isSelected ? context.colors.accentTint : context.colors.borderSubtle,
                         width: 1.0,
                       ),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -283,38 +283,38 @@ class SleepTimerSheet extends ConsumerWidget {
 
               // Custom Duration Option
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                padding: EdgeInsets.symmetric(horizontal: 20.0),
                 child: InkWell(
                   onTap: () => _showCustomDurationDialog(context, timerNotifier),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
-                      color: AppColors.white,
+                      color: context.colors.surfaceCard,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.oatBeige),
+                      border: Border.all(color: context.colors.borderSubtle),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.tune_rounded,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                           size: 22,
                         ),
-                        const SizedBox(width: 14),
+                        SizedBox(width: 14),
                         Expanded(
                           child: Text(
                             'Custom Duration...',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
-                          color: AppColors.industrialSteel,
+                          color: context.colors.textSecondary,
                           size: 22,
                         ),
                       ],
@@ -339,13 +339,13 @@ class SleepTimerSheet extends ConsumerWidget {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: AppColors.vanillaCream,
+              backgroundColor: context.colors.backgroundPrimary,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               title: Text(
                 'Custom Sleep Timer',
                 style: GoogleFonts.plusJakartaSans(
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
               content: Column(
@@ -356,24 +356,24 @@ class SleepTimerSheet extends ConsumerWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 32,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Text(
                     selectedMinutes >= 60
                         ? '${selectedMinutes ~/ 60}h ${selectedMinutes % 60}m'
                         : 'Playback will stop after $selectedMinutes minutes',
-                    style: const TextStyle(color: AppColors.industrialSteel, fontSize: 13),
+                    style: TextStyle(color: context.colors.textSecondary, fontSize: 13),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Slider(
                     value: selectedMinutes.toDouble(),
                     min: 1,
                     max: 180,
                     divisions: 179,
-                    activeColor: AppColors.dustyRose,
-                    inactiveColor: AppColors.oatBeige,
+                    activeColor: context.colors.accentTint,
+                    inactiveColor: context.colors.borderSubtle,
                     label: '$selectedMinutes min',
                     onChanged: (val) {
                       setDialogState(() {
@@ -386,11 +386,11 @@ class SleepTimerSheet extends ConsumerWidget {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogCtx),
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.industrialSteel)),
+                  child: Text('Cancel', style: TextStyle(color: context.colors.textSecondary)),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.dustyRose,
+                    backgroundColor: context.colors.accentTint,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),

@@ -354,18 +354,18 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor =
-        isDark ? MidnightVelvetTokens.canvasBase : AppColors.background;
+        isDark ? MidnightVelvetTokens.canvasBase : context.colors.backgroundPrimary;
     final surfaceColor = isDark
         ? MidnightVelvetTokens.surfaceCard
-        : AppColors.surfaceContainerHigh;
+        : context.colors.surfaceInput;
     final textColor =
-        isDark ? MidnightVelvetTokens.textDisplay : AppColors.onSurface;
+        isDark ? MidnightVelvetTokens.textDisplay : context.colors.textPrimary;
     final mutedColor =
-        isDark ? MidnightVelvetTokens.textSecondary : AppColors.onSurfaceVariant;
+        isDark ? MidnightVelvetTokens.textSecondary : context.colors.textSecondary;
     final borderColor =
-        isDark ? MidnightVelvetTokens.hairlineRim : AppColors.outlineVariant;
+        isDark ? MidnightVelvetTokens.hairlineRim : context.colors.borderSubtle;
     final accentColor =
-        isDark ? MidnightVelvetTokens.primaryEmber : AppColors.primary;
+        isDark ? MidnightVelvetTokens.primaryEmber : context.colors.accentCobalt;
     final isDesktopWidth = MediaQuery.of(context).size.width >= 960;
 
     if (_isLoading) {

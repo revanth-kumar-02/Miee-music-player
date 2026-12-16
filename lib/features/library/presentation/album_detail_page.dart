@@ -75,16 +75,16 @@ class AlbumDetailPage extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         body: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
             SliverAppBar(
               expandedHeight: 280.0,
               pinned: true,
-              backgroundColor: AppColors.background,
+              backgroundColor: context.colors.backgroundPrimary,
               leading: IconButton(
-                icon: const Icon(Icons.arrow_back, color: AppColors.onSurface),
+                icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
                 onPressed: () {
                   if (context.canPop()) {
                     context.pop();
@@ -105,12 +105,12 @@ class AlbumDetailPage extends ConsumerWidget {
                       cacheHeight: 600,
                     )
                   : Container(
-                      color: AppColors.surfaceContainerHigh,
+                      color: context.colors.surfaceInput,
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.album,
                         size: 96.0,
-                        color: AppColors.onSurfaceVariant,
+                        color: context.colors.textSecondary,
                       ),
                     ),
             ),
@@ -118,14 +118,14 @@ class AlbumDetailPage extends ConsumerWidget {
 
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.marginMobile),
+              padding: EdgeInsets.all(AppSpacing.marginMobile),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     album.title,
                     style: AppTypography.headlineLargeMobile
-                        .copyWith(color: AppColors.onSurface),
+                        .copyWith(color: context.colors.textPrimary),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -133,7 +133,7 @@ class AlbumDetailPage extends ConsumerWidget {
                   Text(
                     '${album.artist} · ${albumSongs.length} song${albumSongs.length != 1 ? 's' : ''}',
                     style: AppTypography.labelMedium
-                        .copyWith(color: AppColors.onSurfaceVariant),
+                        .copyWith(color: context.colors.textSecondary),
                   ),
                   AppSpacing.heightMd,
 
@@ -153,7 +153,7 @@ class AlbumDetailPage extends ConsumerWidget {
                                   context.push('/player');
                                 },
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: context.colors.accentCobalt,
                             shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.radiusMd),
                           ),
@@ -162,10 +162,10 @@ class AlbumDetailPage extends ConsumerWidget {
                       AppSpacing.widthMd,
                       Expanded(
                         child: OutlinedButton.icon(
-                          icon: const Icon(Icons.shuffle, size: 20.0),
+                          icon: Icon(Icons.shuffle, size: 20.0),
                           label: Text('Shuffle',
                               style: AppTypography.labelMedium
-                                  .copyWith(color: AppColors.onSurface)),
+                                  .copyWith(color: context.colors.textPrimary)),
                           onPressed: trackList.isEmpty
                               ? null
                               : () {
@@ -174,8 +174,8 @@ class AlbumDetailPage extends ConsumerWidget {
                                   context.push('/player');
                                 },
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                                color: AppColors.outline, width: 1.0),
+                            side: BorderSide(
+                                color: context.colors.borderSubtle, width: 1.0),
                             shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.radiusMd),
                           ),

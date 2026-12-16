@@ -110,12 +110,12 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -127,7 +127,7 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
         title: Text(
           'Create Room',
           style: GoogleFonts.playfairDisplay(
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -147,14 +147,14 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
-                  color: AppColors.cocoaPlum.withOpacity(0.6),
+                  color: context.colors.textPrimary.withOpacity(0.6),
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               TextField(
                 controller: _nameController,
                 style: GoogleFonts.geist(
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
@@ -162,18 +162,18 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                   hintText: 'e.g. Late Night Vibes',
                   filled: true,
                   fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                    borderSide: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                    borderSide: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.dustyRose, width: 2),
+                    borderSide: BorderSide(color: context.colors.accentTint, width: 2),
                   ),
                 ),
               ),
@@ -190,13 +190,13 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.5,
-                      color: AppColors.cocoaPlum.withOpacity(0.6),
+                      color: context.colors.textPrimary.withOpacity(0.6),
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: AppColors.dustyRose.withOpacity(0.15),
+                      color: context.colors.accentTint.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -204,7 +204,7 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                       style: GoogleFonts.geist(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.dustyRose,
+                        color: context.colors.accentTint,
                       ),
                     ),
                   ),
@@ -225,20 +225,20 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                         borderRadius: BorderRadius.circular(12),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.cocoaPlum : Colors.white,
+                            color: isSelected ? context.colors.textPrimary : Colors.white,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.cocoaPlum
-                                  : AppColors.cocoaPlum.withOpacity(0.12),
+                                  ? context.colors.textPrimary
+                                  : context.colors.textPrimary.withOpacity(0.12),
                               width: isSelected ? 2 : 1,
                             ),
                             boxShadow: isSelected
                                 ? [
                                     BoxShadow(
-                                      color: AppColors.cocoaPlum.withOpacity(0.2),
+                                      color: context.colors.textPrimary.withOpacity(0.2),
                                       blurRadius: 8,
                                       offset: const Offset(0, 4),
                                     ),
@@ -252,18 +252,18 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                                 style: GoogleFonts.playfairDisplay(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: isSelected ? AppColors.vanillaCream : AppColors.cocoaPlum,
+                                  color: isSelected ? context.colors.backgroundPrimary : context.colors.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              SizedBox(height: 2),
                               Text(
                                 cap == 1 ? 'solo' : 'seats',
                                 style: GoogleFonts.geist(
                                   fontSize: 9,
                                   fontWeight: FontWeight.w600,
                                   color: isSelected
-                                      ? AppColors.vanillaCream.withOpacity(0.7)
-                                      : AppColors.cocoaPlum.withOpacity(0.5),
+                                      ? context.colors.backgroundPrimary.withOpacity(0.7)
+                                      : context.colors.textPrimary.withOpacity(0.5),
                                 ),
                               ),
                             ],
@@ -275,25 +275,25 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                 }).toList(),
               ),
 
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               // Explanation text
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.vanillaCream,
+                  color: context.colors.backgroundPrimary,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+                  border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline_rounded, size: 16, color: AppColors.dustyRose),
-                    const SizedBox(width: 8),
+                    Icon(Icons.info_outline_rounded, size: 16, color: context.colors.accentTint),
+                    SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _getCapacityDescription(_selectedCapacity),
                         style: GoogleFonts.geist(
                           fontSize: 12,
-                          color: AppColors.cocoaPlum.withOpacity(0.8),
+                          color: context.colors.textPrimary.withOpacity(0.8),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -310,28 +310,28 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
-                  color: AppColors.cocoaPlum.withOpacity(0.6),
+                  color: context.colors.textPrimary.withOpacity(0.6),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
 
               Material(
                 color: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                  side: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: SwitchListTile.adaptive(
                   value: _startWithEmptyQueue,
-                  activeColor: AppColors.dustyRose,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  activeColor: context.colors.accentTint,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   title: Text(
                     'Start with Empty Queue',
                     style: GoogleFonts.geist(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   subtitle: Text(
@@ -340,7 +340,7 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                         : 'Imports your currently playing songs into the room',
                     style: GoogleFonts.geist(
                       fontSize: 12,
-                      color: AppColors.cocoaPlum.withOpacity(0.6),
+                      color: context.colors.textPrimary.withOpacity(0.6),
                     ),
                   ),
                   onChanged: (val) => setState(() => _startWithEmptyQueue = val),
@@ -375,13 +375,13 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                 ),
               ],
 
-              const SizedBox(height: 36),
+              SizedBox(height: 36),
 
               // 3. Create Button
               ElevatedButton(
                 onPressed: _isCreating ? null : _handleCreate,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.dustyRose,
+                  backgroundColor: context.colors.accentTint,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.full),

@@ -490,7 +490,7 @@ class ProfilePage extends ConsumerWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
@@ -503,31 +503,31 @@ class ProfilePage extends ConsumerWidget {
               Container(
                 width: 40,
                 height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 8.0),
+                margin: EdgeInsets.symmetric(vertical: 8.0),
                 decoration: BoxDecoration(
-                  color: AppColors.oatBeige,
+                  color: context.colors.borderSubtle,
                   borderRadius: BorderRadius.circular(2.0),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 12.0),
                 child: Text(
                   'Profile Photo',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.0, color: AppColors.cocoaPlum),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.0, color: context.colors.textPrimary),
                 ),
               ),
-              const Divider(color: AppColors.oatBeige, height: 1),
+              Divider(color: context.colors.borderSubtle, height: 1),
               ListTile(
-                leading: const Icon(Icons.photo_camera_outlined, color: AppColors.cocoaPlum),
-                title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w500, color: AppColors.cocoaPlum)),
+                leading: Icon(Icons.photo_camera_outlined, color: context.colors.textPrimary),
+                title: Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickProfileImage(context, ref, ImageSource.camera);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.photo_library_outlined, color: AppColors.cocoaPlum),
-                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w500, color: AppColors.cocoaPlum)),
+                leading: Icon(Icons.photo_library_outlined, color: context.colors.textPrimary),
+                title: Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickProfileImage(context, ref, ImageSource.gallery);

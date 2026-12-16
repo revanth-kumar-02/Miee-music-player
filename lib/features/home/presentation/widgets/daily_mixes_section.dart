@@ -45,17 +45,17 @@ class DailyMixesSection extends ConsumerWidget {
                         style: GoogleFonts.geist(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.denseObsidian,
+                          color: context.colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         'Tuned to your taste and listening habits',
                         style: GoogleFonts.geist(
                           fontSize: 12,
-                          color: AppColors.industrialSteel,
+                          color: context.colors.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -63,13 +63,13 @@ class DailyMixesSection extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'See All >',
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.industrialSteel,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -139,7 +139,7 @@ class _DailyMixCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.denseObsidian.withValues(alpha: 0.08),
+                      color: context.colors.textPrimary.withValues(alpha: 0.08),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -161,7 +161,7 @@ class _DailyMixCard extends StatelessWidget {
                 style: GoogleFonts.geist(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.denseObsidian,
+                  color: context.colors.textPrimary,
                 ),
               ),
               const SizedBox(height: 2),
@@ -175,7 +175,7 @@ class _DailyMixCard extends StatelessWidget {
                 style: GoogleFonts.geist(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.industrialSteel,
+                  color: context.colors.textSecondary,
                 ),
               ),
               const SizedBox(height: 1),
@@ -187,7 +187,7 @@ class _DailyMixCard extends StatelessWidget {
                 style: GoogleFonts.geist(
                   fontSize: 10,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.industrialSteel,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -204,7 +204,7 @@ class _DailyMixCard extends StatelessWidget {
     // Mix 3: Steel Slate Grey
     final List<Color> bgColors = [
       const Color(0xFF1B242C), // Obsidian Dark Teal-Charcoal
-      AppColors.electricCobalt, // Electric Cobalt
+      context.colors.accentCobalt, // Electric Cobalt
       const Color(0xFF334155), // Slate Steel
     ];
 
@@ -263,7 +263,7 @@ class _DailyMixCard extends StatelessWidget {
             right: 6,
             bottom: 6,
             child: Material(
-              color: AppColors.electricCobalt,
+              color: context.colors.accentCobalt,
               shape: const CircleBorder(),
               elevation: 2,
               child: InkWell(
@@ -301,7 +301,7 @@ class _DailyMixesSkeleton extends StatelessWidget {
           width: 110,
           height: 18,
           decoration: BoxDecoration(
-            color: AppColors.paleConcrete,
+            color: context.colors.surfaceInput,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -321,16 +321,16 @@ class _DailyMixesSkeleton extends StatelessWidget {
                     width: 110,
                     height: 110,
                     decoration: BoxDecoration(
-                      color: AppColors.paleConcrete,
+                      color: context.colors.surfaceInput,
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Container(
                     width: 70,
                     height: 12,
                     decoration: BoxDecoration(
-                      color: AppColors.paleConcrete,
+                      color: context.colors.surfaceInput,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -353,37 +353,37 @@ class _DailyMixesError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: context.colors.surfaceCard,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: AppColors.paleConcrete,
+          color: context.colors.surfaceInput,
           width: 1.0,
         ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.refresh_rounded,
             size: 20,
-            color: AppColors.denseObsidian,
+            color: context.colors.textPrimary,
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Text(
               'Daily Mixes temporarily unavailable',
               style: GoogleFonts.geist(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.denseObsidian,
+                color: context.colors.textPrimary,
               ),
             ),
           ),
           TextButton(
             onPressed: onRetry,
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.electricCobalt,
+              foregroundColor: context.colors.accentCobalt,
             ),
             child: Text(
               'Retry',

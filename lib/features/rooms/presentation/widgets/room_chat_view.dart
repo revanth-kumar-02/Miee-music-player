@@ -80,10 +80,10 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+        border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.cocoaPlum.withOpacity(0.04),
+            color: context.colors.textPrimary.withOpacity(0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -93,12 +93,12 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
         children: [
           // Header / Suggest Action Bar
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.softClay.withOpacity(0.08),
+              color: context.colors.surfaceInput.withOpacity(0.08),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
               border: Border(
-                bottom: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.06)),
+                bottom: BorderSide(color: context.colors.textPrimary.withOpacity(0.06)),
               ),
             ),
             child: Row(
@@ -106,28 +106,28 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.forum_outlined, size: 16, color: AppColors.dustyRose),
-                    const SizedBox(width: 8),
+                    Icon(Icons.forum_outlined, size: 16, color: context.colors.accentTint),
+                    SizedBox(width: 8),
                     Text(
                       'ROOM CHAT & REQUESTS',
                       style: GoogleFonts.geist(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1.2,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                   ],
                 ),
                 TextButton.icon(
                   onPressed: () => InRoomSongSearchSheet.show(context, isSuggestionMode: true),
-                  icon: const Icon(Icons.music_note_rounded, size: 16, color: AppColors.dustyRose),
+                  icon: Icon(Icons.music_note_rounded, size: 16, color: context.colors.accentTint),
                   label: Text(
                     'Suggest Song',
                     style: GoogleFonts.geist(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                     ),
                   ),
                   style: TextButton.styleFrom(
@@ -144,41 +144,41 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
             child: messages.isEmpty
                 ? Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: EdgeInsets.all(24),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
                             Icons.chat_bubble_outline_rounded,
                             size: 38,
-                            color: AppColors.cocoaPlum.withOpacity(0.2),
+                            color: context.colors.textPrimary.withOpacity(0.2),
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: 10),
                           Text(
                             'No messages yet',
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          SizedBox(height: 4),
                           Text(
                             'Suggest your favourite track or chat with everyone in the room!',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.geist(
                               fontSize: 12,
-                              color: AppColors.cocoaPlum.withOpacity(0.6),
+                              color: context.colors.textPrimary.withOpacity(0.6),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          SizedBox(height: 14),
                           ElevatedButton.icon(
                             onPressed: () => InRoomSongSearchSheet.show(context, isSuggestionMode: true),
-                            icon: const Icon(Icons.queue_music_rounded, size: 16),
-                            label: const Text('Suggest a Song'),
+                            icon: Icon(Icons.queue_music_rounded, size: 16),
+                            label: Text('Suggest a Song'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.cocoaPlum,
-                              foregroundColor: AppColors.vanillaCream,
+                              backgroundColor: context.colors.textPrimary,
+                              foregroundColor: context.colors.backgroundPrimary,
                               elevation: 0,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               shape: RoundedRectangleBorder(
@@ -205,19 +205,19 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
 
           // Message Input Field
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
               border: Border(
-                top: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.06)),
+                top: BorderSide(color: context.colors.textPrimary.withOpacity(0.06)),
               ),
             ),
             child: Row(
               children: [
                 // Quick Suggest Shortcut Button
                 IconButton(
-                  icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.dustyRose, size: 24),
+                  icon: Icon(Icons.add_circle_outline_rounded, color: context.colors.accentTint, size: 24),
                   tooltip: 'Suggest a Song',
                   onPressed: () => InRoomSongSearchSheet.show(context, isSuggestionMode: true),
                 ),
@@ -226,16 +226,16 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                 Expanded(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppColors.vanillaCream.withOpacity(0.5),
+                      color: context.colors.backgroundPrimary.withOpacity(0.5),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.1)),
+                      border: Border.all(color: context.colors.textPrimary.withOpacity(0.1)),
                     ),
                     child: TextField(
                       controller: _messageController,
-                      style: GoogleFonts.geist(fontSize: 13, color: AppColors.cocoaPlum),
+                      style: GoogleFonts.geist(fontSize: 13, color: context.colors.textPrimary),
                       decoration: InputDecoration(
                         hintText: 'Suggest a song or say something...',
-                        hintStyle: GoogleFonts.geist(fontSize: 12, color: AppColors.cocoaPlum.withOpacity(0.4)),
+                        hintStyle: GoogleFonts.geist(fontSize: 12, color: context.colors.textPrimary.withOpacity(0.4)),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         isDense: true,
@@ -244,25 +244,25 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
 
                 // Send Button
                 Container(
-                  decoration: const BoxDecoration(
-                    color: AppColors.cocoaPlum,
+                  decoration: BoxDecoration(
+                    color: context.colors.textPrimary,
                     shape: BoxShape.circle,
                   ),
                   child: IconButton(
                     icon: _isSending
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
-                              color: AppColors.vanillaCream,
+                              color: context.colors.backgroundPrimary,
                               strokeWidth: 2,
                             ),
                           )
-                        : const Icon(Icons.arrow_upward_rounded, color: AppColors.vanillaCream, size: 18),
+                        : Icon(Icons.arrow_upward_rounded, color: context.colors.backgroundPrimary, size: 18),
                     onPressed: _isSending ? null : _handleSendMessage,
                   ),
                 ),
@@ -291,24 +291,24 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
           if (!isMe) ...[
             CircleAvatar(
               radius: 13,
-              backgroundColor: AppColors.cocoaPlum.withOpacity(0.12),
+              backgroundColor: context.colors.textPrimary.withOpacity(0.12),
               backgroundImage: (msg.userAvatar != null && msg.userAvatar!.isNotEmpty)
                   ? NetworkImage(msg.userAvatar!)
                   : null,
               child: (msg.userAvatar == null || msg.userAvatar!.isEmpty)
                   ? Text(
                       (msg.userName?.isNotEmpty == true ? msg.userName![0] : 'L').toUpperCase(),
-                      style: GoogleFonts.geist(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.cocoaPlum),
+                      style: GoogleFonts.geist(fontSize: 11, fontWeight: FontWeight.bold, color: context.colors.textPrimary),
                     )
                   : null,
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
           ],
           Flexible(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
-                color: isMe ? AppColors.cocoaPlum : AppColors.softClay.withOpacity(0.15),
+                color: isMe ? context.colors.textPrimary : context.colors.surfaceInput.withOpacity(0.15),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -325,14 +325,14 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                       style: GoogleFonts.geist(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.dustyRose,
+                        color: context.colors.accentTint,
                       ),
                     ),
                   Text(
                     msg.content,
                     style: GoogleFonts.geist(
                       fontSize: 13,
-                      color: isMe ? AppColors.vanillaCream : AppColors.cocoaPlum,
+                      color: isMe ? context.colors.backgroundPrimary : context.colors.textPrimary,
                     ),
                   ),
                 ],
@@ -347,12 +347,12 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
 
   Widget _buildSongSuggestionCard(BuildContext context, RoomMessage msg, bool isMe, bool isHost) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(12),
+      margin: EdgeInsets.symmetric(vertical: 6),
+      padding: EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.dustyRose.withOpacity(0.08),
+        color: context.colors.accentTint.withOpacity(0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.dustyRose.withOpacity(0.25)),
+        border: Border.all(color: context.colors.accentTint.withOpacity(0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,15 +360,15 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
           // Header: User suggested
           Row(
             children: [
-              const Icon(Icons.music_note_rounded, size: 14, color: AppColors.dustyRose),
-              const SizedBox(width: 4),
+              Icon(Icons.music_note_rounded, size: 14, color: context.colors.accentTint),
+              SizedBox(width: 4),
               Expanded(
                 child: Text(
                   '${isMe ? "You" : (msg.userName ?? "Listener")} suggested a song:',
                   style: GoogleFonts.geist(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.dustyRose,
+                    color: context.colors.accentTint,
                   ),
                 ),
               ),
@@ -384,14 +384,14 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                 child: Container(
                   width: 48,
                   height: 48,
-                  color: AppColors.cocoaPlum.withOpacity(0.1),
+                  color: context.colors.textPrimary.withOpacity(0.1),
                   child: msg.trackImageUrl != null && msg.trackImageUrl!.isNotEmpty
                       ? Image.network(
                           msg.trackImageUrl!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded, color: AppColors.cocoaPlum),
+                          errorBuilder: (_, __, ___) => Icon(Icons.music_note_rounded, color: context.colors.textPrimary),
                         )
-                      : const Icon(Icons.music_note_rounded, color: AppColors.cocoaPlum),
+                      : Icon(Icons.music_note_rounded, color: context.colors.textPrimary),
                 ),
               ),
               const SizedBox(width: 10),
@@ -406,17 +406,17 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                       style: GoogleFonts.geist(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       msg.trackArtist ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.geist(
                         fontSize: 11,
-                        color: AppColors.cocoaPlum.withOpacity(0.65),
+                        color: context.colors.textPrimary.withOpacity(0.65),
                       ),
                     ),
                   ],
@@ -427,13 +427,13 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
 
           // Optional note
           if (msg.content.isNotEmpty && !msg.content.startsWith('Suggested "') && !msg.content.startsWith('Can we play "')) ...[
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               '"${msg.content}"',
               style: GoogleFonts.geist(
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
-                color: AppColors.cocoaPlum.withOpacity(0.75),
+                color: context.colors.textPrimary.withOpacity(0.75),
               ),
             ),
           ],
@@ -451,17 +451,17 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('Now playing "${msg.trackTitle}" in room'),
-                            backgroundColor: AppColors.cocoaPlum,
+                            backgroundColor: context.colors.textPrimary,
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
                       }
                     },
-                    icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                    label: const Text('Play Now'),
+                    icon: Icon(Icons.play_arrow_rounded, size: 16),
+                    label: Text('Play Now'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.cocoaPlum,
-                      foregroundColor: AppColors.vanillaCream,
+                      backgroundColor: context.colors.textPrimary,
+                      foregroundColor: context.colors.backgroundPrimary,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -478,17 +478,17 @@ class _RoomChatViewState extends ConsumerState<RoomChatView> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('Added "${msg.trackTitle}" to room queue'),
-                            backgroundColor: AppColors.cocoaPlum,
+                            backgroundColor: context.colors.textPrimary,
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
                       }
                     },
-                    icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                    label: const Text('Queue'),
+                    icon: Icon(Icons.playlist_add_rounded, size: 16),
+                    label: Text('Queue'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.cocoaPlum,
-                      side: BorderSide(color: AppColors.cocoaPlum.withOpacity(0.3)),
+                      foregroundColor: context.colors.textPrimary,
+                      side: BorderSide(color: context.colors.textPrimary.withOpacity(0.3)),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       textStyle: GoogleFonts.geist(fontSize: 12, fontWeight: FontWeight.bold),

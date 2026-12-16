@@ -64,7 +64,7 @@ class QueuePage extends ConsumerWidget {
             // 1. Simulated Dimmed Now Playing Backing Layer
             Positioned.fill(
               child: Container(
-                color: AppColors.surfaceContainerHigh,
+                color: context.colors.surfaceInput,
                 child: Opacity(
                   opacity: 0.4,
                   child: Center(
@@ -82,10 +82,10 @@ class QueuePage extends ConsumerWidget {
                             errorWidget: Container(
                               width: 256.0,
                               height: 256.0,
-                              color: AppColors.surfaceContainerHigh,
-                              child: const Icon(
+                              color: context.colors.surfaceInput,
+                              child: Icon(
                                 Icons.music_note,
-                                color: AppColors.onSurfaceVariant,
+                                color: context.colors.textSecondary,
                                 size: 64.0,
                               ),
                             ),
@@ -95,14 +95,14 @@ class QueuePage extends ConsumerWidget {
                         Text(
                           currentTrack?.displayTitle ?? 'No Track',
                           style: AppTypography.headlineMedium.copyWith(
-                            color: AppColors.onSurface,
+                            color: context.colors.textPrimary,
                           ),
                         ),
                         AppSpacing.heightXs,
                         Text(
                           currentTrack?.artist ?? 'Unknown Artist',
                           style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.onSurfaceVariant,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -135,7 +135,7 @@ class QueuePage extends ConsumerWidget {
                 height: screenSize.height * 0.75,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLowest, // `#ffffff`
+                  color: context.colors.surfaceCard, // `#ffffff`
                   borderRadius: AppRadius.radiusSheetTop, // 32px top corners
                   boxShadow: const [
                     BoxShadow(
@@ -174,7 +174,7 @@ class QueuePage extends ConsumerWidget {
                                     width: 48.0,
                                     height: 6.0,
                                     decoration: BoxDecoration(
-                                      color: AppColors.surfaceContainerHigh,
+                                      color: context.colors.surfaceInput,
                                       borderRadius: BorderRadius.circular(99.0),
                                     ),
                                   ),
@@ -196,13 +196,13 @@ class QueuePage extends ConsumerWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.headlineLargeMobile
                                             .copyWith(
-                                          color: AppColors.onSurface,
+                                          color: context.colors.textPrimary,
                                         ),
                                       ),
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.close),
-                                      color: AppColors.onSurface,
+                                      icon: Icon(Icons.close),
+                                      color: context.colors.textPrimary,
                                       onPressed: () {
                                         if (context.canPop()) {
                                           context.pop();
@@ -265,7 +265,7 @@ class QueuePage extends ConsumerWidget {
                                         'Finding related tracks...',
                                         style:
                                             AppTypography.bodyMedium.copyWith(
-                                          color: AppColors.onSurfaceVariant,
+                                          color: context.colors.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -287,7 +287,7 @@ class QueuePage extends ConsumerWidget {
                                             'Unable to load recommendations',
                                         style:
                                             AppTypography.bodyMedium.copyWith(
-                                          color: AppColors.onSurfaceVariant,
+                                          color: context.colors.textSecondary,
                                         ),
                                       ),
                                     ),
@@ -309,7 +309,7 @@ class QueuePage extends ConsumerWidget {
                                 Text(
                                   'No additional related tracks found',
                                   style: AppTypography.bodyMedium.copyWith(
-                                    color: AppColors.onSurfaceVariant,
+                                    color: context.colors.textSecondary,
                                   ),
                                 ),
                               ],
@@ -333,12 +333,12 @@ class QueuePage extends ConsumerWidget {
                                   // Drag Indicator handle icon on the left
                                   ReorderableDragStartListener(
                                     index: index,
-                                    child: const Padding(
+                                    child: Padding(
                                       padding:
                                           EdgeInsets.symmetric(horizontal: 4.0),
                                       child: Icon(
                                         Icons.drag_indicator,
-                                        color: AppColors.onSurfaceVariant,
+                                        color: context.colors.textSecondary,
                                         size: 20.0,
                                       ),
                                     ),
@@ -393,10 +393,10 @@ class QueuePage extends ConsumerWidget {
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
-                                AppColors.surfaceContainerLowest,
-                                AppColors.surfaceContainerLowest
+                                context.colors.surfaceCard,
+                                context.colors.surfaceCard
                                     .withOpacity(0.95),
-                                AppColors.surfaceContainerLowest
+                                context.colors.surfaceCard
                                     .withOpacity(0.0),
                               ],
                               begin: Alignment.bottomCenter,
@@ -412,19 +412,19 @@ class QueuePage extends ConsumerWidget {
                             child: TextButton(
                               onPressed: () => controller.clearQueue(),
                               style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
+                                padding: EdgeInsets.symmetric(
                                   horizontal: AppSpacing.xl,
                                   vertical: AppSpacing.md,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(99.0),
                                 ),
-                                foregroundColor: AppColors.onSurfaceVariant,
+                                foregroundColor: context.colors.textSecondary,
                               ),
                               child: Text(
                                 'CLEAR QUEUE',
                                 style: AppTypography.labelMedium.copyWith(
-                                  color: AppColors.onSurfaceVariant,
+                                  color: context.colors.textSecondary,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 1.5,
                                 ),
@@ -457,12 +457,12 @@ class QueuePage extends ConsumerWidget {
             s.status == PlaybackStatus.buffering));
 
         return Container(
-          padding: const EdgeInsets.symmetric(
+          padding: EdgeInsets.symmetric(
             horizontal: AppSpacing.sm,
             vertical: AppSpacing.sm,
           ),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLow,
+            color: context.colors.backgroundSecondary,
             borderRadius: AppRadius.radiusXl,
           ),
           child: SongTile(
@@ -488,20 +488,20 @@ class QueuePage extends ConsumerWidget {
                 // Play / Pause Action Button
                 IconButton(
                   icon: isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20.0,
                           height: 20.0,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
                             valueColor: AlwaysStoppedAnimation<Color>(
-                                AppColors.primary),
+                                context.colors.accentCobalt),
                           ),
                         )
                       : Icon(
                           isPlaying
                               ? Icons.pause_circle_filled_rounded
                               : Icons.play_circle_fill_rounded,
-                          color: AppColors.primary,
+                          color: context.colors.accentCobalt,
                           size: 28.0,
                         ),
                   onPressed:
@@ -513,12 +513,12 @@ class QueuePage extends ConsumerWidget {
                   tooltip:
                       isLoading ? 'Loading' : (isPlaying ? 'Pause' : 'Play'),
                 ),
-                const SizedBox(width: 4.0),
+                SizedBox(width: 4.0),
                 // Next Track Action Button
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.skip_next_rounded,
-                    color: AppColors.onSurfaceVariant,
+                    color: context.colors.textSecondary,
                     size: 24.0,
                   ),
                   onPressed: () => controller.next(),
@@ -530,9 +530,9 @@ class QueuePage extends ConsumerWidget {
                 ),
                 // More Options (Add to playlist sheet)
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_horiz,
-                    color: AppColors.onSurfaceVariant,
+                    color: context.colors.textSecondary,
                     size: 20.0,
                   ),
                   onPressed: () =>

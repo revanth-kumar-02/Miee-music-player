@@ -19,7 +19,7 @@ class DiscoverFeedPage extends ConsumerWidget {
     final notifier = ref.read(discoverFeedProvider(category).notifier);
 
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: context.colors.backgroundPrimary,
       body: Column(
         children: [
           MieeBrandHeader(
@@ -41,12 +41,12 @@ class DiscoverFeedPage extends ConsumerWidget {
                     label: Text(sub),
                     selected: selected,
                     onSelected: (_) => notifier.selectSubcategory(sub),
-                    selectedColor: AppColors.electricCobalt,
-                    backgroundColor: AppColors.paleConcrete,
+                    selectedColor: context.colors.accentCobalt,
+                    backgroundColor: context.colors.surfaceInput,
                     labelStyle: GoogleFonts.geist(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : AppColors.denseObsidian,
+                      color: selected ? Colors.white : context.colors.textPrimary,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -66,7 +66,7 @@ class DiscoverFeedPage extends ConsumerWidget {
                     category.subtitle,
                     style: GoogleFonts.geist(
                       fontSize: 12.5,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ),
@@ -76,7 +76,7 @@ class DiscoverFeedPage extends ConsumerWidget {
                     style: GoogleFonts.geist(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
               ],
@@ -97,8 +97,8 @@ class DiscoverFeedPage extends ConsumerWidget {
     DiscoverFeedNotifier notifier,
   ) {
     if (state.isLoading && state.tracks.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.electricCobalt),
+      return Center(
+        child: CircularProgressIndicator(color: context.colors.accentCobalt),
       );
     }
 
@@ -114,14 +114,14 @@ class DiscoverFeedPage extends ConsumerWidget {
                 textAlign: TextAlign.center,
                 style: GoogleFonts.geist(
                   fontSize: 14,
-                  color: AppColors.denseObsidian,
+                  color: context.colors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               FilledButton(
                 onPressed: notifier.retry,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.electricCobalt,
+                  backgroundColor: context.colors.accentCobalt,
                 ),
                 child: const Text('Retry'),
               ),
@@ -134,12 +134,12 @@ class DiscoverFeedPage extends ConsumerWidget {
     if (state.tracks.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Text(
             'No matching tracks found right now.',
             style: GoogleFonts.geist(
               fontSize: 14,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -147,7 +147,7 @@ class DiscoverFeedPage extends ConsumerWidget {
     }
 
     return RefreshIndicator(
-      color: AppColors.electricCobalt,
+      color: context.colors.accentCobalt,
       onRefresh: () => notifier.loadInitial(forceRefresh: true),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
@@ -165,7 +165,7 @@ class DiscoverFeedPage extends ConsumerWidget {
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppColors.electricCobalt,
+                    color: context.colors.accentCobalt,
                   ),
                 ),
               ),
@@ -190,7 +190,7 @@ class DiscoverFeedPage extends ConsumerWidget {
               style: GoogleFonts.geist(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.denseObsidian,
+                color: context.colors.textPrimary,
               ),
             ),
             subtitle: Text(
@@ -199,7 +199,7 @@ class DiscoverFeedPage extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.geist(
                 fontSize: 12.5,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
             trailing: track.duration.isNotEmpty
@@ -207,7 +207,7 @@ class DiscoverFeedPage extends ConsumerWidget {
                     track.duration,
                     style: GoogleFonts.geist(
                       fontSize: 12,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   )
                 : null,

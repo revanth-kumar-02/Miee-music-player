@@ -84,19 +84,19 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerLowest,
+        backgroundColor: context.colors.surfaceCard,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
-        title: const Text(
+        title: Text(
           'Official Support Contact',
-          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.cocoaPlum),
+          style: TextStyle(fontWeight: FontWeight.bold, color: context.colors.textPrimary),
         ),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Please direct all privacy, licensing, and support inquiries to:',
-              style: TextStyle(color: AppColors.mutedMauve),
+              style: TextStyle(color: context.colors.textSecondary),
             ),
             SizedBox(height: 12.0),
             SelectableText(
@@ -104,7 +104,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 16.0,
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
               ),
             ),
           ],
@@ -112,7 +112,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close', style: TextStyle(color: AppColors.dustyRose)),
+            child: Text('Close', style: TextStyle(color: context.colors.accentTint)),
           ),
         ],
       ),
@@ -141,29 +141,29 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
         _navigateBack(context);
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
-          backgroundColor: AppColors.vanillaCream,
+          backgroundColor: context.colors.backgroundPrimary,
           elevation: 0,
           scrolledUnderElevation: 0,
           centerTitle: false,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.arrow_back_rounded, color: context.colors.textPrimary),
             tooltip: 'Back',
             onPressed: () => _navigateBack(context),
           ),
-        title: const Text(
+        title: Text(
           'Legal & Release Info',
           style: TextStyle(
             fontSize: 20.0,
             fontWeight: FontWeight.w700,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
             letterSpacing: 0.1,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.mail_outline_rounded, color: AppColors.cocoaPlum),
+            icon: Icon(Icons.mail_outline_rounded, color: context.colors.textPrimary),
             tooltip: 'Contact Support',
             onPressed: () => _launchEmail(),
           ),
@@ -173,15 +173,15 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
           preferredSize: const Size.fromHeight(48.0),
           child: Container(
             height: 48.0,
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: EdgeInsets.symmetric(horizontal: 16.0),
             child: TabBar(
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              indicatorColor: AppColors.dustyRose,
+              indicatorColor: context.colors.accentTint,
               indicatorWeight: 3.0,
-              labelColor: AppColors.cocoaPlum,
-              unselectedLabelColor: AppColors.mutedMauve,
+              labelColor: context.colors.textPrimary,
+              unselectedLabelColor: context.colors.textSecondary,
               labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13.5),
               tabs: const [
@@ -229,49 +229,49 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
     required String emailSubject,
   }) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 36.0),
+      padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 36.0),
       children: [
         // Header Card
         Container(
-          padding: const EdgeInsets.all(20.0),
+          padding: EdgeInsets.all(20.0),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: AppColors.oatBeige.withOpacity(0.8)),
+            border: Border.all(color: context.colors.borderSubtle.withOpacity(0.8)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                padding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
                 decoration: BoxDecoration(
-                  color: AppColors.dustyRose.withOpacity(0.12),
+                  color: context.colors.accentTint.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(8.0),
                 ),
                 child: Text(
                   badge,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.dustyRose,
+                    color: context.colors.accentTint,
                   ),
                 ),
               ),
-              const SizedBox(height: 12.0),
+              SizedBox(height: 12.0),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22.0,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 4.0),
+              SizedBox(height: 4.0),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.0,
-                  color: AppColors.mutedMauve,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -282,45 +282,45 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
         // Section Cards
         ...sections.map((section) {
           return Container(
-            margin: const EdgeInsets.only(bottom: 14.0),
-            padding: const EdgeInsets.all(18.0),
+            margin: EdgeInsets.only(bottom: 14.0),
+            padding: EdgeInsets.all(18.0),
             decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLowest,
+              color: context.colors.surfaceCard,
               borderRadius: BorderRadius.circular(16.0),
-              border: Border.all(color: AppColors.oatBeige.withOpacity(0.6)),
+              border: Border.all(color: context.colors.borderSubtle.withOpacity(0.6)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   section.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16.0,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 if (section.summary != null) ...[
-                  const SizedBox(height: 6.0),
+                  SizedBox(height: 6.0),
                   Text(
                     section.summary!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.0,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                     ),
                   ),
                 ],
                 const SizedBox(height: 10.0),
                 ...section.paragraphs.map(
                   (p) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
+                    padding: EdgeInsets.only(bottom: 8.0),
                     child: Text(
                       p,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.0,
                         height: 1.55,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -332,37 +332,37 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
 
         // Support Contact Card
         Container(
-          padding: const EdgeInsets.all(20.0),
+          padding: EdgeInsets.all(20.0),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: AppColors.dustyRose.withOpacity(0.3)),
+            border: Border.all(color: context.colors.accentTint.withOpacity(0.3)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Questions or Requests?',
                 style: TextStyle(
                   fontSize: 16.0,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 6.0),
-              const Text(
+              SizedBox(height: 6.0),
+              Text(
                 'For data privacy requests, account deletion, or legal questions, reach out to our official email address:',
-                style: TextStyle(fontSize: 13.5, color: AppColors.mutedMauve),
+                style: TextStyle(fontSize: 13.5, color: context.colors.textSecondary),
               ),
-              const SizedBox(height: 12.0),
+              SizedBox(height: 12.0),
               OutlinedButton.icon(
-                icon: const Icon(Icons.send_rounded, size: 16.0, color: AppColors.dustyRose),
-                label: const Text(
+                icon: Icon(Icons.send_rounded, size: 16.0, color: context.colors.accentTint),
+                label: Text(
                   LegalContent.officialEmail,
-                  style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.cocoaPlum),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: context.colors.textPrimary),
                 ),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.dustyRose),
+                  side: BorderSide(color: context.colors.accentTint),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
                   padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
                 ),
@@ -392,7 +392,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
       children: [
         // Search & Filter Header
         Container(
-          color: AppColors.vanillaCream,
+          color: context.colors.backgroundPrimary,
           padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 8.0),
           child: Column(
             children: [
@@ -401,11 +401,11 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                 onChanged: (val) => setState(() => _licenseQuery = val.trim()),
                 decoration: InputDecoration(
                   hintText: 'Search 167 dependencies or licenses...',
-                  hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.mutedMauve),
-                  prefixIcon: const Icon(Icons.search_rounded, color: AppColors.mutedMauve),
+                  hintStyle: TextStyle(fontSize: 13.5, color: context.colors.textSecondary),
+                  prefixIcon: Icon(Icons.search_rounded, color: context.colors.textSecondary),
                   suffixIcon: _licenseQuery.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18, color: AppColors.mutedMauve),
+                          icon: Icon(Icons.clear, size: 18, color: context.colors.textSecondary),
                           onPressed: () {
                             _licenseSearchController.clear();
                             setState(() => _licenseQuery = '');
@@ -413,19 +413,19 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                         )
                       : null,
                   filled: true,
-                  fillColor: AppColors.surfaceContainerLowest,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+                  fillColor: context.colors.surfaceCard,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
-                    borderSide: BorderSide(color: AppColors.oatBeige.withOpacity(0.8)),
+                    borderSide: BorderSide(color: context.colors.borderSubtle.withOpacity(0.8)),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
-                    borderSide: BorderSide(color: AppColors.oatBeige.withOpacity(0.8)),
+                    borderSide: BorderSide(color: context.colors.borderSubtle.withOpacity(0.8)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
-                    borderSide: const BorderSide(color: AppColors.dustyRose, width: 1.5),
+                    borderSide: BorderSide(color: context.colors.accentTint, width: 1.5),
                   ),
                 ),
               ),
@@ -437,34 +437,34 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                     children: [
                       FilterChip(
                         selected: _filterOnlyDirect,
-                        label: const Text('Direct (19)', style: TextStyle(fontSize: 12.0)),
-                        selectedColor: AppColors.dustyRose.withOpacity(0.2),
-                        backgroundColor: AppColors.surfaceContainerLowest,
-                        checkmarkColor: AppColors.dustyRose,
+                        label: Text('Direct (19)', style: TextStyle(fontSize: 12.0)),
+                        selectedColor: context.colors.accentTint.withOpacity(0.2),
+                        backgroundColor: context.colors.surfaceCard,
+                        checkmarkColor: context.colors.accentTint,
                         onSelected: (val) => setState(() => _filterOnlyDirect = val),
                       ),
-                      const SizedBox(width: 8.0),
+                      SizedBox(width: 8.0),
                       Text(
                         '${filtered.length} packages shown',
-                        style: const TextStyle(fontSize: 12.0, color: AppColors.mutedMauve),
+                        style: TextStyle(fontSize: 12.0, color: context.colors.textSecondary),
                       ),
                     ],
                   ),
                   TextButton.icon(
-                    icon: const Icon(Icons.open_in_new_rounded, size: 14.0, color: AppColors.dustyRose),
-                    label: const Text('Flutter License Page', style: TextStyle(fontSize: 12.0, color: AppColors.dustyRose, fontWeight: FontWeight.bold)),
+                    icon: Icon(Icons.open_in_new_rounded, size: 14.0, color: context.colors.accentTint),
+                    label: Text('Flutter License Page', style: TextStyle(fontSize: 12.0, color: context.colors.accentTint, fontWeight: FontWeight.bold)),
                     onPressed: () {
                       showLicensePage(
                         context: context,
                         applicationName: 'Miee',
                         applicationVersion: '2.0.0 (Build 2)',
                         applicationIcon: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0),
+                          padding: EdgeInsets.symmetric(vertical: 8.0),
                           child: Image.asset(
                             'assets/logo/miee_launcher_512.png',
                             width: 64,
                             height: 64,
-                            errorBuilder: (_, __, ___) => const Icon(Icons.music_note, size: 48, color: AppColors.dustyRose),
+                            errorBuilder: (_, __, ___) => Icon(Icons.music_note, size: 48, color: context.colors.accentTint),
                           ),
                         ),
                         applicationLegalese: 'Copyright © 2024–2026 Miee Maintainers.\nThird-party open-source notices documented in docs/OPEN_SOURCE_NOTICES.md.\nOfficial contact: imposterz.rev02@gmail.com',
@@ -480,16 +480,16 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
         // List of Dependencies
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 36.0),
+            padding: EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 36.0),
             itemCount: filtered.length,
             itemBuilder: (context, index) {
               final dep = filtered[index];
               return Container(
-                margin: const EdgeInsets.only(bottom: 8.0),
+                margin: EdgeInsets.only(bottom: 8.0),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLowest,
+                  color: context.colors.surfaceCard,
                   borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: AppColors.oatBeige.withOpacity(0.6)),
+                  border: Border.all(color: context.colors.borderSubtle.withOpacity(0.6)),
                 ),
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
@@ -498,37 +498,37 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                       Flexible(
                         child: Text(
                           dep.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14.5,
-                            color: AppColors.cocoaPlum,
+                            color: context.colors.textPrimary,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const SizedBox(width: 8.0),
+                      SizedBox(width: 8.0),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                        padding: EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
                         decoration: BoxDecoration(
-                          color: AppColors.oatBeige.withOpacity(0.5),
+                          color: context.colors.borderSubtle.withOpacity(0.5),
                           borderRadius: BorderRadius.circular(4.0),
                         ),
                         child: Text(
                           'v${dep.version}',
-                          style: const TextStyle(fontSize: 11.0, color: AppColors.cocoaPlum, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontSize: 11.0, color: context.colors.textPrimary, fontWeight: FontWeight.w600),
                         ),
                       ),
                       if (dep.isDirect) ...[
-                        const SizedBox(width: 6.0),
+                        SizedBox(width: 6.0),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                          padding: EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
                           decoration: BoxDecoration(
-                            color: AppColors.dustyRose.withOpacity(0.12),
+                            color: context.colors.accentTint.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(4.0),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Direct',
-                            style: TextStyle(fontSize: 10.0, color: AppColors.dustyRose, fontWeight: FontWeight.bold),
+                            style: TextStyle(fontSize: 10.0, color: context.colors.accentTint, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ],
@@ -537,12 +537,12 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 4.0),
+                      SizedBox(height: 4.0),
                       Text(
                         dep.purpose.isNotEmpty
                             ? dep.purpose
                             : (dep.author.isNotEmpty ? 'By ${dep.author}' : 'Transitive Flutter dependency'),
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.mutedMauve),
+                        style: TextStyle(fontSize: 12.5, color: context.colors.textSecondary),
                       ),
                       const SizedBox(height: 6.0),
                       Row(
@@ -577,16 +577,16 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                           const Spacer(),
                           InkWell(
                             onTap: () => _launchUrlString(dep.url),
-                            child: const Padding(
+                            child: Padding(
                               padding: EdgeInsets.symmetric(vertical: 2.0, horizontal: 4.0),
                               child: Row(
                                 children: [
                                   Text(
                                     'Upstream',
-                                    style: TextStyle(fontSize: 11.5, color: AppColors.dustyRose, fontWeight: FontWeight.w600),
+                                    style: TextStyle(fontSize: 11.5, color: context.colors.accentTint, fontWeight: FontWeight.w600),
                                   ),
                                   SizedBox(width: 2.0),
-                                  Icon(Icons.arrow_outward, size: 12.0, color: AppColors.dustyRose),
+                                  Icon(Icons.arrow_outward, size: 12.0, color: context.colors.accentTint),
                                 ],
                               ),
                             ),
@@ -608,15 +608,15 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
 
   Widget _buildAboutView() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 36.0),
+      padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 36.0),
       children: [
         // App Hero Header
         Container(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(24.0),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: AppColors.oatBeige.withOpacity(0.8)),
+            border: Border.all(color: context.colors.borderSubtle.withOpacity(0.8)),
           ),
           child: Column(
             children: [
@@ -624,39 +624,39 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                 'assets/logo/miee_launcher_512.png',
                 width: 72,
                 height: 72,
-                errorBuilder: (_, __, ___) => const Icon(Icons.music_note, size: 60, color: AppColors.dustyRose),
+                errorBuilder: (_, __, ___) => Icon(Icons.music_note, size: 60, color: context.colors.accentTint),
               ),
-              const SizedBox(height: 12.0),
-              const Text(
+              SizedBox(height: 12.0),
+              Text(
                 'Miee',
                 style: TextStyle(
                   fontSize: 26.0,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                   fontFamily: 'Playfair Display',
                 ),
               ),
-              const SizedBox(height: 4.0),
+              SizedBox(height: 4.0),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+                padding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
                 decoration: BoxDecoration(
-                  color: AppColors.dustyRose.withOpacity(0.12),
+                  color: context.colors.accentTint.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(12.0),
                 ),
-                child: const Text(
+                child: Text(
                   'Version 2.0.0 (Build 2) • Production Release',
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.dustyRose,
+                    color: context.colors.accentTint,
                   ),
                 ),
               ),
-              const SizedBox(height: 10.0),
-              const Text(
+              SizedBox(height: 10.0),
+              Text(
                 'A minimalist, local-first music player application crafted with Flutter & Material 3.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13.5, color: AppColors.mutedMauve),
+                style: TextStyle(fontSize: 13.5, color: context.colors.textSecondary),
               ),
             ],
           ),
@@ -666,45 +666,45 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
         // Release Sections
         ...LegalContent.releaseNotes.map((section) {
           return Container(
-            margin: const EdgeInsets.only(bottom: 14.0),
-            padding: const EdgeInsets.all(18.0),
+            margin: EdgeInsets.only(bottom: 14.0),
+            padding: EdgeInsets.all(18.0),
             decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLowest,
+              color: context.colors.surfaceCard,
               borderRadius: BorderRadius.circular(16.0),
-              border: Border.all(color: AppColors.oatBeige.withOpacity(0.6)),
+              border: Border.all(color: context.colors.borderSubtle.withOpacity(0.6)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   section.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16.0,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 if (section.summary != null) ...[
-                  const SizedBox(height: 4.0),
+                  SizedBox(height: 4.0),
                   Text(
                     section.summary!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.0,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                     ),
                   ),
                 ],
                 const SizedBox(height: 10.0),
                 ...section.paragraphs.map(
                   (p) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
+                    padding: EdgeInsets.only(bottom: 8.0),
                     child: Text(
                       p,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.0,
                         height: 1.55,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -716,37 +716,37 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
 
         // Maintainer Contact Card
         Container(
-          padding: const EdgeInsets.all(20.0),
+          padding: EdgeInsets.all(20.0),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: AppColors.oatBeige.withOpacity(0.8)),
+            border: Border.all(color: context.colors.borderSubtle.withOpacity(0.8)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Designated Support Contact',
                 style: TextStyle(
                   fontSize: 16.0,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 6.0),
-              const Text(
+              SizedBox(height: 6.0),
+              Text(
                 'For bugs, general support, copyright, and licensing inquiries:',
-                style: TextStyle(fontSize: 13.5, color: AppColors.mutedMauve),
+                style: TextStyle(fontSize: 13.5, color: context.colors.textSecondary),
               ),
               const SizedBox(height: 12.0),
               ElevatedButton.icon(
-                icon: const Icon(Icons.email_outlined, size: 16.0, color: Colors.white),
-                label: const Text(
+                icon: Icon(Icons.email_outlined, size: 16.0, color: Colors.white),
+                label: Text(
                   LegalContent.officialEmail,
                   style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.dustyRose,
+                  backgroundColor: context.colors.accentTint,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
                   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 ),

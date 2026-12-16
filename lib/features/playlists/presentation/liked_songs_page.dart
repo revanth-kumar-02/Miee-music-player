@@ -309,7 +309,7 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
         _navigateBack(context);
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         body: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
             horizontal: isDesktop ? 28.0 : AppSpacing.marginMobile,
@@ -323,9 +323,9 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.arrow_back_rounded,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                       size: 24,
                     ),
                     onPressed: () => _navigateBack(context),
@@ -339,42 +339,42 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.cocoaPlum,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                   ),
                   const Spacer(),
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      color: AppColors.white,
+                      color: context.colors.surfaceCard,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.oatBeige),
+                      border: Border.all(color: context.colors.borderSubtle),
                     ),
                     child: Text(
                       '${favorites.length} ${favorites.length == 1 ? "song" : "songs"}',
                       style: GoogleFonts.geist(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
 
               // ── Editorial Banner Card (Solid Dusty Rose) ──
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(22),
+                padding: EdgeInsets.all(22),
                 decoration: BoxDecoration(
-                  color: AppColors.dustyRose,
+                  color: context.colors.accentTint,
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.dustyRose.withOpacity(0.3),
+                      color: context.colors.accentTint.withOpacity(0.3),
                       blurRadius: 16,
                       offset: const Offset(0, 4),
                     ),
@@ -386,14 +386,14 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                       width: 68,
                       height: 68,
                       decoration: BoxDecoration(
-                        color: AppColors.white.withOpacity(0.2),
+                        color: context.colors.surfaceCard.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.favorite_rounded,
                         size: 38,
-                        color: AppColors.white,
+                        color: context.colors.surfaceCard,
                       ),
                     ),
                     const SizedBox(width: 18),
@@ -406,17 +406,17 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                             style: GoogleFonts.playfairDisplay(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.white,
+                              color: context.colors.surfaceCard,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          SizedBox(height: 4),
                           Text(
                             favorites.isEmpty
                                 ? 'Songs you like will appear here for easy listening.'
                                 : 'All your favorite songs gathered in one place.',
                             style: GoogleFonts.geist(
                               fontSize: 13,
-                              color: AppColors.white.withOpacity(0.9),
+                              color: context.colors.surfaceCard.withOpacity(0.9),
                             ),
                           ),
                         ],
@@ -434,7 +434,7 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                   children: [
                     // Play All Button
                     Material(
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                       borderRadius: BorderRadius.circular(20),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(20),
@@ -456,18 +456,18 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.play_arrow_rounded,
                                 size: 20,
-                                color: AppColors.white,
+                                color: context.colors.surfaceCard,
                               ),
-                              const SizedBox(width: 6),
+                              SizedBox(width: 6),
                               Text(
                                 'Play All',
                                 style: GoogleFonts.geist(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.white,
+                                  color: context.colors.surfaceCard,
                                 ),
                               ),
                             ],
@@ -475,11 +475,11 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
 
                     // Shuffle Button
                     Material(
-                      color: AppColors.white,
+                      color: context.colors.surfaceCard,
                       borderRadius: BorderRadius.circular(20),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(20),
@@ -496,29 +496,29 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                               );
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
+                          padding: EdgeInsets.symmetric(
                             horizontal: 18,
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.oatBeige),
+                            border: Border.all(color: context.colors.borderSubtle),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.shuffle_rounded,
                                 size: 18,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
-                              const SizedBox(width: 6),
+                              SizedBox(width: 6),
                               Text(
                                 'Shuffle',
                                 style: GoogleFonts.geist(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.cocoaPlum,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                             ],
@@ -538,9 +538,9 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                           child: Container(
                             height: 38,
                             decoration: BoxDecoration(
-                              color: AppColors.white,
+                              color: context.colors.surfaceCard,
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.oatBeige),
+                              border: Border.all(color: context.colors.borderSubtle),
                             ),
                             child: TextField(
                               controller: _searchController,
@@ -548,25 +548,25 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                                   setState(() => _searchQuery = val),
                               style: GoogleFonts.geist(
                                 fontSize: 13,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                               decoration: InputDecoration(
                                 hintText: 'Search liked songs...',
                                 hintStyle: GoogleFonts.geist(
                                   fontSize: 12,
-                                  color: AppColors.mutedMauve,
+                                  color: context.colors.textSecondary,
                                 ),
-                                prefixIcon: const Icon(
+                                prefixIcon: Icon(
                                   Icons.search_rounded,
                                   size: 18,
-                                  color: AppColors.mutedMauve,
+                                  color: context.colors.textSecondary,
                                 ),
                                 suffixIcon: _searchQuery.isNotEmpty
                                     ? IconButton(
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.clear_rounded,
                                           size: 16,
-                                          color: AppColors.mutedMauve,
+                                          color: context.colors.textSecondary,
                                         ),
                                         onPressed: () {
                                           _searchController.clear();
@@ -605,44 +605,44 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                         height: 72,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppColors.softClay.withOpacity(0.4),
+                          color: context.colors.surfaceInput.withOpacity(0.4),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.favorite_border_rounded,
                           size: 36,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
                       Text(
                         'No liked songs yet',
                         style: GoogleFonts.playfairDisplay(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: 6),
                       Text(
                         'Tap the heart icon on any song while listening or browsing to save it here.',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.geist(
                           fontSize: 13,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 20),
                       OutlinedButton.icon(
                         onPressed: () =>
                             GoRouter.maybeOf(context)?.go('/search'),
-                        icon: const Icon(Icons.search_rounded, size: 18),
+                        icon: Icon(Icons.search_rounded, size: 18),
                         label: Text(
                           'Discover Music',
                           style: GoogleFonts.geist(fontWeight: FontWeight.w600),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.cocoaPlum,
-                          side: const BorderSide(color: AppColors.oatBeige),
+                          foregroundColor: context.colors.textPrimary,
+                          side: BorderSide(color: context.colors.borderSubtle),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                           ),
@@ -658,13 +658,13 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
               else if (filteredTracks.isEmpty)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  padding: EdgeInsets.symmetric(vertical: 40),
                   alignment: Alignment.center,
                   child: Text(
                     'No liked songs matching "$_searchQuery"',
                     style: GoogleFonts.geist(
                       fontSize: 13,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 )
@@ -674,7 +674,7 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: filteredTracks.length,
                   separatorBuilder: (_, __) =>
-                      const Divider(color: AppColors.oatBeige, height: 1),
+                      Divider(color: context.colors.borderSubtle, height: 1),
                   itemBuilder: (context, index) {
                     final track = filteredTracks[index];
                     final isPlaying = activePlayingTrackId == track.id;
@@ -699,16 +699,16 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                             SizedBox(
                               width: 28,
                               child: isPlaying
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.equalizer_rounded,
                                       size: 18,
-                                      color: AppColors.dustyRose,
+                                      color: context.colors.accentTint,
                                     )
                                   : Text(
                                       '${index + 1}',
                                       style: GoogleFonts.geist(
                                         fontSize: 12,
-                                        color: AppColors.mutedMauve,
+                                        color: context.colors.textSecondary,
                                       ),
                                     ),
                             ),
@@ -724,11 +724,11 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                               errorWidget: Container(
                                 width: 44,
                                 height: 44,
-                                color: AppColors.softClay,
-                                child: const Icon(
+                                color: context.colors.surfaceInput,
+                                child: Icon(
                                   Icons.music_note_rounded,
                                   size: 22,
-                                  color: AppColors.cocoaPlum,
+                                  color: context.colors.textPrimary,
                                 ),
                               ),
                             ),
@@ -747,18 +747,18 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                       color: isPlaying
-                                          ? AppColors.dustyRose
-                                          : AppColors.cocoaPlum,
+                                          ? context.colors.accentTint
+                                          : context.colors.textPrimary,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  SizedBox(height: 2),
                                   Text(
                                     track.artist,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.geist(
                                       fontSize: 12,
-                                      color: AppColors.mutedMauve,
+                                      color: context.colors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -770,17 +770,17 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
                               track.duration,
                               style: GoogleFonts.geist(
                                 fontSize: 12,
-                                color: AppColors.mutedMauve,
+                                color: context.colors.textSecondary,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
 
                             // Unlike action
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.favorite_rounded,
                                 size: 20,
-                                color: AppColors.dustyRose,
+                                color: context.colors.accentTint,
                               ),
                               splashRadius: 18,
                               onPressed: () {
@@ -792,10 +792,10 @@ class _LikedSongsPageState extends ConsumerState<LikedSongsPage> {
 
                             // Overflow menu
                             IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.more_vert_rounded,
                                 size: 18,
-                                color: AppColors.mutedMauve,
+                                color: context.colors.textSecondary,
                               ),
                               splashRadius: 18,
                               onPressed: () {

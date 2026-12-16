@@ -89,7 +89,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final isDesktop = screenWidth >= 960;
 
     return Scaffold(
-      backgroundColor: AppColors.vanillaCream,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: isDesktop
           ? null
           : MieeBrandHeader(
@@ -199,13 +199,13 @@ class _HomePageState extends ConsumerState<HomePage> {
         onTap: () => context.push('/rooms/active'),
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: BoxDecoration(
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: AppColors.cocoaPlum.withOpacity(0.25),
+                color: context.colors.textPrimary.withOpacity(0.25),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -214,13 +214,13 @@ class _HomePageState extends ConsumerState<HomePage> {
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.dustyRose.withOpacity(0.2),
+                  color: context.colors.accentTint.withOpacity(0.2),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.groups_rounded,
-                    color: AppColors.dustyRose, size: 22),
+                child: Icon(Icons.groups_rounded,
+                    color: context.colors.accentTint, size: 22),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -237,32 +237,32 @@ class _HomePageState extends ConsumerState<HomePage> {
                             shape: BoxShape.circle,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        SizedBox(width: 6),
                         Text(
                           'LISTENING TOGETHER • ${activeRoom.joinCode}',
                           style: GoogleFonts.geist(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.2,
-                            color: AppColors.dustyRose,
+                            color: context.colors.accentTint,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       activeRoom.name,
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.vanillaCream,
+                        color: context.colors.backgroundPrimary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_ios_rounded,
-                  color: AppColors.vanillaCream, size: 14),
+              Icon(Icons.arrow_forward_ios_rounded,
+                  color: context.colors.backgroundPrimary, size: 14),
             ],
           ),
         ),
@@ -273,14 +273,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       onTap: () => context.push('/rooms'),
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cocoaPlum.withOpacity(0.08)),
+          border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
           boxShadow: [
             BoxShadow(
-              color: AppColors.cocoaPlum.withOpacity(0.04),
+              color: context.colors.textPrimary.withOpacity(0.04),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -289,13 +289,13 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.dustyRose.withOpacity(0.12),
+                color: context.colors.accentTint.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.groups_outlined,
-                  color: AppColors.dustyRose, size: 22),
+              child: Icon(Icons.groups_outlined,
+                  color: context.colors.accentTint, size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -307,24 +307,24 @@ class _HomePageState extends ConsumerState<HomePage> {
                     style: GoogleFonts.playfairDisplay(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   Text(
                     'Host or join private rooms with up to 5 friends',
                     style: GoogleFonts.geist(
                       fontSize: 11,
-                      color: AppColors.cocoaPlum.withOpacity(0.65),
+                      color: context.colors.textPrimary.withOpacity(0.65),
                     ),
                   ),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -332,7 +332,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 style: GoogleFonts.geist(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.vanillaCream,
+                  color: context.colors.backgroundPrimary,
                 ),
               ),
             ),
@@ -361,15 +361,15 @@ class _HomePageState extends ConsumerState<HomePage> {
             vertical: isNarrow ? 22 : 26,
           ),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: context.colors.surfaceCard,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: AppColors.paleConcrete.withValues(alpha: 0.7),
+              color: context.colors.surfaceInput.withValues(alpha: 0.7),
               width: 1.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.denseObsidian.withValues(alpha: 0.04),
+                color: context.colors.textPrimary.withValues(alpha: 0.04),
                 blurRadius: 18,
                 offset: const Offset(0, 4),
               ),
@@ -394,7 +394,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.6,
                               height: 1.15,
-                              color: AppColors.denseObsidian,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                           TextSpan(
@@ -404,7 +404,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.6,
                               height: 1.15,
-                              color: AppColors.denseObsidian,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                           TextSpan(
@@ -414,7 +414,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.6,
                               height: 1.15,
-                              color: AppColors.electricCobalt,
+                              color: context.colors.accentCobalt,
                             ),
                           ),
                         ],
@@ -488,11 +488,11 @@ class _HomePageState extends ConsumerState<HomePage> {
                     left: -12,
                     bottom: -12,
                     child: Material(
-                      color: AppColors.electricCobalt,
+                      color: context.colors.accentCobalt,
                       shape: const CircleBorder(),
                       elevation: 4,
                       shadowColor:
-                          AppColors.electricCobalt.withValues(alpha: 0.4),
+                          context.colors.accentCobalt.withValues(alpha: 0.4),
                       child: InkWell(
                         customBorder: const CircleBorder(),
                         onTap: () {
@@ -618,7 +618,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 style: GoogleFonts.geist(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.denseObsidian,
+                  color: context.colors.textPrimary,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -633,14 +633,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                     style: GoogleFonts.geist(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.industrialSteel,
+                      color: context.colors.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 2),
-                  const Icon(
+                  SizedBox(width: 2),
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 16,
-                    color: AppColors.industrialSteel,
+                    color: context.colors.textSecondary,
                   ),
                 ],
               ),
@@ -680,15 +680,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                   child: Container(
                     width: 178,
                     height: 88,
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.electricCobalt,
+                      color: context.colors.accentCobalt,
                       borderRadius: BorderRadius.circular(18),
                       boxShadow: [
                         BoxShadow(
                           color:
-                              AppColors.electricCobalt.withValues(alpha: 0.3),
+                              context.colors.accentCobalt.withValues(alpha: 0.3),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -712,7 +712,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                 isThisTrackPlaying
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
-                                color: AppColors.electricCobalt,
+                                color: context.colors.accentCobalt,
                                 size: 20,
                               ),
                             ),
@@ -795,7 +795,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     height: 88,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      color: AppColors.paleConcrete,
+                      color: context.colors.surfaceInput,
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
@@ -874,7 +874,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 style: GoogleFonts.playfairDisplay(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ),
@@ -888,14 +888,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                     style: GoogleFonts.geist(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(
+                  SizedBox(width: 4),
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 16,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ],
               ),
@@ -920,22 +920,22 @@ class _HomePageState extends ConsumerState<HomePage> {
                   width: 154,
                   height: 154,
                   decoration: BoxDecoration(
-                    color: AppColors.dustyRose,
+                    color: context.colors.accentTint,
                     borderRadius: BorderRadius.circular(14),
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        AppColors.dustyRose,
+                        context.colors.accentTint,
                         Color(0xFFC77987),
                       ],
                     ),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.favorite_rounded,
                       size: 52,
-                      color: AppColors.white,
+                      color: context.colors.surfaceCard,
                     ),
                   ),
                 ),
@@ -959,10 +959,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                     width: 154,
                     height: 154,
                     decoration: BoxDecoration(
-                      color: AppColors.softClay,
+                      color: context.colors.surfaceInput,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.oatBeige,
+                        color: context.colors.borderSubtle,
                         width: 1.0,
                       ),
                     ),
@@ -973,11 +973,11 @@ class _HomePageState extends ConsumerState<HomePage> {
                             child:
                                 _buildCoverImage(playlist.effectiveCoverUrl!),
                           )
-                        : const Center(
+                        : Center(
                             child: Icon(
                               Icons.queue_music_rounded,
                               size: 44,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                   ),
@@ -997,10 +997,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                       width: 154,
                       height: 154,
                       decoration: BoxDecoration(
-                        color: AppColors.softClay,
+                        color: context.colors.surfaceInput,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: AppColors.oatBeige,
+                          color: context.colors.borderSubtle,
                           width: 1.0,
                         ),
                       ),
@@ -1009,11 +1009,11 @@ class _HomePageState extends ConsumerState<HomePage> {
                         explicitUrl: track.imageUrl,
                         borderRadius: BorderRadius.circular(14),
                         fit: BoxFit.cover,
-                        errorWidget: const Center(
+                        errorWidget: Center(
                           child: Icon(
                             Icons.music_note_rounded,
                             size: 44,
-                            color: AppColors.cocoaPlum,
+                            color: context.colors.textPrimary,
                           ),
                         ),
                       ),
@@ -1038,18 +1038,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                   width: 154,
                   height: 154,
                   decoration: BoxDecoration(
-                    color: AppColors.oatBeige.withOpacity(0.6),
+                    color: context.colors.borderSubtle.withOpacity(0.6),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: AppColors.mutedMauve.withOpacity(0.3),
+                      color: context.colors.textSecondary.withOpacity(0.3),
                       width: 1.5,
                     ),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.add_rounded,
                       size: 48,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                 ),
@@ -1087,7 +1087,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               style: GoogleFonts.geist(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: AppColors.cocoaPlum,
+                color: context.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
@@ -1099,7 +1099,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.geist(
                 fontSize: 12,
-                color: AppColors.mutedMauve,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -1135,17 +1135,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                 style: GoogleFonts.geist(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.mutedMauve,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'Official top charts and popular releases',
             style: GoogleFonts.geist(
               fontSize: 13,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -1195,12 +1195,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         // ── 1.5 Recent Releases (Distinguished by Release Date) ──────────────
         if (sections.recentReleases.isNotEmpty) ...[
           _buildSectionTitle('Recent Releases'),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'Freshly released singles and songs',
             style: GoogleFonts.geist(
               fontSize: 13,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -1228,12 +1228,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         // ── 2. Artists to Explore ────────────────────────────────────────────
         if (sections.relatedArtists.isNotEmpty) ...[
           _buildSectionTitle('Artists to Explore'),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'Verified artists across genres and languages',
             style: GoogleFonts.geist(
               fontSize: 13,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -1252,17 +1252,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                   child: Column(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(2.5),
+                        padding: EdgeInsets.all(2.5),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: AppColors.dustyRose.withOpacity(0.5),
+                            color: context.colors.accentTint.withOpacity(0.5),
                             width: 1.5,
                           ),
                         ),
                         child: CircleAvatar(
                           radius: 36,
-                          backgroundColor: AppColors.softClay,
+                          backgroundColor: context.colors.surfaceInput,
                           backgroundImage: artist.hasValidImage
                               ? NetworkImage(artist.imageUrl)
                               : null,
@@ -1273,7 +1273,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                       : 'A',
                                   style: GoogleFonts.geist(
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.cocoaPlum,
+                                    color: context.colors.textPrimary,
                                   ),
                                 )
                               : null,
@@ -1290,7 +1290,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                           style: GoogleFonts.geist(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.cocoaPlum,
+                            color: context.colors.textPrimary,
                           ),
                         ),
                       ),
@@ -1315,12 +1315,12 @@ class _HomePageState extends ConsumerState<HomePage> {
         // ── 4. Discover More ─────────────────────────────────────────────────
         if (sections.discoverMore.isNotEmpty) ...[
           _buildSectionTitle('Discover More'),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'Handpicked individual tracks for your session',
             style: GoogleFonts.geist(
               fontSize: 13,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -1358,9 +1358,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                               errorWidget: Container(
                                 width: 144,
                                 height: 144,
-                                color: AppColors.softClay,
-                                child: const Icon(Icons.music_note,
-                                    color: AppColors.cocoaPlum),
+                                color: context.colors.surfaceInput,
+                                child: Icon(Icons.music_note,
+                                    color: context.colors.textPrimary),
                               ),
                             ),
                             if (isPlaying)
@@ -1368,14 +1368,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                                 right: 8,
                                 bottom: 8,
                                 child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.dustyRose,
+                                  padding: EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: context.colors.accentTint,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.equalizer_rounded,
-                                    color: AppColors.white,
+                                    color: context.colors.surfaceCard,
                                     size: 16,
                                   ),
                                 ),
@@ -1391,18 +1391,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: isPlaying
-                                ? AppColors.dustyRose
-                                : AppColors.cocoaPlum,
+                                ? context.colors.accentTint
+                                : context.colors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        SizedBox(height: 2),
                         Text(
                           track.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.geist(
                             fontSize: 11,
-                            color: AppColors.mutedMauve,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -1459,19 +1459,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                       errorWidget: Container(
                         width: 144,
                         height: 144,
-                        color: AppColors.softClay,
-                        child: const Icon(Icons.music_note,
-                            color: AppColors.cocoaPlum),
+                        color: context.colors.surfaceInput,
+                        child: Icon(Icons.music_note,
+                            color: context.colors.textPrimary),
                       ),
                     ),
                     Positioned(
                       top: 8,
                       left: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                             horizontal: 6, vertical: 3),
                         decoration: BoxDecoration(
-                          color: AppColors.cocoaPlum.withOpacity(0.75),
+                          color: context.colors.textPrimary.withOpacity(0.75),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -1480,7 +1480,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                             fontSize: 9,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.5,
-                            color: AppColors.white,
+                            color: context.colors.surfaceCard,
                           ),
                         ),
                       ),
@@ -1490,14 +1490,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                         right: 8,
                         bottom: 8,
                         child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: const BoxDecoration(
-                            color: AppColors.dustyRose,
+                          padding: EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: context.colors.accentTint,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.equalizer_rounded,
-                            color: AppColors.white,
+                            color: context.colors.surfaceCard,
                             size: 16,
                           ),
                         ),
@@ -1513,17 +1513,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color:
-                        isPlaying ? AppColors.dustyRose : AppColors.cocoaPlum,
+                        isPlaying ? context.colors.accentTint : context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   track.artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.geist(
                     fontSize: 11,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1563,19 +1563,19 @@ class _HomePageState extends ConsumerState<HomePage> {
           borderRadius: BorderRadius.circular(14),
           child: Container(
             width: width,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: context.colors.surfaceCard,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: (isPlaying || isTrackLoading)
-                    ? AppColors.dustyRose
-                    : AppColors.oatBeige,
+                    ? context.colors.accentTint
+                    : context.colors.borderSubtle,
                 width: (isPlaying || isTrackLoading) ? 1.5 : 1.0,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.cocoaPlum.withOpacity(0.04),
+                  color: context.colors.textPrimary.withOpacity(0.04),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -1593,8 +1593,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: (isPlaying || isTrackLoading)
-                            ? AppColors.dustyRose
-                            : AppColors.mutedMauve.withOpacity(0.8),
+                            ? context.colors.accentTint
+                            : context.colors.textSecondary.withOpacity(0.8),
                       ),
                     ),
                   ),
@@ -1610,10 +1610,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                   errorWidget: Container(
                     width: 52,
                     height: 52,
-                    color: AppColors.softClay,
-                    child: const Icon(
+                    color: context.colors.surfaceInput,
+                    child: Icon(
                       Icons.music_note_rounded,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                       size: 24,
                     ),
                   ),
@@ -1632,26 +1632,26 @@ class _HomePageState extends ConsumerState<HomePage> {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: (isPlaying || isTrackLoading)
-                              ? AppColors.dustyRose
-                              : AppColors.cocoaPlum,
+                              ? context.colors.accentTint
+                              : context.colors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      SizedBox(height: 3),
                       Text(
                         track.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.geist(
                           fontSize: 11,
-                          color: AppColors.mutedMauve,
+                          color: context.colors.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         track.duration,
                         style: GoogleFonts.geist(
                           fontSize: 10,
-                          color: AppColors.mutedMauve.withOpacity(0.8),
+                          color: context.colors.textSecondary.withOpacity(0.8),
                         ),
                       ),
                     ],
@@ -1662,19 +1662,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                   height: 32,
                   decoration: BoxDecoration(
                     color: (isPlaying || isTrackLoading)
-                        ? AppColors.dustyRose
-                        : AppColors.softClay.withOpacity(0.4),
+                        ? context.colors.accentTint
+                        : context.colors.surfaceInput.withOpacity(0.4),
                     shape: BoxShape.circle,
                   ),
                   child: isTrackLoading
-                      ? const Center(
+                      ? Center(
                           child: SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.0,
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                  AppColors.white),
+                                  context.colors.surfaceCard),
                             ),
                           ),
                         )
@@ -1684,7 +1684,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               : Icons.play_arrow_rounded,
                           size: 20,
                           color:
-                              isPlaying ? AppColors.white : AppColors.cocoaPlum,
+                              isPlaying ? context.colors.surfaceCard : context.colors.textPrimary,
                         ),
                 ),
               ],
@@ -1697,15 +1697,15 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Widget _buildDiscoveryErrorBanner(BuildContext context, Object error) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 24),
-      padding: const EdgeInsets.all(20),
+      margin: EdgeInsets.symmetric(vertical: 24),
+      padding: EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: context.colors.surfaceCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.softClay),
+        border: Border.all(color: context.colors.surfaceInput),
         boxShadow: [
           BoxShadow(
-            color: AppColors.cocoaPlum.withOpacity(0.04),
+            color: context.colors.textPrimary.withOpacity(0.04),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -1717,12 +1717,12 @@ class _HomePageState extends ConsumerState<HomePage> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.softClay.withOpacity(0.5),
+              color: context.colors.surfaceInput.withOpacity(0.5),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.music_off_rounded,
-              color: AppColors.cocoaPlum,
+              color: context.colors.textPrimary,
               size: 26,
             ),
           ),
@@ -1736,15 +1736,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                   style: GoogleFonts.geist(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
                   'Could not fetch online recommendations. Check your connection or retry.',
                   style: GoogleFonts.geist(
                     fontSize: 12,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -1755,11 +1755,11 @@ class _HomePageState extends ConsumerState<HomePage> {
             onPressed: () {
               ref.invalidate(recommendationSectionsProvider);
             },
-            icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Retry'),
+            icon: Icon(Icons.refresh_rounded, size: 16),
+            label: Text('Retry'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.dustyRose,
-              foregroundColor: AppColors.white,
+              backgroundColor: context.colors.accentTint,
+              foregroundColor: context.colors.surfaceCard,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -1780,7 +1780,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       style: GoogleFonts.playfairDisplay(
         fontSize: 20,
         fontWeight: FontWeight.bold,
-        color: AppColors.cocoaPlum,
+        color: context.colors.textPrimary,
       ),
     );
   }
@@ -2115,20 +2115,20 @@ class _HomePageState extends ConsumerState<HomePage> {
                             errorBuilder: (_, __, ___) => Container(
                               width: 130,
                               height: 130,
-                              color: AppColors.softClay,
-                              child: const Icon(
+                              color: context.colors.surfaceInput,
+                              child: Icon(
                                 Icons.album_rounded,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
                           )
                         : Container(
                             width: 130,
                             height: 130,
-                            color: AppColors.softClay,
-                            child: const Icon(
+                            color: context.colors.surfaceInput,
+                            child: Icon(
                               Icons.album_rounded,
-                              color: AppColors.cocoaPlum,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                   ),
@@ -2140,7 +2140,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     style: GoogleFonts.geist(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.cocoaPlum,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Text(
@@ -2149,7 +2149,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.geist(
                       fontSize: 11,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -2163,11 +2163,11 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Widget _buildCoverImage(String rawUrl) {
     if (rawUrl.trim().isEmpty) {
-      return const Center(
+      return Center(
         child: Icon(
           Icons.queue_music_rounded,
           size: 44,
-          color: AppColors.cocoaPlum,
+          color: context.colors.textPrimary,
         ),
       );
     }
@@ -2176,11 +2176,11 @@ class _HomePageState extends ConsumerState<HomePage> {
         explicitUrl: rawUrl,
         fit: BoxFit.cover,
         borderRadius: BorderRadius.zero,
-        errorWidget: const Center(
+        errorWidget: Center(
           child: Icon(
             Icons.queue_music_rounded,
             size: 44,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
       );
@@ -2191,11 +2191,11 @@ class _HomePageState extends ConsumerState<HomePage> {
         fit: BoxFit.cover,
         cacheWidth: 300,
         cacheHeight: 300,
-        errorBuilder: (_, __, ___) => const Center(
+        errorBuilder: (_, __, ___) => Center(
           child: Icon(
             Icons.queue_music_rounded,
             size: 44,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
       );
@@ -2210,20 +2210,20 @@ class _HomePageState extends ConsumerState<HomePage> {
         fit: BoxFit.cover,
         cacheWidth: 300,
         cacheHeight: 300,
-        errorBuilder: (_, __, ___) => const Center(
+        errorBuilder: (_, __, ___) => Center(
           child: Icon(
             Icons.queue_music_rounded,
             size: 44,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
       );
     } catch (_) {
-      return const Center(
+      return Center(
         child: Icon(
           Icons.queue_music_rounded,
           size: 44,
-          color: AppColors.cocoaPlum,
+          color: context.colors.textPrimary,
         ),
       );
     }

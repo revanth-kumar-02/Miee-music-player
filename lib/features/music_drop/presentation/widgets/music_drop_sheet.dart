@@ -91,8 +91,8 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.vanillaCream,
+      decoration: BoxDecoration(
+        color: context.colors.backgroundPrimary,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         boxShadow: [
           BoxShadow(
@@ -112,9 +112,9 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
               child: Container(
                 width: 36,
                 height: 4,
-                margin: const EdgeInsets.only(top: 12, bottom: 8),
+                margin: EdgeInsets.only(top: 12, bottom: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.oatBeige,
+                  color: context.colors.borderSubtle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -122,19 +122,19 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
 
             // Sheet Header
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
               child: Row(
                 children: [
                   Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.dustyRose.withValues(alpha: 0.15),
+                      color: context.colors.accentTint.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.sensors_rounded,
-                      color: AppColors.dustyRose,
+                      color: context.colors.accentTint,
                       size: 22,
                     ),
                   ),
@@ -148,14 +148,14 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                           style: GoogleFonts.playfairDisplay(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.cocoaPlum,
+                            color: context.colors.textPrimary,
                           ),
                         ),
                         Text(
                           subtitleText,
                           style: GoogleFonts.geist(
                             fontSize: 12.5,
-                            color: AppColors.mutedMauve,
+                            color: context.colors.textSecondary,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
@@ -163,15 +163,15 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    color: AppColors.mutedMauve,
+                    icon: Icon(Icons.close_rounded),
+                    color: context.colors.textSecondary,
                     splashRadius: 20,
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(color: AppColors.oatBeige, height: 1),
+            Divider(color: context.colors.borderSubtle, height: 1),
 
             // Scrollable Body
             Flexible(
@@ -233,17 +233,17 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                               style: GoogleFonts.geist(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum,
+                                color: context.colors.textPrimary,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             _buildNfcStatusBadge(state.nfcStatus, controller),
                           ],
                         ),
                         if (state.isPermissionsGranted)
                           TextButton.icon(
                             style: TextButton.styleFrom(
-                              foregroundColor: AppColors.dustyRose,
+                              foregroundColor: context.colors.accentTint,
                               visualDensity: VisualDensity.compact,
                               padding: const EdgeInsets.symmetric(horizontal: 8),
                             ),
@@ -323,23 +323,23 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
       onTap: () => controller.openNfcSettings(),
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: AppColors.surfaceContainerHigh,
+          color: context.colors.surfaceInput,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.outline.withValues(alpha: 0.5)),
+          border: Border.all(color: context.colors.borderSubtle.withValues(alpha: 0.5)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.nfc_rounded, size: 12, color: AppColors.onSurfaceVariant),
-            const SizedBox(width: 4),
+            Icon(Icons.nfc_rounded, size: 12, color: context.colors.textSecondary),
+            SizedBox(width: 4),
             Text(
               'Enable NFC',
               style: GoogleFonts.geist(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w500,
-                color: AppColors.onSurfaceVariant,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -355,32 +355,32 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
     final isEnabled = state.isBackgroundReceivingEnabled;
     const sageGreen = Color(0xFF4A7C59);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isEnabled
             ? sageGreen.withValues(alpha: 0.08)
-            : AppColors.surfaceContainer.withValues(alpha: 0.45),
+            : context.colors.surfaceInput.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isEnabled
               ? sageGreen.withValues(alpha: 0.3)
-              : AppColors.outline.withValues(alpha: 0.2),
+              : context.colors.borderSubtle.withValues(alpha: 0.2),
         ),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: isEnabled
                   ? sageGreen.withValues(alpha: 0.15)
-                  : AppColors.surfaceContainerHigh.withValues(alpha: 0.6),
+                  : context.colors.surfaceInput.withValues(alpha: 0.6),
               shape: BoxShape.circle,
             ),
             child: Icon(
               isEnabled ? Icons.sensors_rounded : Icons.sensors_off_rounded,
               size: 18,
-              color: isEnabled ? sageGreen : AppColors.onSurfaceVariant,
+              color: isEnabled ? sageGreen : context.colors.textSecondary,
             ),
           ),
           const SizedBox(width: 12),
@@ -393,7 +393,7 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Text(
@@ -402,7 +402,7 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                       : 'Allow receiving songs while Miee is closed',
                   style: GoogleFonts.geist(
                     fontSize: 11,
-                    color: AppColors.onSurfaceVariant,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -422,22 +422,22 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
 
   Widget _buildErrorBanner(String message) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.errorContainer.withValues(alpha: 0.7),
+        color: context.colors.errorContainer.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+        border: Border.all(color: context.colors.error.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline_rounded, color: AppColors.error, size: 18),
-          const SizedBox(width: 10),
+          Icon(Icons.info_outline_rounded, color: context.colors.error, size: 18),
+          SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: GoogleFonts.geist(
                 fontSize: 12,
-                color: AppColors.error,
+                color: context.colors.error,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -449,43 +449,43 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
 
   Widget _buildPermissionPrompt(MusicDropController controller) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.colors.surfaceInput,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.oatBeige),
+        border: Border.all(color: context.colors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.bluetooth_searching_rounded, color: AppColors.dustyRose, size: 20),
-              const SizedBox(width: 8),
+              Icon(Icons.bluetooth_searching_rounded, color: context.colors.accentTint, size: 20),
+              SizedBox(width: 8),
               Text(
                 'Nearby Permissions Required',
                 style: GoogleFonts.geist(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'To discover nearby friends without internet, Miee needs Bluetooth and Nearby permissions.',
             style: GoogleFonts.geist(
               fontSize: 12,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
               height: 1.3,
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.dustyRose,
-              foregroundColor: AppColors.white,
+              backgroundColor: context.colors.accentTint,
+              foregroundColor: context.colors.surfaceCard,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -505,11 +505,11 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
     final isYt = track.isYoutube;
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
+        color: context.colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.outlineVariant),
+        border: Border.all(color: context.colors.borderSubtle),
       ),
       child: Row(
         children: [
@@ -519,20 +519,20 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
             child: Container(
               width: 48,
               height: 48,
-              color: AppColors.surfaceContainerHighest,
+              color: context.colors.surfaceInput,
               child: track.imageUrl.isNotEmpty
                   ? Image.network(
                       track.imageUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, __, ___) => Icon(
                         Icons.music_note_rounded,
-                        color: AppColors.mutedMauve,
+                        color: context.colors.textSecondary,
                         size: 24,
                       ),
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.music_note_rounded,
-                      color: AppColors.mutedMauve,
+                      color: context.colors.textSecondary,
                       size: 24,
                     ),
             ),
@@ -549,17 +549,17 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                   style: GoogleFonts.geist(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   track.artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.geist(
                     fontSize: 12,
-                    color: AppColors.mutedMauve,
+                    color: context.colors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -593,19 +593,19 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
 
   Widget _buildEmptyDevicesView(bool isDiscovering, MusicDropController controller) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+      padding: EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
+        color: context.colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.outlineVariant),
+        border: Border.all(color: context.colors.borderSubtle),
       ),
       child: Column(
         children: [
           Icon(
             isDiscovering ? Icons.radar_rounded : Icons.sensors_off_rounded,
             size: 36,
-            color: isDiscovering ? AppColors.dustyRose : AppColors.mutedMauve,
+            color: isDiscovering ? context.colors.accentTint : context.colors.textSecondary,
           ),
           const SizedBox(height: 10),
           Text(
@@ -615,7 +615,7 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
             style: GoogleFonts.geist(
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.cocoaPlum,
+              color: context.colors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
@@ -626,7 +626,7 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
             textAlign: TextAlign.center,
             style: GoogleFonts.geist(
               fontSize: 12,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
         ],
@@ -645,17 +645,17 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
     final isConnecting = isTarget && activeConnection?.status == MusicDropConnectionStatus.initiating;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isConnected
             ? const Color(0xFF4A7C59).withValues(alpha: 0.08)
-            : AppColors.surfaceContainerLow,
+            : context.colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isConnected
               ? const Color(0xFF4A7C59).withValues(alpha: 0.3)
-              : AppColors.outlineVariant,
+              : context.colors.borderSubtle,
         ),
       ),
       child: Row(
@@ -666,12 +666,12 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
             decoration: BoxDecoration(
               color: isConnected
                   ? const Color(0xFF4A7C59).withValues(alpha: 0.15)
-                  : AppColors.surfaceContainerHighest,
+                  : context.colors.surfaceInput,
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.phone_android_rounded,
-              color: isConnected ? const Color(0xFF4A7C59) : AppColors.cocoaPlum,
+              color: isConnected ? const Color(0xFF4A7C59) : context.colors.textPrimary,
               size: 20,
             ),
           ),
@@ -687,29 +687,29 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                   style: GoogleFonts.geist(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   isConnected
                       ? 'Connected • Ready'
                       : (isConnecting ? 'Negotiating connection...' : 'Nearby • Ready to Connect'),
                   style: GoogleFonts.geist(
                     fontSize: 11.5,
-                    color: isConnected ? const Color(0xFF4A7C59) : AppColors.mutedMauve,
+                    color: isConnected ? const Color(0xFF4A7C59) : context.colors.textSecondary,
                     fontWeight: isConnected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           if (isConnected) ...[
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.dustyRose,
-                foregroundColor: AppColors.white,
+                backgroundColor: context.colors.accentTint,
+                foregroundColor: context.colors.surfaceCard,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -723,19 +723,19 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
               ),
             ),
           ] else if (isConnecting) ...[
-            const SizedBox(
+            SizedBox(
               width: 20,
               height: 20,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
               ),
             ),
           ] else ...[
             OutlinedButton(
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.cocoaPlum,
-                side: const BorderSide(color: AppColors.oatBeige),
+                foregroundColor: context.colors.textPrimary,
+                side: BorderSide(color: context.colors.borderSubtle),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -753,42 +753,42 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
 
   Widget _buildAuthConfirmationCard(MusicDropConnection connection, MusicDropController controller) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.colors.surfaceInput,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.dustyRose.withValues(alpha: 0.4)),
+        border: Border.all(color: context.colors.accentTint.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.security_rounded, color: AppColors.dustyRose, size: 20),
-              const SizedBox(width: 8),
+              Icon(Icons.security_rounded, color: context.colors.accentTint, size: 20),
+              SizedBox(width: 8),
               Text(
                 'Confirm Security Code',
                 style: GoogleFonts.geist(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           Text(
             'Ensure the matching 4-digit code is shown on ${connection.endpointName}:',
-            style: GoogleFonts.geist(fontSize: 12, color: AppColors.mutedMauve),
+            style: GoogleFonts.geist(fontSize: 12, color: context.colors.textSecondary),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Center(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: context.colors.surfaceCard,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.oatBeige),
+                border: Border.all(color: context.colors.borderSubtle),
               ),
               child: Text(
                 connection.authDigits ?? '••••',
@@ -796,25 +796,25 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 4,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
-                style: TextButton.styleFrom(foregroundColor: AppColors.mutedMauve),
+                style: TextButton.styleFrom(foregroundColor: context.colors.textSecondary),
                 onPressed: () => controller.rejectConnection(connection.endpointId),
-                child: const Text('Decline'),
+                child: Text('Decline'),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.dustyRose,
-                  foregroundColor: AppColors.white,
+                  backgroundColor: context.colors.accentTint,
+                  foregroundColor: context.colors.surfaceCard,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
@@ -834,11 +834,11 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
     final isVerifying = transfer.status == MusicDropTransferStatus.verifying;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
+        color: context.colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.dustyRose.withValues(alpha: 0.3)),
+        border: Border.all(color: context.colors.accentTint.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -847,7 +847,7 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
             children: [
               Icon(
                 isOutgoing ? Icons.upload_rounded : Icons.download_rounded,
-                color: AppColors.dustyRose,
+                color: context.colors.accentTint,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -861,39 +861,39 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.cocoaPlum,
+                    color: context.colors.textPrimary,
                   ),
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.cancel_rounded, size: 20, color: AppColors.mutedMauve),
+                icon: Icon(Icons.cancel_rounded, size: 20, color: context.colors.textSecondary),
                 onPressed: () => controller.cancelTransfer(transfer.transferId),
                 splashRadius: 18,
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           LinearProgressIndicator(
             value: isVerifying ? null : progress,
-            backgroundColor: AppColors.oatBeige,
-            color: AppColors.dustyRose,
+            backgroundColor: context.colors.borderSubtle,
+            color: context.colors.accentTint,
             minHeight: 6,
             borderRadius: BorderRadius.circular(3),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 '${_formatBytes(transfer.bytesTransferred)} of ${_formatBytes(transfer.totalBytes)}',
-                style: GoogleFonts.geist(fontSize: 11.5, color: AppColors.mutedMauve),
+                style: GoogleFonts.geist(fontSize: 11.5, color: context.colors.textSecondary),
               ),
               Text(
                 '${(progress * 100).toInt()}%',
                 style: GoogleFonts.geist(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.cocoaPlum,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ],
@@ -928,43 +928,43 @@ class _MusicDropSheetState extends ConsumerState<MusicDropSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             '"${transfer.metadata.title}" by ${transfer.metadata.artist}',
             style: GoogleFonts.geist(
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.cocoaPlum,
+              color: context.colors.textPrimary,
             ),
           ),
           if (transfer.metadata.fileSize != null) ...[
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               'Size: ${_formatBytes(transfer.metadata.fileSize!)} • SHA-256 Verified',
-              style: GoogleFonts.geist(fontSize: 11.5, color: AppColors.mutedMauve),
+              style: GoogleFonts.geist(fontSize: 11.5, color: context.colors.textSecondary),
             ),
           ],
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Text(
             'Would you like to accept and add this track to your Miee library?',
-            style: GoogleFonts.geist(fontSize: 12, color: AppColors.cocoaPlum),
+            style: GoogleFonts.geist(fontSize: 12, color: context.colors.textPrimary),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
-                style: TextButton.styleFrom(foregroundColor: AppColors.mutedMauve),
+                style: TextButton.styleFrom(foregroundColor: context.colors.textSecondary),
                 onPressed: () {
                   controller.rejectOrDiscardTransfer(transfer.transferId);
                 },
-                child: const Text('Decline'),
+                child: Text('Decline'),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4A7C59),
-                  foregroundColor: AppColors.white,
+                  foregroundColor: context.colors.surfaceCard,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),

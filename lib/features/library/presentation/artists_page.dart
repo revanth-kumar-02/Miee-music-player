@@ -53,7 +53,7 @@ class _ArtistsPageState extends ConsumerState<ArtistsPage> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.backgroundPrimary,
       appBar: AppHeader(
         title: 'Artists',
         isScrolled: _isScrolled,
@@ -104,34 +104,34 @@ class _ArtistsPageState extends ConsumerState<ArtistsPage> {
                           artist.artworkPath!.isNotEmpty;
 
                       return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8.0),
+                        padding: EdgeInsets.symmetric(vertical: 8.0),
                         child: ListTile(
                           leading: CircleAvatar(
                             radius: 28.0,
-                            backgroundColor: AppColors.surfaceContainerHigh,
+                            backgroundColor: context.colors.surfaceInput,
                             backgroundImage: hasArt
                                 ? FileImage(File(artist.artworkPath!))
                                 : null,
                             child: !hasArt
-                                ? const Icon(Icons.person,
-                                    color: AppColors.onSurfaceVariant)
+                                ? Icon(Icons.person,
+                                    color: context.colors.textSecondary)
                                 : null,
                           ),
                           title: Text(
                             artist.name,
                             style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.onSurface,
+                              color: context.colors.textPrimary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           subtitle: Text(
                             '${artist.trackCount} track${artist.trackCount != 1 ? 's' : ''} · ${artist.albumCount} album${artist.albumCount != 1 ? 's' : ''}',
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                              color: context.colors.textSecondary,
                             ),
                           ),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.onSurfaceVariant),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () => context.push('/artist/${artist.id}'),
                         ),
                       );

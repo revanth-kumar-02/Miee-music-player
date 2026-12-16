@@ -111,8 +111,8 @@ class _PlaylistCollaborationSheetState
     final isCollab = widget.playlist.isCollaborative;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceContainerLowest,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceCard,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
       padding: EdgeInsets.only(
@@ -131,7 +131,7 @@ class _PlaylistCollaborationSheetState
               width: 36.0,
               height: 4.0,
               decoration: BoxDecoration(
-                color: AppColors.outlineVariant,
+                color: context.colors.borderSubtle,
                 borderRadius: BorderRadius.circular(2.0),
               ),
             ),
@@ -145,12 +145,12 @@ class _PlaylistCollaborationSheetState
                 width: 42.0,
                 height: 42.0,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
+                  color: context.colors.accentCobalt.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12.0),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.group_outlined,
-                  color: AppColors.primary,
+                  color: context.colors.accentCobalt,
                   size: 24.0,
                 ),
               ),
@@ -162,14 +162,14 @@ class _PlaylistCollaborationSheetState
                     Text(
                       'Playlist Collaboration',
                       style: AppTypography.headlineMedium.copyWith(
-                        color: AppColors.onSurface,
+                        color: context.colors.textPrimary,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       widget.playlist.name,
                       style: AppTypography.labelMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                        color: context.colors.textSecondary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -184,9 +184,9 @@ class _PlaylistCollaborationSheetState
           // Owner toggle
           if (isOwner) ...[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
               decoration: BoxDecoration(
-                color: AppColors.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: context.colors.surfaceInput.withValues(alpha: 0.5),
                 borderRadius: AppRadius.radiusMd,
               ),
               child: Row(
@@ -198,14 +198,14 @@ class _PlaylistCollaborationSheetState
                         Text(
                           'Collaborative Playlist',
                           style: AppTypography.labelLarge.copyWith(
-                            color: AppColors.onSurface,
+                            color: context.colors.textPrimary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
                           'Allow invited friends to add, remove & reorder songs',
                           style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.onSurfaceVariant,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -213,7 +213,7 @@ class _PlaylistCollaborationSheetState
                   ),
                   Switch(
                     value: isCollab,
-                    activeThumbColor: AppColors.primary,
+                    activeThumbColor: context.colors.accentCobalt,
                     onChanged: _isLoading ? null : (v) => _toggleCollaborative(v),
                   ),
                 ],
@@ -224,14 +224,14 @@ class _PlaylistCollaborationSheetState
 
           if (isCollab && (isOwner || widget.playlist.canEdit)) ...[
             FilledButton.icon(
-              icon: const Icon(Icons.person_add_outlined, size: 20.0),
+              icon: Icon(Icons.person_add_outlined, size: 20.0),
               label: Text(
                 _isLoading ? 'Generating...' : 'Invite Collaborators',
                 style: AppTypography.labelMedium.copyWith(color: Colors.white),
               ),
               onPressed: _isLoading ? null : _generateInvite,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: context.colors.accentCobalt,
                 minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
               ),
@@ -239,9 +239,9 @@ class _PlaylistCollaborationSheetState
             if (_inviteToken != null) ...[
               AppSpacing.heightSm,
               Container(
-                padding: const EdgeInsets.all(12.0),
+                padding: EdgeInsets.all(12.0),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHighest,
+                  color: context.colors.surfaceInput,
                   borderRadius: AppRadius.radiusMd,
                 ),
                 child: Row(
@@ -250,7 +250,7 @@ class _PlaylistCollaborationSheetState
                       child: Text(
                         _inviteToken!,
                         style: AppTypography.labelMedium.copyWith(
-                          color: AppColors.onSurface,
+                          color: context.colors.textPrimary,
                           fontFamily: 'monospace',
                         ),
                         maxLines: 1,
@@ -281,7 +281,7 @@ class _PlaylistCollaborationSheetState
           Text(
             'Members',
             style: AppTypography.labelLarge.copyWith(
-              color: AppColors.onSurface,
+              color: context.colors.textPrimary,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -296,13 +296,13 @@ class _PlaylistCollaborationSheetState
             )
           else if (_members.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              padding: EdgeInsets.symmetric(vertical: 8.0),
               child: Text(
                 isOwner
                     ? 'Only you have access to this playlist.'
                     : 'Collaborator details loaded from cloud.',
                 style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.onSurfaceVariant,
+                  color: context.colors.textSecondary,
                 ),
               ),
             )
@@ -320,29 +320,29 @@ class _PlaylistCollaborationSheetState
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
                   radius: 18.0,
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                  backgroundColor: context.colors.accentCobalt.withValues(alpha: 0.15),
                   child: Text(
                     name.isNotEmpty ? name[0].toUpperCase() : 'U',
                     style: AppTypography.labelMedium.copyWith(
-                      color: AppColors.primary,
+                      color: context.colors.accentCobalt,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
                 title: Text(
                   name,
-                  style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
+                  style: AppTypography.bodyMedium.copyWith(color: context.colors.textPrimary),
                 ),
                 trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
+                  padding: EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerHighest,
+                    color: context.colors.surfaceInput,
                     borderRadius: BorderRadius.circular(10.0),
                   ),
                   child: Text(
                     role,
                     style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                      color: context.colors.textSecondary,
                       fontSize: 10.0,
                     ),
                   ),

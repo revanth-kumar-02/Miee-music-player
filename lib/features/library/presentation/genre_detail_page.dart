@@ -86,12 +86,12 @@ class GenreDetailPage extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
+          backgroundColor: context.colors.backgroundPrimary,
           elevation: 0.0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.onSurface),
+            icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
@@ -103,7 +103,7 @@ class GenreDetailPage extends ConsumerWidget {
         title: Text(
           genre.name,
           style: AppTypography.headlineMedium.copyWith(
-            color: AppColors.onSurface,
+            color: context.colors.textPrimary,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -124,7 +124,7 @@ class GenreDetailPage extends ConsumerWidget {
                     Text(
                       '${genreSongs.length} song${genreSongs.length != 1 ? 's' : ''}',
                       style: AppTypography.labelMedium
-                          .copyWith(color: AppColors.onSurfaceVariant),
+                          .copyWith(color: context.colors.textSecondary),
                     ),
                     AppSpacing.heightMd,
 
@@ -144,7 +144,7 @@ class GenreDetailPage extends ConsumerWidget {
                                     context.push('/player');
                                   },
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
+                              backgroundColor: context.colors.accentCobalt,
                               shape: RoundedRectangleBorder(
                                   borderRadius: AppRadius.radiusMd),
                             ),
@@ -153,10 +153,10 @@ class GenreDetailPage extends ConsumerWidget {
                         AppSpacing.widthMd,
                         Expanded(
                           child: OutlinedButton.icon(
-                            icon: const Icon(Icons.shuffle, size: 20.0),
+                            icon: Icon(Icons.shuffle, size: 20.0),
                             label: Text('Shuffle',
                                 style: AppTypography.labelMedium
-                                    .copyWith(color: AppColors.onSurface)),
+                                    .copyWith(color: context.colors.textPrimary)),
                             onPressed: genreSongs.isEmpty
                                 ? null
                                 : () {
@@ -165,8 +165,8 @@ class GenreDetailPage extends ConsumerWidget {
                                     context.push('/player');
                                   },
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                  color: AppColors.outline, width: 1.0),
+                              side: BorderSide(
+                                  color: context.colors.borderSubtle, width: 1.0),
                               shape: RoundedRectangleBorder(
                                   borderRadius: AppRadius.radiusMd),
                             ),

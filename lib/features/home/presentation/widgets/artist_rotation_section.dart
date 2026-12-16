@@ -328,7 +328,7 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
                           letterSpacing: -0.4,
                           color: isDesktop
                               ? MieeWebColors.textDark
-                              : AppColors.onSurface,
+                              : context.colors.textPrimary,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -356,7 +356,7 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
                           fontSize: 13,
                           color: isDesktop
                               ? MieeWebColors.outline
-                              : AppColors.mutedMauve,
+                              : context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -410,14 +410,14 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
 
   Widget _buildArtistPill(ArtistSummary artist, bool isDesktop) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: isDesktop
             ? MieeWebColors.surfaceLowest
-            : AppColors.surfaceContainerLow,
+            : context.colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDesktop ? MieeWebColors.subtleBorder : AppColors.oatBeige,
+          color: isDesktop ? MieeWebColors.subtleBorder : context.colors.borderSubtle,
           width: 1,
         ),
       ),
@@ -435,7 +435,7 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
                   Icons.person_rounded,
                   size: 14,
                   color:
-                      isDesktop ? MieeWebColors.outline : AppColors.mutedMauve,
+                      isDesktop ? MieeWebColors.outline : context.colors.textSecondary,
                 ),
               ),
             ),
@@ -450,18 +450,18 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: isDesktop ? MieeWebColors.textDark : AppColors.onSurface,
+                color: isDesktop ? MieeWebColors.textDark : context.colors.textPrimary,
               ),
             ),
           ),
           if (_effectiveArtists.length > 1) ...[
-            const SizedBox(width: 4),
+            SizedBox(width: 4),
             Text(
               '${_currentIndex + 1}/${_effectiveArtists.length}',
               style: GoogleFonts.geist(
                 fontSize: 10,
                 fontWeight: FontWeight.w500,
-                color: isDesktop ? MieeWebColors.outline : AppColors.mutedMauve,
+                color: isDesktop ? MieeWebColors.outline : context.colors.textSecondary,
               ),
             ),
           ],
@@ -482,24 +482,24 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
             ? MieeWebColors.surfaceLowest
             : MieeWebColors.surfaceLowest.withValues(alpha: 0.45))
         : (enabled
-            ? AppColors.surfaceContainerLow
-            : AppColors.surfaceContainerLow.withValues(alpha: 0.45));
+            ? context.colors.backgroundSecondary
+            : context.colors.backgroundSecondary.withValues(alpha: 0.45));
 
     final borderColor = isDesktop
         ? (enabled
             ? MieeWebColors.subtleBorder
             : MieeWebColors.subtleBorder.withValues(alpha: 0.3))
         : (enabled
-            ? AppColors.oatBeige
-            : AppColors.oatBeige.withValues(alpha: 0.3));
+            ? context.colors.borderSubtle
+            : context.colors.borderSubtle.withValues(alpha: 0.3));
 
     final iconColor = isDesktop
         ? (enabled
             ? MieeWebColors.onSurfaceVariant
             : MieeWebColors.outline.withValues(alpha: 0.35))
         : (enabled
-            ? AppColors.onSurface
-            : AppColors.mutedMauve.withValues(alpha: 0.35));
+            ? context.colors.textPrimary
+            : context.colors.textSecondary.withValues(alpha: 0.35));
 
     return Tooltip(
       message: enabled ? tooltip : '',
@@ -518,7 +518,7 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
             customBorder: const CircleBorder(),
             hoverColor: isDesktop
                 ? MieeWebColors.surfaceContainerHigh
-                : AppColors.surfaceContainerHigh,
+                : context.colors.surfaceInput,
             onTap: enabled ? onPressed : null,
             child: Center(
               child: Icon(icon, size: 20, color: iconColor),
@@ -539,7 +539,7 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
             height: 22,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+              valueColor: AlwaysStoppedAnimation<Color>(context.colors.accentTint),
             ),
           ),
         ),
