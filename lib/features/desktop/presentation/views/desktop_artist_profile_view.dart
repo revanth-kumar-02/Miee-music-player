@@ -132,7 +132,9 @@ class _DesktopArtistProfileViewState
                         ),
                         const SizedBox(height: 6),
                         Text(
-                              '${tracks.length} tracks',
+                          artist.formattedMonthlyListeners != null
+                              ? '${artist.formattedMonthlyListeners!} · ${tracks.length} tracks'
+                              : '${tracks.length} tracks',
                           style: MidnightVelvetTokens.fontBodyMedium.copyWith(
                             color: MidnightVelvetTokens.textSecondary,
                           ),

@@ -170,13 +170,22 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
         imageUrl: '',
       );
 
-      // Ensure verified portrait is used if available from curated catalog
-      if (artist.imageUrl.isEmpty ||
-          !ArtistAvatar.isValidArtistImageUrl(artist.imageUrl)) {
-        final curated = DeezerArtistRepository.findCuratedByName(artist.name);
-        if (curated != null &&
-            ArtistAvatar.isValidArtistImageUrl(curated.imageUrl)) {
-          artist = artist.copyWith(imageUrl: curated.imageUrl);
+      // Ensure verified portrait and monthly listener snapshot are merged from curated catalog if missing
+      final curated = DeezerArtistRepository.findCuratedByName(artist.name);
+      if (curated != null) {
+        final mergedImage = (artist.imageUrl.isEmpty ||
+                !ArtistAvatar.isValidArtistImageUrl(artist.imageUrl)) &&
+            ArtistAvatar.isValidArtistImageUrl(curated.imageUrl)
+            ? curated.imageUrl
+            : null;
+        final mergedListeners =
+            artist.monthlyListeners ?? curated.monthlyListeners;
+        if (mergedImage != null ||
+            mergedListeners != artist.monthlyListeners) {
+          artist = artist.copyWith(
+            imageUrl: mergedImage,
+            monthlyListeners: mergedListeners,
+          );
         }
       }
 
@@ -548,7 +557,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     ),
                     AppSpacing.heightXs,
                     Text(
-                      '${tracks.length} tracks available',
+                      artist.formattedMonthlyListeners != null
+                          ? '${artist.formattedMonthlyListeners!} · ${tracks.length} tracks available'
+                          : '${tracks.length} tracks available',
                       style: AppTypography.labelMedium.copyWith(
                         color: mutedColor,
                       ),

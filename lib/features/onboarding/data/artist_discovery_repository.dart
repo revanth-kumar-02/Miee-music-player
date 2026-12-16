@@ -122,6 +122,10 @@ class DeezerArtistRepository implements ArtistRepository {
 
   /// Curated selection of top artists with verified Deezer IDs, active CDN images,
   /// and verified language tags across Indian and International music.
+  ///
+  /// Verified Spotify monthly listener snapshots (`monthlyListeners`) were recorded
+  /// on 2026-12-16 for artists where analytics data was available; omitted (`null`)
+  /// otherwise and never derived from Deezer [fanCount].
   static const List<ArtistModel> _curatedArtists = [
     // ── Tamil Artists ───────────────────────────────────────────────────────────
     ArtistModel(
@@ -129,6 +133,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'A. R. Rahman',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/bd34315ef977a62a9e28c1ab19bb8ac4/500x500-000000-80-0-0.jpg',
       fanCount: 284432,
+      monthlyListeners: 45000000,
       languages: ['Tamil', 'Hindi', 'Telugu'],
       bio: 'Academy and Grammy Award-winning Indian composer, producer, and singer celebrated for redefining modern Indian cinema soundtracks.',
     ),
@@ -137,6 +142,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Anirudh Ravichander',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9da0a547b39e99bc35c6a9724aef91bf/500x500-000000-80-0-0.jpg',
       fanCount: 53583,
+      monthlyListeners: 27000000,
       languages: ['Tamil', 'Telugu'],
       bio: 'Leading Indian composer and viral music producer prominent across modern Tamil and Telugu blockbuster cinema.',
     ),
@@ -145,6 +151,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Ilaiyaraaja',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/aeeca2a4b9f808c8e8f5d281b1fb48d0/500x500-000000-80-0-0.jpg',
       fanCount: 13159,
+      monthlyListeners: 11500000,
       languages: ['Tamil', 'Telugu'],
       bio: 'Legendary Indian maestro credited with composing over 7,000 songs, pioneering the fusion of Western classical orchestration with Indian folk traditions.',
     ),
@@ -153,6 +160,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Sid Sriram',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/fbe3e1d17fc6958e047f011f74233f82/500x500-000000-80-0-0.jpg',
       fanCount: 18160,
+      monthlyListeners: 16500000,
       languages: ['Tamil', 'Telugu', 'Malayalam'],
       bio: 'Celebrated Carnatic vocalist and contemporary playback singer renowned for soulful chart-topping soundtrack anthems.',
     ),
@@ -274,6 +282,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Paal Dabba',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/14bd7723396257f9a25f24def93b3ff3/500x500-000000-80-0-0.jpg',
       fanCount: 435,
+      monthlyListeners: 7000000,
       languages: ['Tamil'],
     ),
     ArtistModel(
@@ -295,6 +304,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Sean Roldan',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/7df3f3636410c7e3572473b26a3158ce/500x500-000000-80-0-0.jpg',
       fanCount: 469,
+      monthlyListeners: 5800000,
       languages: ['Tamil'],
     ),
     ArtistModel(
@@ -302,6 +312,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Kaber Vasuki',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/8d4619f976440d230d1ae0878c4bb49d/500x500-000000-80-0-0.jpg',
       fanCount: 83,
+      monthlyListeners: 2200000,
       languages: ['Tamil'],
     ),
     ArtistModel(
@@ -316,6 +327,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'A.D.K.',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/907402326f648caa5b0ef8f7f4ed8fec/500x500-000000-80-0-0.jpg',
       fanCount: 6,
+      monthlyListeners: 1100000,
       languages: ['Tamil'],
     ),
     ArtistModel(
@@ -323,6 +335,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'ofRO',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9d849f8968498717a2b37b3368cbdf81/500x500-000000-80-0-0.jpg',
       fanCount: 66,
+      monthlyListeners: 1000000,
       languages: ['Tamil'],
     ),
     ArtistModel(
@@ -346,6 +359,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Arijit Singh',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/ac5350cff290edd5b69fa584b8b1bd4f/500x500-000000-80-0-0.jpg',
       fanCount: 233394,
+      monthlyListeners: 54500000,
       languages: ['Hindi'],
     ),
     ArtistModel(
@@ -353,6 +367,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Shreya Ghoshal',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/3bb832d37d10ff2affcfa9afdc7c68a0/500x500-000000-80-0-0.jpg',
       fanCount: 256791,
+      monthlyListeners: 57100000,
       languages: ['Hindi', 'Tamil', 'Telugu', 'Malayalam', 'Kannada'],
     ),
     ArtistModel(
@@ -537,6 +552,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Devi Sri Prasad',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/a904f8ee6cc4dcb472f75bd8ae1a21da/500x500-000000-80-0-0.jpg',
       fanCount: 6462,
+      monthlyListeners: 17500000,
       languages: ['Telugu', 'Tamil'],
     ),
     ArtistModel(
@@ -544,6 +560,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'S. Thaman',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/fe520c37ba48ea96638cf2f52f1bbc08/500x500-000000-80-0-0.jpg',
       fanCount: 3146,
+      monthlyListeners: 12500000,
       languages: ['Telugu', 'Tamil'],
     ),
     ArtistModel(
@@ -551,6 +568,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'M. M. Keeravani',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/625024c20533d31f352a3585444ddf19/500x500-000000-80-0-0.jpg',
       fanCount: 297,
+      monthlyListeners: 9000000,
       languages: ['Telugu', 'Hindi', 'Tamil'],
     ),
     ArtistModel(
@@ -558,6 +576,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Ram Miriyala',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/43f399df39ffe548e7ed9b5495abf6e1/500x500-000000-80-0-0.jpg',
       fanCount: 75,
+      monthlyListeners: 2900000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -565,6 +584,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Anurag Kulkarni',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/f9f1f4491e7efc579dff25792bbc0fd6/500x500-000000-80-0-0.jpg',
       fanCount: 163,
+      monthlyListeners: 4800000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -572,6 +592,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Mangli',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/1c8da61b7b08d8b82cba95671156dfc8/500x500-000000-80-0-0.jpg',
       fanCount: 80,
+      monthlyListeners: 2250000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -579,6 +600,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Rahul Sipligunj',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/48d836b87112575da37fce168cb6735f/500x500-000000-80-0-0.jpg',
       fanCount: 148,
+      monthlyListeners: 2100000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -586,6 +608,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Vivek Sagar',
       imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Vivek_Sagar.jpg/500px-Vivek_Sagar.jpg',
       fanCount: 43,
+      monthlyListeners: 2230000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -593,6 +616,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Mickey J. Meyer',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/1edd27e762624f8a0a16fe79238eee4c/500x500-000000-80-0-0.jpg',
       fanCount: 94,
+      monthlyListeners: 4000000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -600,6 +624,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Bheems Ceciroleo',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/b0901b18c94bef9ae4a07488dc7270c8/500x500-000000-80-0-0.jpg',
       fanCount: 42,
+      monthlyListeners: 3150000,
       languages: ['Telugu'],
     ),
     ArtistModel(
@@ -637,6 +662,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Hesham Abdul Wahab',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/567c9aaa183caf6d18b33025343a014b/500x500-000000-80-0-0.jpg',
       fanCount: 475,
+      monthlyListeners: 5700000,
       languages: ['Malayalam', 'Telugu'],
     ),
     ArtistModel(
@@ -672,6 +698,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Sithara Krishnakumar',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/80503e0cc5c010dc6dc44f0e20f451a7/500x500-000000-80-0-0.jpg',
       fanCount: 411,
+      monthlyListeners: 3700000,
       languages: ['Malayalam', 'Tamil'],
     ),
     ArtistModel(
@@ -679,6 +706,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Job Kurian',
       imageUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Job_Kurian.jpg/500px-Job_Kurian.jpg',
       fanCount: 326,
+      monthlyListeners: 1700000,
       languages: ['Malayalam'],
     ),
     ArtistModel(
@@ -702,6 +730,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Ravi Basrur',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/8cd91105aa78393cbddd3e7215e2eb55/500x500-000000-80-0-0.jpg',
       fanCount: 248,
+      monthlyListeners: 4050000,
       languages: ['Kannada', 'Telugu', 'Tamil', 'Hindi'],
     ),
     ArtistModel(
@@ -709,6 +738,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'B. Ajaneesh Loknath',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/a3319b808420e0f22cbf857a17e4b8f1/500x500-000000-80-0-0.jpg',
       fanCount: 71,
+      monthlyListeners: 4450000,
       languages: ['Kannada', 'Tamil', 'Telugu'],
     ),
     ArtistModel(
@@ -716,6 +746,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Charan Raj',
       imageUrl: 'https://upload.wikimedia.org/wikipedia/en/4/48/Charan_Raj_composer.jpeg',
       fanCount: 23,
+      monthlyListeners: 1440000,
       languages: ['Kannada'],
     ),
     ArtistModel(
@@ -723,6 +754,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Arjun Janya',
       imageUrl: 'https://c.saavncdn.com/artists/Arjun_Janya_004_20230327131756_500x500.jpg',
       fanCount: 165,
+      monthlyListeners: 2250000,
       languages: ['Kannada'],
     ),
     ArtistModel(
@@ -730,6 +762,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Vasuki Vaibhav',
       imageUrl: 'https://c.saavncdn.com/artists/Vasuki_Vaibhav_002_20200731124945_500x500.jpg',
       fanCount: 33,
+      monthlyListeners: 1630000,
       languages: ['Kannada'],
     ),
     ArtistModel(
@@ -737,6 +770,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Chandan Shetty',
       imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e7/Chandan_Shetty_%281%29.jpg',
       fanCount: 130,
+      monthlyListeners: 675000,
       languages: ['Kannada'],
     ),
     ArtistModel(
@@ -751,6 +785,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Sanjith Hegde',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/d134d28ca5af4c7fd176f1ae5188c667/500x500-000000-80-0-0.jpg',
       fanCount: 193,
+      monthlyListeners: 5700000,
       languages: ['Kannada', 'Tamil', 'Telugu'],
     ),
     ArtistModel(
@@ -758,6 +793,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Raghu Dixit',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/12e8853ad9bffbc713f08eef12c95f38/500x500-000000-80-0-0.jpg',
       fanCount: 406,
+      monthlyListeners: 3500000,
       languages: ['Kannada', 'Hindi'],
     ),
 

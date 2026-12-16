@@ -722,23 +722,16 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                   final isCompactCell = portraitDiameter < 100.0;
                   final nameFontSize = isCompactCell ? 12.5 : 13.0;
                   const double nameLineHeight = 1.18;
-                  final listenerFontSize = isCompactCell ? 10.5 : 11.0;
-                  const double listenerLineHeight = 1.2;
                   final textScaler = MediaQuery.textScalerOf(context);
                   final nameTextHeight =
                       textScaler.scale(nameFontSize) * nameLineHeight * 2;
-                  final listenerTextHeight =
-                      textScaler.scale(listenerFontSize) * listenerLineHeight;
-                  final gapAfterPortrait = isCompactCell ? 6.0 : 7.0;
+                  final gapAfterPortrait = isCompactCell ? 6.0 : 8.0;
                   const double cardVerticalPad = 6.0;
-                  const double gapBetweenTextLines = 2.0;
                   const double lineSafetySlack = 4.0;
                   final mainAxisExtent = (cardVerticalPad +
                           outerDiameter +
                           gapAfterPortrait +
                           nameTextHeight +
-                          gapBetweenTextLines +
-                          listenerTextHeight +
                           lineSafetySlack)
                       .ceilToDouble();
                   final mainSpacing = isCompactCell
@@ -766,7 +759,6 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                         portraitRadius: portraitRadius,
                         outerDiameter: outerDiameter,
                         nameFontSize: nameFontSize,
-                        listenerFontSize: listenerFontSize,
                         gapAfterPortrait: gapAfterPortrait,
                         onTap: () => notifier.toggleArtist(artist),
                       );
@@ -787,7 +779,6 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     required double portraitRadius,
     required double outerDiameter,
     required double nameFontSize,
-    required double listenerFontSize,
     required double gapAfterPortrait,
     required VoidCallback onTap,
   }) {
@@ -869,23 +860,6 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                   color: isSelected
                       ? _selectionCobalt
                       : AuthPalette.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-
-              // Listener / Artist Label
-              Text(
-                artist.fanCount > 0
-                    ? '${(artist.fanCount / 1000).toStringAsFixed(0)}k listeners'
-                    : 'Artist',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: listenerFontSize,
-                  height: 1.2,
-                  color: AuthPalette.textMuted,
-                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],

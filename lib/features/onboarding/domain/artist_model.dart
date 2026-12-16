@@ -72,6 +72,7 @@ class ArtistModel {
   final String name;
   final String imageUrl;
   final int fanCount;
+  final int? monthlyListeners;
   final List<String> genres;
   final List<String> languages;
   final String? bio;
@@ -86,6 +87,7 @@ class ArtistModel {
     required this.name,
     required this.imageUrl,
     this.fanCount = 0,
+    this.monthlyListeners,
     this.genres = const [],
     this.languages = const [],
     this.bio,
@@ -114,6 +116,7 @@ class ArtistModel {
     String? name,
     String? imageUrl,
     int? fanCount,
+    int? monthlyListeners,
     List<String>? genres,
     List<String>? languages,
     String? bio,
@@ -128,6 +131,7 @@ class ArtistModel {
       name: name ?? this.name,
       imageUrl: imageUrl ?? this.imageUrl,
       fanCount: fanCount ?? this.fanCount,
+      monthlyListeners: monthlyListeners ?? this.monthlyListeners,
       genres: genres ?? this.genres,
       languages: languages ?? this.languages,
       bio: bio ?? this.bio,
@@ -154,6 +158,30 @@ class ArtistModel {
       return norm.isNotEmpty && norm == target;
     });
   }
+
+  /// Formats a verified [monthlyListeners] count (e.g. `8.8M monthly listeners`, `650K monthly listeners`).
+  /// Returns `null` when unavailable (`null` or `<= 0`).
+  static String? formatMonthlyListeners(int? count) {
+    if (count == null || count <= 0) return null;
+    if (count >= 1000000) {
+      final rounded = (count / 100000.0).round() / 10.0;
+      final label = rounded % 1 == 0
+          ? rounded.toStringAsFixed(0)
+          : rounded.toStringAsFixed(1);
+      return '${label}M monthly listeners';
+    }
+    if (count >= 1000) {
+      final k = (count / 1000.0).round();
+      if (k >= 1000) {
+        return '1M monthly listeners';
+      }
+      return '${k}K monthly listeners';
+    }
+    return '$count monthly listeners';
+  }
+
+  String? get formattedMonthlyListeners =>
+      formatMonthlyListeners(monthlyListeners);
 
   bool get hasValidImage {
     if (imageUrl.isEmpty || !imageUrl.startsWith('http')) return false;
@@ -188,11 +216,52 @@ class ArtistModel {
       name: name,
       imageUrl: img,
       fanCount: (json['nb_fan'] as num?)?.toInt() ?? 0,
+      monthlyListeners: (json['monthlyListeners'] as num?)?.toInt(),
       languages: languages,
       provider: 'deezer',
       entityType: 'Artist',
       verified: (json['nb_fan'] as num?)?.toInt() != null && (json['nb_fan'] as num).toInt() > 0,
     );
+  }
+
+  factory ArtistModel.fromJson(Map<String, dynamic> json) {
+    final rawGenres = json['genres'] as List<dynamic>? ?? const [];
+    final rawLanguages = json['languages'] as List<dynamic>? ?? const [];
+    final rawAlt = json['alternateProviderIds'] as Map<String, dynamic>? ?? const {};
+    return ArtistModel(
+      id: (json['id'] ?? '').toString(),
+      name: json['name'] as String? ?? 'Unknown Artist',
+      imageUrl: json['imageUrl'] as String? ?? '',
+      fanCount: (json['fanCount'] as num?)?.toInt() ?? 0,
+      monthlyListeners: (json['monthlyListeners'] as num?)?.toInt(),
+      genres: rawGenres.map((e) => e.toString()).toList(),
+      languages: rawLanguages.map((e) => e.toString()).toList(),
+      bio: json['bio'] as String?,
+      provider: json['provider'] as String?,
+      entityType: json['entityType'] as String?,
+      country: json['country'] as String?,
+      verified: json['verified'] as bool? ?? false,
+      alternateProviderIds: rawAlt.map((k, v) => MapEntry(k, v.toString())),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'imageUrl': imageUrl,
+      'fanCount': fanCount,
+      if (monthlyListeners != null) 'monthlyListeners': monthlyListeners,
+      if (genres.isNotEmpty) 'genres': genres,
+      if (languages.isNotEmpty) 'languages': languages,
+      if (bio != null) 'bio': bio,
+      if (provider != null) 'provider': provider,
+      if (entityType != null) 'entityType': entityType,
+      if (country != null) 'country': country,
+      if (verified) 'verified': verified,
+      if (alternateProviderIds.isNotEmpty)
+        'alternateProviderIds': alternateProviderIds,
+    };
   }
 
   @override

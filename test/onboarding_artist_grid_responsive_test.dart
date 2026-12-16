@@ -295,7 +295,7 @@ void main() {
       );
       expect(compactScaledErrors, isEmpty);
       expect(find.textContaining('Balasubrahmanyam'), findsWidgets);
-      expect(find.text('284k listeners'), findsWidgets);
+      expect(find.textContaining('listeners'), findsNothing);
 
       // Standard phone width + 1.5x text scale
       final phoneScaledErrors = await _pumpOnboardingPage(
