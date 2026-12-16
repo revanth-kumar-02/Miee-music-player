@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'music_item.dart';
 import '../utils/display_title_normalizer.dart';
+import '../../features/youtube/domain/recording_version_info.dart';
+import '../../features/youtube/domain/song_language_classifier.dart';
 
 /// Model representing a music track.
 class Track implements MusicItem {
@@ -78,6 +80,18 @@ class Track implements MusicItem {
   /// Canonical Artist MBID specifically.
   final String? artistMbid;
 
+  /// Recording-level expected language (derived strictly from track/release evidence, never artist).
+  final String? expectedLanguage;
+
+  /// Certainty tier of [expectedLanguage].
+  final LanguageCertainty? languageCertainty;
+
+  /// Parsed recording version category (e.g. acoustic, live, cover, remix, officialAudio).
+  final RecordingVersionType? versionType;
+
+  /// Displayable recording version label when reliable evidence exists.
+  final String? versionLabel;
+
   final String _rawImageUrl;
 
   const Track({
@@ -110,6 +124,10 @@ class Track implements MusicItem {
     this.recordingMbid,
     this.releaseMbid,
     this.artistMbid,
+    this.expectedLanguage,
+    this.languageCertainty,
+    this.versionType,
+    this.versionLabel,
   })  : _rawImageUrl = imageUrl,
         localFilePath = filePath;
 
@@ -206,6 +224,10 @@ class Track implements MusicItem {
     String? recordingMbid,
     String? releaseMbid,
     String? artistMbid,
+    String? expectedLanguage,
+    LanguageCertainty? languageCertainty,
+    RecordingVersionType? versionType,
+    String? versionLabel,
   }) {
     String resolvedImage =
         (imageUrl != null && imageUrl.isNotEmpty) ? imageUrl : _rawImageUrl;
@@ -259,6 +281,10 @@ class Track implements MusicItem {
       recordingMbid: recordingMbid ?? this.recordingMbid,
       releaseMbid: releaseMbid ?? this.releaseMbid,
       artistMbid: artistMbid ?? this.artistMbid,
+      expectedLanguage: expectedLanguage ?? this.expectedLanguage,
+      languageCertainty: languageCertainty ?? this.languageCertainty,
+      versionType: versionType ?? this.versionType,
+      versionLabel: versionLabel ?? this.versionLabel,
     );
   }
 }

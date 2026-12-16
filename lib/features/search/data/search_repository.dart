@@ -183,8 +183,8 @@ class SearchRepository {
     // (e.g. searchNow cancels the debounced SearchNotifier token before re-querying).
     final existingInFlight = _inFlightYouTubeSearches[cacheKey];
     final existingCancelToken = _inFlightYouTubeCancelTokens[cacheKey];
-    final canReuseInFlight =
-        existingInFlight != null && !(existingCancelToken?.isCancelled ?? false);
+    final canReuseInFlight = existingInFlight != null &&
+        !(existingCancelToken?.isCancelled ?? false);
     if (canReuseInFlight) {
       if (onPartialResults != null) {
         final alreadyEmitted = _inFlightPartialResults[cacheKey];
@@ -659,7 +659,7 @@ class SearchRepository {
     final clean = ranked.where((v) => !isDerivativeOrTribute(v)).toList();
     final pool = clean.isNotEmpty ? clean : ranked;
 
-    // Deduplicate soundtrack/deluxe title variants while preserving distinct language versions
+    // Deduplicate true duplicate uploads while preserving distinct language/version/album variants
     final langRegex = RegExp(
       r'\b(tamil|hindi|telugu|malayalam|kannada|english|bengali|punjabi|marathi)\b',
       caseSensitive: false,
@@ -673,14 +673,19 @@ class SearchRepository {
         rawTitle: v.rawTitle,
         artist: v.canonicalArtist ?? v.channelTitle,
       ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-      final langHaystack =
-          '${v.canonicalTitle ?? ''} ${v.title} ${v.rawTitle ?? ''} ${v.channelTitle} ${v.albumName ?? ''}';
-      final langMatch =
-          langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase() ?? '';
-      final normArtist = (v.canonicalArtist ?? v.channelTitle)
+      final langClass = SongLanguageClassifier.classifyVideoDetailed(v);
+      final langKey = langClass.hasSupporting && langClass.language != null
+          ? langClass.language!.toLowerCase()
+          : '';
+      final primaryArtist = SearchDeduplicator.normalizePrimaryArtist(
+        v.canonicalArtist ?? v.channelTitle,
+      ).replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final versionKey = v.versionType.name;
+      final albumKey = (v.albumName ?? '')
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9]'), '');
-      final key = '$baseTitle::$normArtist::$langMatch';
+      final key =
+          '$baseTitle::$primaryArtist::$langKey::$versionKey::$albumKey';
       if (baseTitle.isEmpty || seenBaseKeys.add(key)) {
         deduped.add(v);
       }
@@ -791,7 +796,8 @@ class SearchRepository {
   ) {
     final classification = SongLanguageClassifier.classifyVideoDetailed(video);
     if (classification.hasSupporting && classification.language != null) {
-      return preferredLangLower.contains(classification.language!.toLowerCase());
+      return preferredLangLower
+          .contains(classification.language!.toLowerCase());
     }
     return false;
   }
@@ -819,7 +825,8 @@ class SearchRepository {
 
     List<OnlinePlaylist> playlists;
     try {
-      playlists = await searchPlaylists(query, cancelToken: cancelToken).timeout(
+      playlists =
+          await searchPlaylists(query, cancelToken: cancelToken).timeout(
         const Duration(milliseconds: 2200),
         onTimeout: () => <OnlinePlaylist>[],
       );
@@ -835,7 +842,8 @@ class SearchRepository {
         .toLowerCase()
         .split(RegExp(r'\s+'))
         .where((t) =>
-            t.isNotEmpty && !QueryRelevanceEvaluator.languageMarkers.contains(t))
+            t.isNotEmpty &&
+            !QueryRelevanceEvaluator.languageMarkers.contains(t))
         .toList();
     final queryLang = RegExp(
       r'\b(tamil|hindi|telugu|malayalam|kannada|english|bengali|punjabi|marathi)\b',
@@ -846,22 +854,26 @@ class SearchRepository {
       caseSensitive: false,
     );
 
-    final candidatePlaylists = playlists.where((pl) {
-      if (pl.id.isEmpty || pl.trackCount < 2) return false;
-      final plTitle = pl.title.toLowerCase();
-      if (coreTokens.isNotEmpty &&
-          !coreTokens.every((t) => RegExp(
-                '(^|[^\\p{L}\\p{N}])${RegExp.escape(t)}([^\\p{L}\\p{N}]|\$)',
-                unicode: true,
-              ).hasMatch(plTitle))) {
-        return false;
-      }
-      if (queryLang != null) {
-        final plLang = langRegex.firstMatch(plTitle)?.group(1)?.toLowerCase();
-        if (plLang != null && plLang != queryLang) return false;
-      }
-      return true;
-    }).take(2).toList();
+    final candidatePlaylists = playlists
+        .where((pl) {
+          if (pl.id.isEmpty || pl.trackCount < 2) return false;
+          final plTitle = pl.title.toLowerCase();
+          if (coreTokens.isNotEmpty &&
+              !coreTokens.every((t) => RegExp(
+                    '(^|[^\\p{L}\\p{N}])${RegExp.escape(t)}([^\\p{L}\\p{N}]|\$)',
+                    unicode: true,
+                  ).hasMatch(plTitle))) {
+            return false;
+          }
+          if (queryLang != null) {
+            final plLang =
+                langRegex.firstMatch(plTitle)?.group(1)?.toLowerCase();
+            if (plLang != null && plLang != queryLang) return false;
+          }
+          return true;
+        })
+        .take(2)
+        .toList();
 
     if (candidatePlaylists.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];

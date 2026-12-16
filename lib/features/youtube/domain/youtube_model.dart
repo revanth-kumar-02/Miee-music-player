@@ -3,6 +3,8 @@ import '../../../shared/models/music_item.dart';
 import '../../../shared/utils/display_title_normalizer.dart';
 import '../../metadata/domain/itunes_song.dart';
 import '../../metadata/domain/musicbrainz_models.dart';
+import 'recording_version_info.dart';
+import 'song_language_classifier.dart';
 import 'youtube_metadata_cleaner.dart';
 
 /// Strongly-typed domain model representing a YouTube search result.
@@ -49,6 +51,9 @@ class YouTubeVideo implements MusicItem {
   /// Canonical Release MBID specifically.
   final String? releaseMbid;
 
+  /// Optional explicit recording version & language metadata preserved across resolution.
+  final RecordingVersionInfo? versionInfo;
+
   const YouTubeVideo({
     required this.id,
     required this.title,
@@ -70,7 +75,28 @@ class YouTubeVideo implements MusicItem {
     this.mbid,
     this.recordingMbid,
     this.releaseMbid,
+    this.versionInfo,
   });
+
+  /// Effective recording version and language metadata, computed lazily from
+  /// track/release fields when not explicitly supplied.
+  RecordingVersionInfo get resolvedVersionInfo =>
+      versionInfo ??
+      RecordingVersionInfo.fromMetadata(
+        title: title,
+        rawTitle: rawTitle,
+        channelTitle: rawChannelTitle ?? channelTitle,
+        albumName: albumName,
+        recordingMbid: recordingMbid ?? mbid,
+        releaseMbid: releaseMbid,
+        sourceVideoId: id,
+      );
+
+  RecordingVersionType get versionType => resolvedVersionInfo.versionType;
+  String? get versionLabel => resolvedVersionInfo.versionLabel;
+  String? get expectedLanguage => resolvedVersionInfo.expectedLanguage;
+  LanguageCertainty get languageCertainty =>
+      resolvedVersionInfo.languageCertainty;
 
   YouTubeVideo copyWith({
     String? id,
@@ -93,6 +119,7 @@ class YouTubeVideo implements MusicItem {
     String? mbid,
     String? recordingMbid,
     String? releaseMbid,
+    RecordingVersionInfo? versionInfo,
   }) {
     return YouTubeVideo(
       id: id ?? this.id,
@@ -115,6 +142,7 @@ class YouTubeVideo implements MusicItem {
       mbid: mbid ?? this.mbid,
       recordingMbid: recordingMbid ?? this.recordingMbid,
       releaseMbid: releaseMbid ?? this.releaseMbid,
+      versionInfo: versionInfo ?? this.versionInfo,
     );
   }
 
@@ -129,7 +157,10 @@ class YouTubeVideo implements MusicItem {
     String? artworkUrl,
   }) {
     final effectiveId = resolvedVideoId ?? 'mb_${recording.mbid}';
-    final cover = artworkUrl ?? recording.frontCoverUrl ?? recording.coverArtArchiveUrl ?? '';
+    final cover = artworkUrl ??
+        recording.frontCoverUrl ??
+        recording.coverArtArchiveUrl ??
+        '';
     return YouTubeVideo(
       id: effectiveId,
       title: recording.title,
@@ -207,7 +238,8 @@ class YouTubeVideo implements MusicItem {
   String? get album => albumName;
 
   @override
-  String get displayTitle => DisplayTitleNormalizer.normalize(canonicalTitle ?? title);
+  String get displayTitle =>
+      DisplayTitleNormalizer.normalize(canonicalTitle ?? title);
 
   @override
   String get imageUrl => highResArtworkUrl ?? thumbnailUrl;
@@ -219,7 +251,10 @@ class YouTubeVideo implements MusicItem {
   String get filePath => audioStreamUrl ?? videoUrl;
 
   @override
-  bool get isYoutube => audioStreamUrl == null || !audioStreamUrl!.startsWith('http') || audioStreamUrl!.contains('youtube.com');
+  bool get isYoutube =>
+      audioStreamUrl == null ||
+      !audioStreamUrl!.startsWith('http') ||
+      audioStreamUrl!.contains('youtube.com');
 
   /// Converts this YouTube result into a standard [Track] model so it can be
   /// played or queued by Miee's playback engine.
@@ -234,13 +269,15 @@ class YouTubeVideo implements MusicItem {
         highResArtworkUrl!.isNotEmpty &&
         !highResArtworkUrl!.contains('ytimg.com') &&
         !highResArtworkUrl!.contains('youtube.com');
+    final resolvedVersion = resolvedVersionInfo;
     return Track(
       id: 'youtube_$id',
       title: canonicalTitle ?? cleaned.title,
       artist: canonicalArtist ?? cleaned.artist,
       imageUrl: hasHighRes ? highResArtworkUrl! : '',
       duration: duration,
-      filePath: audioStreamUrl ?? videoUrl, // Playback engine will recognize direct audio stream or YouTube URL
+      filePath: audioStreamUrl ??
+          videoUrl, // Playback engine will recognize direct audio stream or YouTube URL
       isFavorited: false,
       rawTitle: rawTitle ?? title,
       rawArtist: rawChannelTitle ?? channelTitle,
@@ -260,7 +297,10 @@ class YouTubeVideo implements MusicItem {
       mbid: mbid,
       recordingMbid: recordingMbid,
       releaseMbid: releaseMbid,
+      expectedLanguage: resolvedVersion.expectedLanguage,
+      languageCertainty: resolvedVersion.languageCertainty,
+      versionType: resolvedVersion.versionType,
+      versionLabel: resolvedVersion.versionLabel,
     );
   }
 }
-

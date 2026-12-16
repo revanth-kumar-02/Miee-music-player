@@ -69,16 +69,75 @@ class LrclibLyricsRepository implements LyricsRepository {
     _inFlightRequests.clear();
   }
 
-  String _cacheKey(MusicItem track) {
-    final normTitle = LyricsTitleNormalizer.normalize(track.title).toLowerCase();
-    final primaryArtist = LyricsTitleNormalizer.splitArtists(track.artist).firstOrNull?.toLowerCase() ?? track.artist.trim().toLowerCase();
-    final version = LyricsTitleNormalizer.extractVersionModifier(track.title) ?? '';
-    final lang = LyricsTitleNormalizer.extractLanguageTag(track.title) ?? '';
-
-    if (track.id.trim().isNotEmpty) {
-      return '${track.id.trim()}|$version|$lang';
+  /// Resolves expected recording language strictly from recording/release evidence
+  /// (never from artist identity). Returns `null` when language is unknown or ambiguous.
+  static String? resolveExpectedRecordingLanguage(MusicItem track,
+      {String? album}) {
+    if (track is Track &&
+        track.expectedLanguage != null &&
+        track.expectedLanguage!.trim().isNotEmpty &&
+        (track.languageCertainty == LanguageCertainty.known ||
+            track.languageCertainty == LanguageCertainty.supporting)) {
+      return track.expectedLanguage!.trim();
     }
-    return '$normTitle|$primaryArtist|$version|$lang';
+
+    final rawTitle = track is Track ? track.rawTitle : null;
+    final primaryTitle = (rawTitle != null && rawTitle.trim().isNotEmpty)
+        ? rawTitle
+        : track.title;
+    final effectiveAlbum =
+        album ?? (track is Track ? track.albumName : track.album);
+
+    final classified = SongLanguageClassifier.classifyTextDetailed(
+      title: primaryTitle,
+      albumName: effectiveAlbum,
+    );
+    if (classified.certainty == LanguageCertainty.ambiguous) {
+      return null;
+    }
+    if (classified.hasSupporting && classified.language != null) {
+      return classified.language;
+    }
+
+    final titleTag = LyricsTitleNormalizer.extractLanguageTag(primaryTitle);
+    final albumTag = effectiveAlbum != null
+        ? LyricsTitleNormalizer.extractLanguageTag(effectiveAlbum)
+        : null;
+    if (titleTag != null && albumTag != null && titleTag != albumTag) {
+      return null;
+    }
+    return titleTag ?? albumTag;
+  }
+
+  /// Builds a recording-specific cache key including source/video ID, expected language,
+  /// language certainty, normalized title, artist, album, and version.
+  String buildCacheKey(MusicItem track) => _cacheKey(track);
+
+  String _cacheKey(MusicItem track) {
+    final normTitle =
+        LyricsTitleNormalizer.normalize(track.title).toLowerCase();
+    final primaryArtist = LyricsTitleNormalizer.splitArtists(track.artist)
+            .firstOrNull
+            ?.toLowerCase() ??
+        track.artist.trim().toLowerCase();
+    final version = (track is Track ? track.versionLabel : null) ??
+        LyricsTitleNormalizer.extractVersionModifier(track.title) ??
+        '';
+    final album = (_extractAlbum(track) ?? '').toLowerCase().trim();
+    final expectedLang =
+        (resolveExpectedRecordingLanguage(track, album: album) ?? '')
+            .toLowerCase();
+    final certainty =
+        (track is Track ? track.languageCertainty?.name : null) ?? '';
+    final videoId = _extractYouTubeVideoId(track) ?? '';
+    final effectiveId = videoId.isNotEmpty
+        ? 'yt:$videoId'
+        : (track.id.trim().isNotEmpty ? track.id.trim() : '');
+
+    if (effectiveId.isNotEmpty) {
+      return '$effectiveId|$expectedLang|$certainty|$normTitle|$primaryArtist|$album|$version';
+    }
+    return '$normTitle|$primaryArtist|$album|$version|$expectedLang|$certainty';
   }
 
   @override
@@ -129,7 +188,8 @@ class LrclibLyricsRepository implements LyricsRepository {
               final content = await lrcFile.readAsString();
               final list = LyricParser.parse(content);
               if (list.isNotEmpty) {
-                return LyricsData(lines: list, isSynced: true, source: 'local_lrc');
+                return LyricsData(
+                    lines: list, isSynced: true, source: 'local_lrc');
               }
             }
           }
@@ -143,9 +203,7 @@ class LrclibLyricsRepository implements LyricsRepository {
     final trackDuration = _parseDuration(track.duration);
     final rawTitle = track is Track ? track.rawTitle : null;
     final album = _extractAlbum(track);
-    final expectedLang = LyricsTitleNormalizer.extractLanguageTag(rawTitle ?? track.title) ??
-        (album != null ? LyricsTitleNormalizer.extractLanguageTag(album) : null) ??
-        SongLanguageClassifier.unambiguousLanguageForArtist(track.artist);
+    final expectedLang = resolveExpectedRecordingLanguage(track, album: album);
     final expectedLangCode = _mapLanguageToCode(expectedLang);
 
     // Step B: Generate structured search candidates covering Stages 1-8
@@ -182,7 +240,9 @@ class LrclibLyricsRepository implements LyricsRepository {
             final itemArtistName = data['artistName'] as String? ?? '';
             final itemAlbumName = data['albumName'] as String?;
             final itemDurationSec = (data['duration'] as num?)?.round();
-            final itemDuration = itemDurationSec != null ? Duration(seconds: itemDurationSec) : null;
+            final itemDuration = itemDurationSec != null
+                ? Duration(seconds: itemDurationSec)
+                : null;
 
             // Rigorously validate the exact match candidate before accepting
             final matchResult = LyricsValidator.evaluateMatch(
@@ -205,7 +265,8 @@ class LrclibLyricsRepository implements LyricsRepository {
               if (expectedLangCode != null &&
                   sampleText.isNotEmpty &&
                   !_isScriptCompatible(sampleText, expectedLangCode)) {
-                debugPrint('[Lyrics] LRCLIB exact get candidate rejected: script incompatible with $expectedLangCode');
+                debugPrint(
+                    '[Lyrics] LRCLIB exact get candidate rejected: script incompatible with $expectedLangCode');
               } else {
                 final durationDiff = (trackDuration != null &&
                         itemDuration != null &&
@@ -219,13 +280,17 @@ class LrclibLyricsRepository implements LyricsRepository {
                     if (durationDiff > 15) {
                       return LyricsData(
                         lines: parsed
-                            .map((l) => LyricLine(time: Duration.zero, text: l.text))
+                            .map((l) =>
+                                LyricLine(time: Duration.zero, text: l.text))
                             .toList(),
                         isSynced: false,
                         source: 'lrclib_get_unsynced_duration_mismatch',
                       );
                     }
-                    return LyricsData(lines: parsed, isSynced: true, source: 'lrclib_get_synced');
+                    return LyricsData(
+                        lines: parsed,
+                        isSynced: true,
+                        source: 'lrclib_get_synced');
                   }
                 }
                 if (plain != null && plain.trim().isNotEmpty) {
@@ -233,11 +298,13 @@ class LrclibLyricsRepository implements LyricsRepository {
                 }
               }
             } else {
-              debugPrint('[Lyrics] LRCLIB exact get candidate rejected: ${matchResult.reason}');
+              debugPrint(
+                  '[Lyrics] LRCLIB exact get candidate rejected: ${matchResult.reason}');
             }
           }
         } catch (e) {
-          debugPrint('[Lyrics] LRCLIB get query failed for "${candidate.trackName}": $e. Continuing to search candidates...');
+          debugPrint(
+              '[Lyrics] LRCLIB get query failed for "${candidate.trackName}": $e. Continuing to search candidates...');
         }
       }
     }
@@ -277,7 +344,9 @@ class LrclibLyricsRepository implements LyricsRepository {
             final itemArtistName = item['artistName'] as String? ?? '';
             final itemAlbumName = item['albumName'] as String?;
             final itemDurationSec = (item['duration'] as num?)?.round();
-            final itemDuration = itemDurationSec != null ? Duration(seconds: itemDurationSec) : null;
+            final itemDuration = itemDurationSec != null
+                ? Duration(seconds: itemDurationSec)
+                : null;
 
             final matchResult = LyricsValidator.evaluateMatch(
               queryTrackName: candidate.trackName,
@@ -292,14 +361,16 @@ class LrclibLyricsRepository implements LyricsRepository {
               candidateAlbum: itemAlbumName,
             );
 
-            if (matchResult.isValid && matchResult.confidence > bestConfidenceScore) {
+            if (matchResult.isValid &&
+                matchResult.confidence > bestConfidenceScore) {
               final synced = item['syncedLyrics'] as String?;
               final plain = item['plainLyrics'] as String?;
               final sampleText = synced ?? plain ?? '';
               if (expectedLangCode != null &&
                   sampleText.isNotEmpty &&
                   !_isScriptCompatible(sampleText, expectedLangCode)) {
-                debugPrint('[Lyrics] LRCLIB search candidate rejected: script incompatible with $expectedLangCode');
+                debugPrint(
+                    '[Lyrics] LRCLIB search candidate rejected: script incompatible with $expectedLangCode');
                 continue;
               }
 
@@ -314,31 +385,39 @@ class LrclibLyricsRepository implements LyricsRepository {
                   : 0;
 
               // If candidate is a near-perfect match (>= 0.90) with synced lyrics, accept immediately
-              if (synced != null && synced.trim().isNotEmpty && matchResult.confidence >= 0.90) {
+              if (synced != null &&
+                  synced.trim().isNotEmpty &&
+                  matchResult.confidence >= 0.90) {
                 final parsed = LyricParser.parse(synced);
                 if (parsed.isNotEmpty) {
                   if (durationDiff > 15) {
                     return LyricsData(
                       lines: parsed
-                          .map((l) => LyricLine(time: Duration.zero, text: l.text))
+                          .map((l) =>
+                              LyricLine(time: Duration.zero, text: l.text))
                           .toList(),
                       isSynced: false,
                       source: 'lrclib_search_unsynced_duration_mismatch',
                     );
                   }
-                  return LyricsData(lines: parsed, isSynced: true, source: 'lrclib_search_synced');
+                  return LyricsData(
+                      lines: parsed,
+                      isSynced: true,
+                      source: 'lrclib_search_synced');
                 }
               }
             }
           }
         }
       } catch (e) {
-        debugPrint('[Lyrics] LRCLIB search failed for "${candidate.trackName}": $e');
+        debugPrint(
+            '[Lyrics] LRCLIB search failed for "${candidate.trackName}": $e');
       }
     }
 
     // If a best candidate was found above the acceptance threshold
-    if (bestCandidateItem != null && bestConfidenceScore >= LyricsValidator.acceptanceThreshold) {
+    if (bestCandidateItem != null &&
+        bestConfidenceScore >= LyricsValidator.acceptanceThreshold) {
       final synced = bestCandidateItem['syncedLyrics'] as String?;
       final itemDurationSec = (bestCandidateItem['duration'] as num?)?.round();
       final durationDiff = (trackDuration != null &&
@@ -359,7 +438,8 @@ class LrclibLyricsRepository implements LyricsRepository {
               source: 'lrclib_search_unsynced_duration_mismatch',
             );
           }
-          return LyricsData(lines: parsed, isSynced: true, source: 'lrclib_search_synced');
+          return LyricsData(
+              lines: parsed, isSynced: true, source: 'lrclib_search_synced');
         }
       }
       final plain = bestCandidateItem['plainLyrics'] as String?;
@@ -369,7 +449,9 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
 
     // Step E: Tier 4 Fallback — YouTube Timed Closed Captions
-    if (track.isYoutube || track.id.startsWith('youtube_') || RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(track.id)) {
+    if (track.isYoutube ||
+        track.id.startsWith('youtube_') ||
+        RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(track.id)) {
       final ytCaptions = await _fetchYouTubeClosedCaptions(track);
       if (ytCaptions != null && ytCaptions.isNotEmpty) {
         return ytCaptions;
@@ -385,7 +467,8 @@ class LrclibLyricsRepository implements LyricsRepository {
           .map((text) => LyricLine(time: Duration.zero, text: text))
           .toList();
       if (plainLines.isNotEmpty) {
-        return LyricsData(lines: plainLines, isSynced: false, source: 'plain_fallback');
+        return LyricsData(
+            lines: plainLines, isSynced: false, source: 'plain_fallback');
       }
     }
 
@@ -402,17 +485,19 @@ class LrclibLyricsRepository implements LyricsRepository {
       if (manifest.tracks.isEmpty) return null;
 
       yte.ClosedCaptionTrackInfo? selectedTrack;
-      final lang = LyricsTitleNormalizer.extractLanguageTag(track.title) ??
-          SongLanguageClassifier.unambiguousLanguageForArtist(track.artist);
+      final lang = resolveExpectedRecordingLanguage(track);
       final langCode = _mapLanguageToCode(lang);
 
       if (langCode != null) {
         // Only accept creator-uploaded captions; never fall back to YouTube auto-generated ASR
         // which hallucinates phonetic words during BGM/intros.
-        selectedTrack = manifest.getByLanguage(langCode, autoGenerated: false).firstOrNull ??
+        selectedTrack = manifest
+                .getByLanguage(langCode, autoGenerated: false)
+                .firstOrNull ??
             manifest.getByLanguage('en', autoGenerated: false).firstOrNull;
       } else {
-        selectedTrack = manifest.tracks.where((t) => !t.isAutoGenerated).firstOrNull;
+        selectedTrack =
+            manifest.tracks.where((t) => !t.isAutoGenerated).firstOrNull;
       }
 
       if (selectedTrack == null) return null;
@@ -448,12 +533,14 @@ class LrclibLyricsRepository implements LyricsRepository {
         if (langCode != null) {
           final sample = lyricLines.take(15).map((l) => l.text).join(' ');
           if (!_isScriptCompatible(sample, langCode)) {
-            debugPrint('[Lyrics] YouTube closed captions rejected: script incompatible with language $langCode');
+            debugPrint(
+                '[Lyrics] YouTube closed captions rejected: script incompatible with language $langCode');
             return null;
           }
         }
 
-        debugPrint('[Lyrics] Resolved ${lyricLines.length} timed lines from YouTube Closed Captions (${selectedTrack.language.name})');
+        debugPrint(
+            '[Lyrics] Resolved ${lyricLines.length} timed lines from YouTube Closed Captions (${selectedTrack.language.name})');
         return LyricsData(
           lines: lyricLines,
           isSynced: true,
@@ -461,7 +548,8 @@ class LrclibLyricsRepository implements LyricsRepository {
         );
       }
     } catch (e) {
-      debugPrint('[Lyrics] YouTube closed captions lookup failed for "${track.title}": $e');
+      debugPrint(
+          '[Lyrics] YouTube closed captions lookup failed for "${track.title}": $e');
     }
     return null;
   }
@@ -473,7 +561,9 @@ class LrclibLyricsRepository implements LyricsRepository {
     if (RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(track.id)) {
       return track.id;
     }
-    if (track is Track && track.sourceId != null && track.sourceId!.isNotEmpty) {
+    if (track is Track &&
+        track.sourceId != null &&
+        track.sourceId!.isNotEmpty) {
       return track.sourceId!.replaceFirst('youtube_', '').trim();
     }
     if (track.filePath.contains('v=')) {
@@ -517,18 +607,22 @@ class LrclibLyricsRepository implements LyricsRepository {
         // Reject if contains Kannada, Telugu, Devanagari, Malayalam, Bengali
         if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) return false; // Kannada
         if (RegExp(r'[\u0C00-\u0C7F]').hasMatch(text)) return false; // Telugu
-        if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return false; // Devanagari
-        if (RegExp(r'[\u0D00-\u0D7F]').hasMatch(text)) return false; // Malayalam
+        if (RegExp(r'[\u0900-\u097F]').hasMatch(text))
+          return false; // Devanagari
+        if (RegExp(r'[\u0D00-\u0D7F]').hasMatch(text))
+          return false; // Malayalam
         return true;
       case 'te': // Telugu
         if (RegExp(r'[\u0B80-\u0BFF]').hasMatch(text)) return false; // Tamil
         if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) return false; // Kannada
-        if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return false; // Devanagari
+        if (RegExp(r'[\u0900-\u097F]').hasMatch(text))
+          return false; // Devanagari
         return true;
       case 'kn': // Kannada
         if (RegExp(r'[\u0B80-\u0BFF]').hasMatch(text)) return false; // Tamil
         if (RegExp(r'[\u0C00-\u0C7F]').hasMatch(text)) return false; // Telugu
-        if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return false; // Devanagari
+        if (RegExp(r'[\u0900-\u097F]').hasMatch(text))
+          return false; // Devanagari
         return true;
       case 'hi': // Hindi / Devanagari
         if (RegExp(r'[\u0B80-\u0BFF]').hasMatch(text)) return false; // Tamil
@@ -551,12 +645,14 @@ class LrclibLyricsRepository implements LyricsRepository {
   }) async {
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       try {
-        final response = await _dio.get<dynamic>(url, queryParameters: queryParams);
+        final response =
+            await _dio.get<dynamic>(url, queryParameters: queryParams);
         return response;
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode;
         // Handle rate limiting (429) or temporary service unavailable (503)
-        if ((statusCode == 429 || statusCode == 503) && attempt < maxRetries - 1) {
+        if ((statusCode == 429 || statusCode == 503) &&
+            attempt < maxRetries - 1) {
           final delayMs = 350 * (attempt + 1);
           await Future<void>.delayed(Duration(milliseconds: delayMs));
           continue;
@@ -573,7 +669,9 @@ class LrclibLyricsRepository implements LyricsRepository {
   }
 
   String? _extractAlbum(MusicItem track) {
-    if (track is Track && track.albumName != null && track.albumName!.trim().isNotEmpty) {
+    if (track is Track &&
+        track.albumName != null &&
+        track.albumName!.trim().isNotEmpty) {
       return track.albumName!.trim();
     }
     if (track is MediaSong && track.album.trim().isNotEmpty) {

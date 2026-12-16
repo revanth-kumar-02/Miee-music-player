@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
+import '../../youtube/domain/song_language_classifier.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/models/track.dart';
 import '../../recommendations/domain/music_language_service.dart';
@@ -182,9 +183,13 @@ class QueryIntent {
 class _CanonicalSongSignature {
   final String normalizedTitle;
   final String normalizedArtist;
+  final String primaryArtist;
   final VersionType versionType;
   final String versionTag;
   final String language;
+  final LanguageCertainty languageCertainty;
+  final String normalizedAlbum;
+  final String? recordingMbid;
   final int durationSeconds;
   final String rawTitle;
   final String rawChannel;
@@ -193,9 +198,13 @@ class _CanonicalSongSignature {
   const _CanonicalSongSignature({
     required this.normalizedTitle,
     required this.normalizedArtist,
+    required this.primaryArtist,
     required this.versionType,
     required this.versionTag,
     this.language = 'Unknown',
+    this.languageCertainty = LanguageCertainty.unknown,
+    this.normalizedAlbum = '',
+    this.recordingMbid,
     required this.durationSeconds,
     required this.rawTitle,
     required this.rawChannel,
@@ -500,6 +509,7 @@ class SearchDeduplicator {
     final normalizedTitle =
         _normalizeBaseTitle(item.title, rawOrCleanTitle, rawOrCleanChannel);
     final normalizedArtist = _normalizeArtist(rawOrCleanChannel);
+    final primaryArtist = normalizePrimaryArtist(rawOrCleanChannel);
     final durSec = _parseDurationSeconds(item.duration);
     final isGeneric = _isGenericUploader(rawOrCleanChannel);
     final language = MusicLanguageService.detectLanguage(rawOrCleanTitle,
@@ -508,6 +518,7 @@ class SearchDeduplicator {
     return _CanonicalSongSignature(
       normalizedTitle: normalizedTitle,
       normalizedArtist: normalizedArtist,
+      primaryArtist: primaryArtist,
       versionType: versionInfo.type,
       versionTag: versionInfo.tag,
       language: language,
@@ -564,23 +575,51 @@ class SearchDeduplicator {
     final versionInfo = _extractVersion(rawOrCleanTitle, video.title);
     final normalizedTitle =
         _normalizeBaseTitle(video.title, rawOrCleanTitle, rawOrCleanChannel);
-    final normalizedArtist = _normalizeArtist(rawOrCleanChannel);
+    final artistSource = (video.canonicalArtist?.trim().isNotEmpty == true)
+        ? video.canonicalArtist!
+        : rawOrCleanChannel;
+    final normalizedArtist = _normalizeArtist(artistSource);
+    final primaryArtist = normalizePrimaryArtist(artistSource);
     final durSec = _parseDurationSeconds(video.duration);
     final isGeneric = _isGenericUploader(rawOrCleanChannel);
-    final language = MusicLanguageService.detectLanguage(rawOrCleanTitle,
-        artist: rawOrCleanChannel);
+    final langClass = SongLanguageClassifier.classifyVideoDetailed(video);
+    final language = (langClass.hasSupporting && langClass.language != null)
+        ? langClass.language!
+        : 'Unknown';
+    final normalizedAlbum = _sanitizeText(video.albumName ?? '');
+    final recMbid = (video.recordingMbid?.trim().isNotEmpty == true)
+        ? video.recordingMbid!.trim()
+        : (video.mbid?.trim().isNotEmpty == true ? video.mbid!.trim() : null);
 
     return _CanonicalSongSignature(
       normalizedTitle: normalizedTitle,
       normalizedArtist: normalizedArtist,
+      primaryArtist: primaryArtist,
       versionType: versionInfo.type,
       versionTag: versionInfo.tag,
       language: language,
+      languageCertainty: langClass.certainty,
+      normalizedAlbum: normalizedAlbum,
+      recordingMbid: recMbid,
       durationSeconds: durSec,
       rawTitle: rawOrCleanTitle,
       rawChannel: rawOrCleanChannel,
       isGenericUploader: isGeneric,
     );
+  }
+
+  /// Extracts normalized primary artist by stripping featured-artist credits
+  /// (`feat.`, `ft.`, `featuring`, `,`, `&`, `x`) so related official credits align.
+  static String normalizePrimaryArtist(String rawArtist) {
+    final cleaned = rawArtist.trim();
+    if (cleaned.isEmpty) return 'unknown_artist';
+    final primary = cleaned
+        .split(RegExp(
+            r'\s*(?:,|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b)\s*',
+            caseSensitive: false))
+        .first
+        .trim();
+    return _normalizeArtist(primary.isNotEmpty ? primary : cleaned);
   }
 
   /// Computes a canonical key: `canonical_title|canonical_artist|version_tag`
@@ -596,8 +635,23 @@ class SearchDeduplicator {
     if (a.versionTag != b.versionTag) return false;
 
     // 1b. Preserve explicit language variants: never merge distinct languages
-    // or collapse a known-language recording into an unknown/ambiguous one.
     if (a.language != b.language) {
+      return false;
+    }
+
+    // 1c. Preserve distinct recording MBIDs when both are known
+    if (a.recordingMbid != null &&
+        b.recordingMbid != null &&
+        a.recordingMbid != b.recordingMbid) {
+      return false;
+    }
+
+    // 1d. Preserve distinct albums/releases when both are explicitly present
+    if (a.normalizedAlbum.isNotEmpty &&
+        b.normalizedAlbum.isNotEmpty &&
+        a.normalizedAlbum != b.normalizedAlbum &&
+        !a.normalizedAlbum.contains(b.normalizedAlbum) &&
+        !b.normalizedAlbum.contains(a.normalizedAlbum)) {
       return false;
     }
 
@@ -606,54 +660,43 @@ class SearchDeduplicator {
         _titlesMatchSubstantially(a.normalizedTitle, b.normalizedTitle);
     if (!titlesMatch) return false;
 
-    // 3. If normalized artists match, it's definitely the same song
-    if (a.normalizedArtist == b.normalizedArtist) return true;
-
-    // 4. Check durations if available
+    // 3. Check duration compatibility (10s supporting threshold; never merge > 10s apart)
     final hasDurations = a.durationSeconds > 0 && b.durationSeconds > 0;
     final durDiff = (a.durationSeconds - b.durationSeconds).abs();
-
-    // 4b. When titles match substantially and version tags match:
-    // Fan uploads and re-uploads regularly trim musical intros or add end cards (durDiff up to 45s).
-    if (hasDurations && durDiff <= 45) {
-      if (a.isGenericUploader || b.isGenericUploader) return true;
-      final rawTitleA = a.rawTitle.toLowerCase();
-      final rawTitleB = b.rawTitle.toLowerCase();
-      if (a.normalizedArtist.isNotEmpty &&
-          rawTitleB.contains(a.normalizedArtist)) return true;
-      if (b.normalizedArtist.isNotEmpty &&
-          rawTitleA.contains(b.normalizedArtist)) return true;
-    }
-
-    // If durations differ by more than 45s, they are distinct recordings
-    if (hasDurations && durDiff > 45) {
+    if (hasDurations && durDiff > 10) {
       return false;
     }
 
-    // 5. If one or both uploaders is a generic channel / record label / fan distributor,
-    // and durations match within 20s, they are alternate uploads of the same underlying track
-    if (a.isGenericUploader || b.isGenericUploader) {
+    // 4. Matching recording MBID with compatible title/version/language
+    if (a.recordingMbid != null && a.recordingMbid == b.recordingMbid) {
       return true;
     }
 
-    // 6. Check if one artist is credited in the other's raw title or channel credits
+    // 5. Exact normalized artist or matching primary artist (e.g. "Artist" vs "Artist, Guest")
+    if (a.normalizedArtist == b.normalizedArtist) return true;
+    if (a.primaryArtist != 'unknown_artist' &&
+        a.primaryArtist == b.primaryArtist) {
+      return true;
+    }
+
+    // 6. Generic/label uploader when artist is credited in the other's title or channel
     final rawTitleA = a.rawTitle.toLowerCase();
     final rawTitleB = b.rawTitle.toLowerCase();
-    final artistA = a.normalizedArtist;
-    final artistB = b.normalizedArtist;
+    final artistA = a.primaryArtist;
+    final artistB = b.primaryArtist;
 
-    if (artistA.isNotEmpty && rawTitleB.contains(artistA)) return true;
-    if (artistB.isNotEmpty && rawTitleA.contains(artistB)) return true;
-
-    // 7. For film music with identical duration (within 5s) and identical titles:
-    // (e.g. composer credited on one upload vs singer credited on another)
-    if (hasDurations &&
-        durDiff <= 5 &&
-        a.normalizedTitle == b.normalizedTitle) {
-      return true;
+    if (a.isGenericUploader || b.isGenericUploader) {
+      if (artistA != 'unknown_artist' && rawTitleB.contains(artistA))
+        return true;
+      if (artistB != 'unknown_artist' && rawTitleA.contains(artistB))
+        return true;
+      if (!hasDurations || durDiff <= 10) return true;
     }
 
-    // Otherwise, conservatively preserve as different songs by different artists
+    if (artistA != 'unknown_artist' && rawTitleB.contains(artistA)) return true;
+    if (artistB != 'unknown_artist' && rawTitleA.contains(artistB)) return true;
+
+    // Never merge recordings solely because durations are close.
     return false;
   }
 

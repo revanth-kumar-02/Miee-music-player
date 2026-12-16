@@ -64,22 +64,32 @@ class YouTubeResultTile extends ConsumerWidget {
         currentTrackId != null && isSameTrackId(currentTrackId, video.id);
     final isPlaying = isCurrentTrack &&
         ref.watch(
-          playerControllerProvider.select(
-              (s) => s.status == PlaybackStatus.playing),
+          playerControllerProvider
+              .select((s) => s.status == PlaybackStatus.playing),
         );
     final isTrackLoading = ref.watch(
       playerControllerProvider.select((s) =>
           s.loadingTrackId != null &&
           isSameTrackId(s.loadingTrackId, video.id)),
     );
-    final languageClassification = SongLanguageClassifier.classifyVideoDetailed(video);
-    final detectedLanguage =
-        languageClassification.isKnown ? languageClassification.language : null;
+    final versionInfo = video.resolvedVersionInfo;
+    final languageClassification =
+        SongLanguageClassifier.classifyVideoDetailed(video);
+    final String? displayLanguage = languageClassification.hasSupporting
+        ? languageClassification.language
+        : (versionInfo.hasSupportingLanguage
+            ? versionInfo.expectedLanguage
+            : null);
+    final bool isLanguageKnown =
+        languageClassification.isKnown || versionInfo.isLanguageKnown;
+    final String? versionLabel =
+        versionInfo.hasReliableVersionLabel ? versionInfo.versionLabel : null;
 
     final c = context.colors;
 
     return Semantics(
-      label: 'YouTube video: ${video.displayTitle} by ${video.channelTitle}, duration ${video.duration}',
+      label:
+          'YouTube video: ${video.displayTitle} by ${video.channelTitle}, duration ${video.duration}',
       button: true,
       child: InkWell(
         onTap: isTrackLoading ? null : () => _handleTap(ref),
@@ -89,7 +99,9 @@ class YouTubeResultTile extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10.0),
-            color: isCurrentTrack ? c.accentPrimary.withValues(alpha: 0.12) : Colors.transparent,
+            color: isCurrentTrack
+                ? c.accentPrimary.withValues(alpha: 0.12)
+                : Colors.transparent,
           ),
           child: Row(
             children: [
@@ -131,7 +143,8 @@ class YouTubeResultTile extends ConsumerWidget {
                     bottom: 3.0,
                     right: 4.0,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5.0, vertical: 1.5),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(4.0),
@@ -160,7 +173,8 @@ class YouTubeResultTile extends ConsumerWidget {
                       video.displayTitle,
                       style: AppTypography.bodyMedium.copyWith(
                         color: isCurrentTrack ? c.accentTint : c.textPrimary,
-                        fontWeight: isCurrentTrack ? FontWeight.w700 : FontWeight.w600,
+                        fontWeight:
+                            isCurrentTrack ? FontWeight.w700 : FontWeight.w600,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -168,22 +182,59 @@ class YouTubeResultTile extends ConsumerWidget {
                     const SizedBox(height: 3.0),
                     Row(
                       children: [
-                        if (detectedLanguage != null) ...[
+                        if (displayLanguage != null) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6.0,
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: c.accentSubtleBg,
+                              color: isLanguageKnown
+                                  ? c.accentSubtleBg
+                                  : c.surfaceInput,
                               borderRadius: BorderRadius.circular(4.0),
+                              border: isLanguageKnown
+                                  ? null
+                                  : Border.all(
+                                      color: c.borderSubtle,
+                                      width: 0.8,
+                                    ),
                             ),
                             child: Text(
-                              detectedLanguage,
+                              displayLanguage,
                               style: AppTypography.labelSmall.copyWith(
-                                color: c.accentTint,
+                                color: isLanguageKnown
+                                    ? c.accentTint
+                                    : c.textSecondary,
                                 fontSize: 10.0,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: isLanguageKnown
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6.0),
+                        ],
+                        if (versionLabel != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6.0,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.surfaceInput,
+                              borderRadius: BorderRadius.circular(4.0),
+                              border: Border.all(
+                                color: c.borderSubtle,
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              versionLabel,
+                              style: AppTypography.labelSmall.copyWith(
+                                color: c.textSecondary,
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -214,12 +265,17 @@ class YouTubeResultTile extends ConsumerWidget {
                         height: 22.0,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.2,
-                          valueColor: AlwaysStoppedAnimation<Color>(c.accentTint),
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(c.accentTint),
                         ),
                       )
                     : Icon(
-                        isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                        color: isCurrentTrack ? c.accentTint : c.textSecondary.withValues(alpha: 0.6),
+                        isPlaying
+                            ? Icons.pause_circle_filled_rounded
+                            : Icons.play_circle_fill_rounded,
+                        color: isCurrentTrack
+                            ? c.accentTint
+                            : c.textSecondary.withValues(alpha: 0.6),
                         size: 28.0,
                       ),
                 onPressed: isTrackLoading
@@ -236,7 +292,8 @@ class YouTubeResultTile extends ConsumerWidget {
                         }
                       },
                 splashRadius: 20.0,
-                tooltip: isTrackLoading ? 'Loading' : (isPlaying ? 'Pause' : 'Play'),
+                tooltip:
+                    isTrackLoading ? 'Loading' : (isPlaying ? 'Pause' : 'Play'),
               ),
 
               // 4. Options Menu trigger

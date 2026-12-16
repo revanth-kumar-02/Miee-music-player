@@ -237,7 +237,9 @@ class PlaybackSourceResolver {
     );
     final resolvedExpectedLang = expectedLanguage?.trim().isNotEmpty == true
         ? expectedLanguage!.trim()
-        : (langClassification.hasSupporting ? langClassification.language : null);
+        : (langClassification.hasSupporting
+            ? langClassification.language
+            : null);
 
     final targetSec = _parseTargetDurationSeconds(
       durationStr: durationStr,
@@ -262,6 +264,7 @@ class PlaybackSourceResolver {
         cleanTitle: cleanTitle,
         cleanArtist: cleanArtist,
         album: cleanAlbum,
+        expectedLanguage: resolvedExpectedLang,
         rawCandidateTitle: cached.rawTitle ?? cached.title,
         rawCandidateChannel: cached.rawChannelTitle ?? cached.channelTitle,
       );
@@ -584,14 +587,40 @@ class PlaybackSourceResolver {
 
     // Final evaluation over all accumulated candidates across all executed queries
     if (bestOverall != null && isValidYouTubeVideoId(bestOverall.video.id)) {
-      if (expectedLanguage != null && !bestOverall.hasLanguageCorroboration) {
+      final isUncorroborated =
+          expectedLanguage != null && !bestOverall.hasLanguageCorroboration;
+      if (isUncorroborated) {
         debugPrint(
             '[PlaybackSourceResolver] Fallback to uncertain candidate (no language-corroborated match found for "$expectedLanguage"): "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score}');
       } else {
         debugPrint(
             '[PlaybackSourceResolver] SELECTED: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score} (titleScore: ${bestOverall.titleScore}, langConf: ${bestOverall.languageConfidence.name})');
       }
-      return bestOverall.video;
+
+      final baseVideo = bestOverall.video;
+      final baseInfo = baseVideo.resolvedVersionInfo;
+      final effectiveCertainty = isUncorroborated
+          ? LanguageCertainty.unknown
+          : (bestOverall.languageConfidence ==
+                  CandidateLanguageConfidence.verifiedMatch
+              ? LanguageCertainty.known
+              : (bestOverall.languageConfidence ==
+                      CandidateLanguageConfidence.supporting
+                  ? LanguageCertainty.supporting
+                  : baseInfo.languageCertainty));
+      final effectiveLang = isUncorroborated
+          ? null
+          : (expectedLanguage ?? baseInfo.expectedLanguage);
+
+      return baseVideo.copyWith(
+        albumName: baseVideo.albumName ?? album,
+        versionInfo: baseInfo.copyWith(
+          expectedLanguage: effectiveLang,
+          languageCertainty: effectiveCertainty,
+          albumName: baseVideo.albumName ?? album,
+          sourceVideoId: baseVideo.id,
+        ),
+      );
     }
 
     debugPrint(
@@ -1005,6 +1034,7 @@ class PlaybackSourceResolver {
       cleanTitle: cleanTitle,
       cleanArtist: cleanArtist,
       album: album,
+      expectedLanguage: expectedLanguage,
       rawCandidateTitle: rawCandTitle,
       rawCandidateChannel: rawCandChannel,
     );
@@ -1034,7 +1064,8 @@ class PlaybackSourceResolver {
     }
 
     // Independent language confidence scoring
-    final targetLangClassification = SongLanguageClassifier.classifyTextDetailed(
+    final targetLangClassification =
+        SongLanguageClassifier.classifyTextDetailed(
       title: cleanTitle,
       artistHint: cleanArtist,
       albumName: album,
@@ -1047,7 +1078,8 @@ class PlaybackSourceResolver {
 
     var languageConfidence = CandidateLanguageConfidence.uncertain;
     if (effectiveExpectedLang != null) {
-      final candLangClass = SongLanguageClassifier.classifyVideoDetailed(candidate);
+      final candLangClass =
+          SongLanguageClassifier.classifyVideoDetailed(candidate);
       if (candLangClass.hasSupporting) {
         if (candLangClass.language!.toLowerCase() ==
             effectiveExpectedLang.toLowerCase()) {
@@ -1083,6 +1115,7 @@ class PlaybackSourceResolver {
     required String cleanTitle,
     required String cleanArtist,
     String? album,
+    String? expectedLanguage,
     required String rawCandidateTitle,
     required String rawCandidateChannel,
   }) {
@@ -1101,6 +1134,9 @@ class PlaybackSourceResolver {
     ];
 
     final requestedLangs = <String>{};
+    if (expectedLanguage != null && expectedLanguage.trim().isNotEmpty) {
+      requestedLangs.add(expectedLanguage.trim().toLowerCase());
+    }
     for (final lang in languages) {
       if (RegExp('\\b$lang\\b', caseSensitive: false).hasMatch(targetContext)) {
         requestedLangs.add(lang);
@@ -1205,7 +1241,8 @@ class PlaybackSourceResolver {
       // Check how many non-packaging extra words candidate introduces
       final extraTokens = candTokenSet
           .where((t) =>
-              !expandedTargetTokens.any((wt) => _tokensPhoneticallyMatch(wt, t)) &&
+              !expandedTargetTokens
+                  .any((wt) => _tokensPhoneticallyMatch(wt, t)) &&
               !_packagingDescriptors.contains(t) &&
               !_glueStopWords.contains(t))
           .toList();
@@ -1252,8 +1289,8 @@ class PlaybackSourceResolver {
         ? _tokenizeTitle(extractCoreTitle(album)).toSet()
         : const <String>{};
     final isSingleNamedAfterTrack = albumTokens.isNotEmpty &&
-        targetTokenSet.every((t) =>
-            albumTokens.any((a) => _tokensPhoneticallyMatch(t, a)));
+        targetTokenSet.every(
+            (t) => albumTokens.any((a) => _tokensPhoneticallyMatch(t, a)));
     final artistTokens = _tokenizeTitle(cleanArtist).toSet();
 
     final nonAlbumNonGlueMatched = matchedTokens.where((t) =>
@@ -1563,9 +1600,10 @@ class PlaybackSourceResolver {
         .toLowerCase()
         .replaceAll(RegExp(r"['’`]+"), '')
         .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
-    final langPart = (expectedLanguage != null && expectedLanguage.trim().isNotEmpty)
-        ? '_lang_${sanitize(expectedLanguage)}'
-        : '';
+    final langPart =
+        (expectedLanguage != null && expectedLanguage.trim().isNotEmpty)
+            ? '_lang_${sanitize(expectedLanguage)}'
+            : '';
     final albumPart = (album != null && album.trim().isNotEmpty)
         ? '_alb_${sanitize(extractCoreTitle(album))}'
         : '';
