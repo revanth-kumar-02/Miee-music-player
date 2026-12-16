@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:Miee/app/theme/app_colors.dart';
 import 'package:Miee/app/theme/app_theme.dart';
@@ -17,6 +18,8 @@ void main() {
   late Directory tempDir;
 
   setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
     tempDir = await Directory.systemTemp.createTemp('miee_theme_test_');
     Hive.init(tempDir.path);
   });
@@ -106,7 +109,7 @@ void main() {
   });
 
   group('Midnight Obsidian Dark Theme & Light Theme tokens', () {
-    test('AppTheme.darkTheme uses Midnight Obsidian palette and #214ED6 cobalt', () {
+    testWidgets('AppTheme.darkTheme uses Midnight Obsidian palette and #214ED6 cobalt', (tester) async {
       final dark = AppTheme.darkTheme;
       final tokens = dark.extension<MieeSemanticColors>()!;
 
@@ -126,7 +129,7 @@ void main() {
       expect(tokens.error, const Color(0xFFF87171));
     });
 
-    test('AppTheme.theme preserves existing Light Mode tokens', () {
+    testWidgets('AppTheme.theme preserves existing Light Mode tokens', (tester) async {
       final light = AppTheme.theme;
       final tokens = light.extension<MieeSemanticColors>()!;
 
@@ -192,12 +195,12 @@ void main() {
 
     testWidgets('shared widgets render cleanly in both Light and Dark themes',
         (tester) async {
-      final sampleTrack = Track(
+      const sampleTrack = Track(
         id: 't1',
         title: 'Midnight Melody',
         artist: 'Anirudh Ravichander',
-        album: 'Miee Sessions',
-        durationMs: 210000,
+        duration: '3:30',
+        imageUrl: '',
         filePath: '',
       );
 
