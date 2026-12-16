@@ -8,6 +8,7 @@ import '../../../../app/theme/app_typography.dart';
 import '../../../../core/audio/playback_state.dart';
 import '../../../../core/audio/providers.dart';
 import '../../../artwork/presentation/miee_artwork_image.dart';
+import '../../domain/song_language_classifier.dart';
 import '../../domain/youtube_model.dart';
 import 'youtube_options_menu.dart';
 
@@ -71,6 +72,7 @@ class YouTubeResultTile extends ConsumerWidget {
           s.loadingTrackId != null &&
           isSameTrackId(s.loadingTrackId, video.id)),
     );
+    final detectedLanguage = SongLanguageClassifier.classifyVideo(video);
 
     return Semantics(
       label: 'YouTube video: ${video.displayTitle} by ${video.channelTitle}, duration ${video.duration}',
@@ -162,6 +164,28 @@ class YouTubeResultTile extends ConsumerWidget {
                     const SizedBox(height: 3.0),
                     Row(
                       children: [
+                        if (detectedLanguage != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6.0,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF214ED6)
+                                  .withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(4.0),
+                            ),
+                            child: Text(
+                              detectedLanguage,
+                              style: AppTypography.labelSmall.copyWith(
+                                color: const Color(0xFF214ED6),
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6.0),
+                        ],
                         Expanded(
                           child: Text(
                             '${video.channelTitle}${video.viewCount.isNotEmpty ? ' · ${video.viewCount}' : ''}',

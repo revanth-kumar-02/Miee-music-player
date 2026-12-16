@@ -28,6 +28,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
   final Map<int, GlobalKey> _lineKeys = {};
   int _currentLineIndex = -1;
   String? _lastTrackId;
+  int _syncOffsetMs = 0;
 
   @override
   void dispose() {
@@ -77,6 +78,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
     if (_lastTrackId != activeTrack.id) {
       _lastTrackId = activeTrack.id;
       _currentLineIndex = -1;
+      _syncOffsetMs = 0;
       _lineKeys.clear();
     }
 
@@ -90,11 +92,13 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
         }
 
         final isSynced = lyricsData.isSynced;
+        final adjustedPosition =
+            currentPosition + Duration(milliseconds: _syncOffsetMs);
         int activeIndex = -1;
 
         if (isSynced) {
           for (int i = 0; i < lyricsData.length; i++) {
-            if (currentPosition >= lyricsData[i].time) {
+            if (adjustedPosition >= lyricsData[i].time) {
               activeIndex = i;
             } else {
               break;
@@ -145,6 +149,65 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                           color: AppColors.mutedMauve,
                         ),
                       ),
+                      if (isSynced)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              onTap: () => setState(() => _syncOffsetMs -= 500),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 3),
+                                child: Text(
+                                  '-0.5s',
+                                  style: AppTypography.labelSmall.copyWith(
+                                    color: AppColors.cocoaPlum,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _syncOffsetMs != 0
+                                  ? () => setState(() => _syncOffsetMs = 0)
+                                  : null,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  _syncOffsetMs == 0
+                                      ? 'Sync'
+                                      : '${_syncOffsetMs > 0 ? '+' : ''}${(_syncOffsetMs / 1000).toStringAsFixed(1)}s',
+                                  style: AppTypography.labelSmall.copyWith(
+                                    color: _syncOffsetMs == 0
+                                        ? AppColors.mutedMauve
+                                        : const Color(0xFF214ED6),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => setState(() => _syncOffsetMs += 500),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 3),
+                                child: Text(
+                                  '+0.5s',
+                                  style: AppTypography.labelSmall.copyWith(
+                                    color: AppColors.cocoaPlum,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       IconButton(
                         icon: const Icon(Icons.close),
                         color: AppColors.cocoaPlum,

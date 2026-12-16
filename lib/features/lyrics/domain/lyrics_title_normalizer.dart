@@ -39,6 +39,16 @@ class LyricsTitleNormalizer {
     caseSensitive: false,
   );
 
+  static final RegExp _trailingLanguageRegex = RegExp(
+    r'(?:\s*[-–—|]\s*|\s+)(tamil|telugu|hindi|malayalam|kannada|punjabi|bengali|marathi|english)\s+(?:version|dubbed|dub|song)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _fromClauseRegex = RegExp(
+    r'[\(\[\{]\s*from\s+["\x27\u2018\u201C]?[^\)\]\}]*[\)\]\}]',
+    caseSensitive: false,
+  );
+
   /// Key version modifiers that alter the actual recording/lyrics composition.
   static const List<String> versionModifiers = [
     'reprise',
@@ -60,7 +70,18 @@ class LyricsTitleNormalizer {
     if (match != null) {
       return match.group(1)?.toLowerCase();
     }
+    final trailing = _trailingLanguageRegex.firstMatch(title);
+    if (trailing != null) {
+      return trailing.group(1)?.toLowerCase();
+    }
     return null;
+  }
+
+  /// Strips `(From "...")` / `[From '...']` movie/album tags for clean studio lookup.
+  static String stripFromClause(String title) {
+    if (title.isEmpty) return title;
+    final stripped = title.replaceAll(_fromClauseRegex, ' ');
+    return normalizeWhitespace(_cleanDanglingClauses(stripped));
   }
 
   /// Detects whether the title contains a specific version modifier (e.g. "reprise").

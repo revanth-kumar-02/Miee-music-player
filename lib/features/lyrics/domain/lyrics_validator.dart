@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../youtube/domain/song_language_classifier.dart';
 import 'indic_transliterator.dart';
 import 'lyrics_title_normalizer.dart';
 
@@ -159,14 +160,45 @@ class LyricsValidator {
       // Candidate not explicitly tagged, neutral
       languageScore = 0.9;
     } else if (queryLang == null && candLang != null) {
-      // Candidate has specific language tag while query did not specify
-      // If candidate is Hindi and query artist is confirmed Tamil composer (or vice versa), veto
-      final qArtists = LyricsTitleNormalizer.splitArtists(queryArtistName).map((a) => a.toLowerCase()).toSet();
-      if (candLang == 'hindi' && (qArtists.contains('sai abhyankkar') || qArtists.contains('anirudh ravichander') || qArtists.contains('dhanush') || qArtists.contains('yuvan shankar raja'))) {
-        return const LyricsMatchResult(
+      // Candidate has a specific language tag while query did not specify one.
+      // Infer expected language(s) from canonical artist metadata and veto
+      // any conflicting dubbed language tag (e.g. Telugu/Hindi/Malayalam/Kannada
+      // for a Tamil-only artist).
+      final canonicalLangs =
+          SongLanguageClassifier.canonicalLanguagesForArtist(queryArtistName)
+              .map((l) => l.toLowerCase())
+              .toSet();
+      if (canonicalLangs.isNotEmpty && !canonicalLangs.contains(candLang)) {
+        return LyricsMatchResult(
           isValid: false,
           confidence: 0.0,
-          reason: 'Language conflict: candidate tagged with [Hindi] but query is Tamil composer',
+          reason:
+              'Language conflict: candidate tagged [$candLang], not in artist canonical languages $canonicalLangs',
+          languageScore: 0.0,
+        );
+      }
+
+      final qArtists = LyricsTitleNormalizer.splitArtists(queryArtistName)
+          .map((a) => a.toLowerCase())
+          .toSet();
+      const tamilOnlyComposers = {
+        'sai abhyankkar',
+        'yuvan shankar raja',
+        'harris jayaraj',
+        'hiphop tamizha',
+        'vijay antony',
+        'g. v. prakash kumar',
+        'd. imman',
+        'sean roldan',
+      };
+      const dubbedLangs = {'hindi', 'telugu', 'malayalam', 'kannada'};
+      if (dubbedLangs.contains(candLang) &&
+          qArtists.any(tamilOnlyComposers.contains)) {
+        return LyricsMatchResult(
+          isValid: false,
+          confidence: 0.0,
+          reason:
+              'Language conflict: candidate tagged [$candLang] for Tamil composer',
           languageScore: 0.0,
         );
       }

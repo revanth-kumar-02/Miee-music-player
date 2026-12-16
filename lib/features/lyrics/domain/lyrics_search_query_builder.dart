@@ -128,12 +128,22 @@ class LyricsSearchQueryBuilder {
       ));
     }
 
-    // If title contained fluff/tags (e.g. "Lyrical", "(Tamil)"), prioritize canonical normalized title first
+    // If title contained fluff/tags (e.g. "Lyrical", "(Tamil)", "(From \"...\")"), prioritize canonical normalized title first
     final normalizedTitle = LyricsTitleNormalizer.normalize(title);
+    final studioTitle = LyricsTitleNormalizer.stripFromClause(normalizedTitle);
     final rawTrimmedTitle = LyricsTitleNormalizer.normalizeWhitespace(title);
 
+    if (studioTitle.isNotEmpty &&
+        studioTitle != normalizedTitle &&
+        primaryArtist.isNotEmpty) {
+      addCandidate(studioTitle, primaryArtist, 'Stage 1a: Studio title (stripped From) + primary artist');
+      if (cleanArtist != primaryArtist) {
+        addCandidate(studioTitle, cleanArtist, 'Stage 1a2: Studio title + composite artist');
+      }
+    }
+
     if (normalizedTitle != rawTrimmedTitle && primaryArtist.isNotEmpty) {
-      addCandidate(normalizedTitle, primaryArtist, 'Stage 1a: Normalized title + primary artist');
+      addCandidate(normalizedTitle, primaryArtist, 'Stage 1b: Normalized title + primary artist');
     }
 
     // Stage 1: Exact original title + composite artist
