@@ -1,6 +1,7 @@
 import 'package:Miee/features/lyrics/data/lyrics_repository.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_search_query_builder.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_validator.dart';
+import 'package:Miee/features/search/data/playback_source_resolver.dart';
 import 'package:Miee/features/youtube/domain/song_language_classifier.dart';
 import 'package:Miee/features/youtube/domain/youtube_model.dart';
 import 'package:Miee/shared/models/track.dart';
@@ -176,6 +177,48 @@ void main() {
       expect(result.isEmpty, isFalse);
       expect(result.isSynced, isFalse);
       expect(result.lines.first.text, equals('Alaakaa Loova line one'));
+    });
+  });
+
+  group('PlaybackSourceResolver unrequested dub veto', () {
+    test('penalizes "- Hindi)" dubbed YouTube upload for Tamil track', () {
+      final resolver = PlaybackSourceResolver();
+      const hindiCandidate = YouTubeVideo(
+        id: '5weVphsWJ-A',
+        title: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
+        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
+        channelTitle: 'Sai Abhyankkar - Topic',
+        rawChannelTitle: 'Sai Abhyankkar - Topic',
+        thumbnailUrl: '',
+        duration: '3:30',
+        viewCount: '',
+      );
+      const tamilCandidate = YouTubeVideo(
+        id: 'tamil_id_12',
+        title: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        channelTitle: 'Sai Abhyankkar - Topic',
+        rawChannelTitle: 'Sai Abhyankkar - Topic',
+        thumbnailUrl: '',
+        duration: '3:30',
+        viewCount: '',
+      );
+
+      final hindiScore = resolver.evaluateCandidateInternal(
+        candidate: hindiCandidate,
+        cleanTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        cleanArtist: 'Sai Abhyankkar & Rokesh',
+        targetDurationSec: 210,
+      );
+      final tamilScore = resolver.evaluateCandidateInternal(
+        candidate: tamilCandidate,
+        cleanTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        cleanArtist: 'Sai Abhyankkar & Rokesh',
+        targetDurationSec: 210,
+      );
+
+      expect(tamilScore.score, greaterThan(hindiScore.score));
+      expect(hindiScore.score, lessThan(0));
     });
   });
 }

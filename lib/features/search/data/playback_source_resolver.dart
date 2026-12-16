@@ -926,7 +926,7 @@ class PlaybackSourceResolver {
       rawCandidateChannel: rawCandChannel,
     );
     if (explicitLanguageConflict) {
-      score -= 180;
+      return const CandidateScore(score: -1000, titleScore: -100);
     }
 
     // Require either artist or channel or title alignment when no label channel verified
@@ -979,7 +979,7 @@ class PlaybackSourceResolver {
       if (requestedLangs.contains(lang)) continue;
 
       final isBracketedOrDub = RegExp(
-        '(\\[\\s*$lang\\b|\\(\\s*$lang\\b|\\b$lang\\s+(?:version|ver|dub|dubbed|song|audio|video)\\b|[\\-\\–\\|]\\s*$lang\\s*\$)',
+        '(\\[\\s*$lang\\b|\\(\\s*$lang\\b|\\b$lang\\s+(?:version|ver|dub|dubbed|song|audio|video)\\b|[\\-\\–\\—\\|]\\s*$lang\\b)',
         caseSensitive: false,
       ).hasMatch(candLower);
       if (isBracketedOrDub) {
