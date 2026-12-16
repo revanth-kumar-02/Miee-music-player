@@ -27,7 +27,7 @@ class YouTubeResultTile extends ConsumerWidget {
   void _showOptions(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceElevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
@@ -76,6 +76,8 @@ class YouTubeResultTile extends ConsumerWidget {
     final detectedLanguage =
         languageClassification.isKnown ? languageClassification.language : null;
 
+    final c = context.colors;
+
     return Semantics(
       label: 'YouTube video: ${video.displayTitle} by ${video.channelTitle}, duration ${video.duration}',
       button: true,
@@ -87,7 +89,7 @@ class YouTubeResultTile extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10.0),
-            color: isCurrentTrack ? AppColors.dustyRose.withValues(alpha: 0.08) : Colors.transparent,
+            color: isCurrentTrack ? c.accentPrimary.withValues(alpha: 0.12) : Colors.transparent,
           ),
           child: Row(
             children: [
@@ -105,8 +107,8 @@ class YouTubeResultTile extends ConsumerWidget {
                     errorWidget: Container(
                       width: 80.0,
                       height: 56.0,
-                      color: AppColors.softClay,
-                      child: const Icon(Icons.music_note, color: AppColors.cocoaPlum),
+                      color: c.surfaceInput,
+                      child: Icon(Icons.music_note, color: c.textPrimary),
                     ),
                   ),
                   if (isPlaying)
@@ -114,13 +116,13 @@ class YouTubeResultTile extends ConsumerWidget {
                       width: 80.0,
                       height: 56.0,
                       decoration: BoxDecoration(
-                        color: AppColors.cocoaPlum.withValues(alpha: 0.45),
+                        color: Colors.black.withValues(alpha: 0.45),
                         borderRadius: AppRadius.radiusMd,
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           Icons.equalizer_rounded,
-                          color: AppColors.dustyRose,
+                          color: c.accentTint,
                           size: 24.0,
                         ),
                       ),
@@ -131,13 +133,13 @@ class YouTubeResultTile extends ConsumerWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 1.5),
                       decoration: BoxDecoration(
-                        color: AppColors.cocoaPlum.withValues(alpha: 0.85),
+                        color: Colors.black.withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(4.0),
                       ),
                       child: Text(
                         video.duration,
                         style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.vanillaCream,
+                          color: Colors.white,
                           fontSize: 10.0,
                           fontWeight: FontWeight.w600,
                         ),
@@ -157,7 +159,7 @@ class YouTubeResultTile extends ConsumerWidget {
                     Text(
                       video.displayTitle,
                       style: AppTypography.bodyMedium.copyWith(
-                        color: isCurrentTrack ? AppColors.dustyRose : AppColors.cocoaPlum,
+                        color: isCurrentTrack ? c.accentTint : c.textPrimary,
                         fontWeight: isCurrentTrack ? FontWeight.w700 : FontWeight.w600,
                       ),
                       maxLines: 1,
@@ -173,14 +175,13 @@ class YouTubeResultTile extends ConsumerWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF214ED6)
-                                  .withValues(alpha: 0.10),
+                              color: c.accentSubtleBg,
                               borderRadius: BorderRadius.circular(4.0),
                             ),
                             child: Text(
                               detectedLanguage,
                               style: AppTypography.labelSmall.copyWith(
-                                color: const Color(0xFF214ED6),
+                                color: c.accentTint,
                                 fontSize: 10.0,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -192,7 +193,7 @@ class YouTubeResultTile extends ConsumerWidget {
                           child: Text(
                             '${video.channelTitle}${video.viewCount.isNotEmpty ? ' · ${video.viewCount}' : ''}',
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.mutedMauve,
+                              color: c.textSecondary,
                               fontSize: 11.5,
                             ),
                             maxLines: 1,
@@ -208,17 +209,17 @@ class YouTubeResultTile extends ConsumerWidget {
               // 3. Clear Play Action Button
               IconButton(
                 icon: isTrackLoading
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 22.0,
                         height: 22.0,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.2,
-                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.dustyRose),
+                          valueColor: AlwaysStoppedAnimation<Color>(c.accentTint),
                         ),
                       )
                     : Icon(
                         isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                        color: isCurrentTrack ? AppColors.dustyRose : AppColors.mutedMauve.withValues(alpha: 0.6),
+                        color: isCurrentTrack ? c.accentTint : c.textSecondary.withValues(alpha: 0.6),
                         size: 28.0,
                       ),
                 onPressed: isTrackLoading
@@ -241,7 +242,7 @@ class YouTubeResultTile extends ConsumerWidget {
               // 4. Options Menu trigger
               IconButton(
                 icon: const Icon(Icons.more_vert, size: 20.0),
-                color: AppColors.mutedMauve,
+                color: c.textSecondary,
                 onPressed: () => _showOptions(context),
                 splashRadius: 20.0,
               ),

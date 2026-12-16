@@ -80,17 +80,10 @@ class SongTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final surfaceBg =
-        context.findAncestorWidgetOfExactType<Scaffold>()?.backgroundColor ??
-            theme.scaffoldBackgroundColor;
-    final isDark = surfaceBg.computeLuminance() < 0.5;
-    final textPrimary =
-        isDark ? const Color(0xFFECE7E2) : AppColors.onSurface;
-    final textMuted =
-        isDark ? const Color(0xFF9E9793) : AppColors.onSurfaceVariant;
-    final accentColor =
-        isDark ? const Color(0xFFFF385C) : AppColors.primary;
+    final c = context.colors;
+    final textPrimary = c.textPrimary;
+    final textMuted = c.textSecondary;
+    final accentColor = c.accentTint;
     final effectiveMusicItem = musicItem;
     final rawUrl = imageUrl;
     final effectiveImageUrl = (rawUrl != null && rawUrl.isNotEmpty)

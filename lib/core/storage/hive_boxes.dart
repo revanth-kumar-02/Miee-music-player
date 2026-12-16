@@ -63,4 +63,5 @@ abstract class PreferenceKeys {
   static const String lockScreenControlsEnabled = 'lock_screen_controls_enabled';
   static const String lastSyncTimestamp = 'last_sync_timestamp';
   static const String hasSeenWelcome = 'has_seen_welcome';
+  static const String themeMode = 'theme_mode';
 }

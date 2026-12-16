@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/theme_provider.dart';
 import '../../library/providers/library_providers.dart';
 import '../../media/providers/media_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -405,12 +406,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       },
       child: Scaffold(
         extendBody: true,
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: context.colors.backgroundPrimary,
         appBar: AppHeader(
           title: 'Settings',
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded,
-                color: AppColors.cocoaPlum),
+            icon: Icon(Icons.arrow_back_rounded,
+                color: context.colors.textPrimary),
             tooltip: 'Back',
             onPressed: () {
               if (context.canPop()) {
@@ -447,26 +448,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           isAuthenticated: isUserAuthenticated,
                         ),
                         if (!isUserAuthenticated) ...[
-                          const Divider(height: 1, color: AppColors.oatBeige),
+                          Divider(height: 1),
                           ListTile(
-                            leading: const Icon(Icons.login_rounded,
-                                color: AppColors.cocoaPlum),
-                            title: const Text(
+                            leading: Icon(Icons.login_rounded,
+                                color: context.colors.textPrimary),
+                            title: Text(
                               'Sign In or Register',
                               style: TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.cocoaPlum),
+                                  color: context.colors.textPrimary),
                             ),
-                            subtitle: const Text(
+                            subtitle: Text(
                               'Sync favorites and playlists across all your devices',
-                              style: TextStyle(color: AppColors.mutedMauve),
+                              style: TextStyle(color: context.colors.textSecondary),
                             ),
-                            trailing: const Icon(Icons.chevron_right,
-                                color: AppColors.mutedMauve),
+                            trailing: Icon(Icons.chevron_right,
+                                color: context.colors.textSecondary),
                             onTap: () => context.push('/login'),
                           ),
                         ] else ...[
-                          const Divider(height: 1, color: AppColors.oatBeige),
+                          const Divider(height: 1),
                           ListTile(
                             leading: const Icon(Icons.logout_rounded,
                                 color: Colors.redAccent),
@@ -479,7 +480,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             subtitle: Text(
                               'Signed in as ${authUser?.email}',
                               style:
-                                  const TextStyle(color: AppColors.mutedMauve),
+                                  TextStyle(color: context.colors.textSecondary),
                             ),
                             onTap: () => _confirmSignOut(context),
                           ),
@@ -492,13 +493,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildSectionCard(
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.mic_external_on_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.mic_external_on_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Favourite Artists',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
                             selectedArtists.isNotEmpty
@@ -508,10 +509,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                             'Unknown Artist'
                                     ? 'Primary: ${profile.favoriteArtist}'
                                     : 'Select artists to tailor your recommendations'),
-                            style: const TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () => context.push('/favourite-artists'),
                         ),
                         if (selectedArtists.isNotEmpty)
@@ -525,16 +526,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 return Chip(
                                   label: Text(
                                     artist.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.0,
                                       fontWeight: FontWeight.w500,
-                                      color: AppColors.cocoaPlum,
+                                      color: context.colors.textPrimary,
                                     ),
                                   ),
-                                  backgroundColor: AppColors.surfaceContainer,
+                                  backgroundColor: context.colors.surfaceInput,
                                   side: BorderSide(
                                       color:
-                                          AppColors.oatBeige.withOpacity(0.8)),
+                                          context.colors.borderSubtle.withOpacity(0.8)),
                                   visualDensity: VisualDensity.compact,
                                   materialTapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
@@ -544,15 +545,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               }).toList(),
                             ),
                           ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
+                        _buildAppearanceTile(context),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.tune_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.tune_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Preferred Playback Source',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
                             settings.preferredSource == 'preferLocal'
@@ -560,19 +563,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 : settings.preferredSource == 'preferYouTube'
                                     ? 'Prefer YouTube Music'
                                     : 'Ask Every Time',
-                            style: const TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: DropdownButton<String>(
                             value: settings.preferredSource,
                             underline: const SizedBox(),
-                            dropdownColor: Colors.white,
-                            style: const TextStyle(
-                              color: AppColors.cocoaPlum,
+                            dropdownColor: context.colors.surfaceElevated,
+                            style: TextStyle(
+                              color: context.colors.textPrimary,
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
-                            icon: const Icon(Icons.arrow_drop_down,
-                                color: AppColors.cocoaPlum),
+                            icon: Icon(Icons.arrow_drop_down,
+                                color: context.colors.textPrimary),
                             items: const [
                               DropdownMenuItem(
                                   value: 'preferLocal',
@@ -598,24 +601,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildSectionCard(
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.sync_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.sync_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Rescan Music Library',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: settings.lastScanTime != null
                               ? Text('Last scanned: ${settings.lastScanTime}',
-                                  style: const TextStyle(
-                                      color: AppColors.mutedMauve))
-                              : const Text(
+                                  style: TextStyle(
+                                      color: context.colors.textSecondary))
+                              : Text(
                                   'Scan directories for offline audio files',
                                   style:
-                                      TextStyle(color: AppColors.mutedMauve)),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                                      TextStyle(color: context.colors.textSecondary)),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () async {
                             if (_isRefreshingMetadata ||
                                 ref.read(loadingStateProvider)) return;
@@ -641,19 +644,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             }
                           },
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.refresh_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.refresh_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Refresh Metadata',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Reload tags and local file information',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: _isRefreshingMetadata
                               ? const SizedBox(
@@ -661,14 +664,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   height: 18.0,
                                   child: CircularProgressIndicator(
                                       strokeWidth: 2.0,
-                                      color: AppColors.dustyRose),
+                                      color: context.colors.accentTint),
                                 )
-                              : const Icon(Icons.chevron_right,
-                                  color: AppColors.mutedMauve),
+                              : Icon(Icons.chevron_right,
+                                  color: context.colors.textSecondary),
                           onTap:
                               _isRefreshingMetadata ? null : _refreshMetadata,
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        const Divider(height: 1),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                               vertical: 14.0, horizontal: 16.0),
@@ -687,10 +690,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         if (!kIsWeb &&
                             Platform.isAndroid &&
                             _permissionStatus != PermissionStatus.granted) ...[
-                          const Divider(height: 1, color: AppColors.oatBeige),
+                          Divider(height: 1),
                           ListTile(
-                            leading: const Icon(Icons.folder_shared_outlined,
-                                color: AppColors.dustyRose),
+                            leading: Icon(Icons.folder_shared_outlined,
+                                color: context.colors.accentTint),
                             title: const Text('Audio Storage Permission',
                                 style: TextStyle(fontWeight: FontWeight.w600)),
                             subtitle: const Text(
@@ -704,9 +707,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   await openAppSettings();
                                 }
                               },
-                              child: const Text('Grant',
+                              child: Text('Grant',
                                   style: TextStyle(
-                                      color: AppColors.dustyRose,
+                                      color: context.colors.accentTint,
                                       fontWeight: FontWeight.bold)),
                             ),
                           ),
@@ -719,39 +722,39 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildSectionCard(
                       children: [
                         SwitchListTile(
-                          secondary: const Icon(Icons.play_circle_outline,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          secondary: Icon(Icons.play_circle_outline,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Background Playback',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Allow music to continue when app is minimized',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          activeColor: AppColors.dustyRose,
+                          activeColor: context.colors.accentTint,
                           value: settings.backgroundPlayback,
                           onChanged: (val) =>
                               settingsNotifier.updateBackgroundPlayback(val),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         SwitchListTile(
-                          secondary: const Icon(
+                          secondary: Icon(
                               Icons.notifications_active_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Media Notification',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Display playback controls in notification drawer',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          activeColor: AppColors.dustyRose,
+                          activeColor: context.colors.accentTint,
                           value: settings.mediaNotification,
                           onChanged: (val) async {
                             if (val && !kIsWeb && Platform.isAndroid) {
@@ -769,61 +772,61 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             await settingsNotifier.updateMediaNotification(val);
                           },
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         SwitchListTile(
-                          secondary: const Icon(
+                          secondary: Icon(
                               Icons.screen_lock_portrait_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Lock Screen Controls',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Show playback controls on device lock screen',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          activeColor: AppColors.dustyRose,
+                          activeColor: context.colors.accentTint,
                           value: settings.lockScreenControls,
                           onChanged: (val) =>
                               settingsNotifier.updateLockScreenControls(val),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         SwitchListTile(
-                          secondary: const Icon(Icons.restore_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          secondary: Icon(Icons.restore_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Resume Playback on Startup',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Restore last active song state when Miee starts',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          activeColor: AppColors.dustyRose,
+                          activeColor: context.colors.accentTint,
                           value: settings.resumePlayback,
                           onChanged: (val) =>
                               settingsNotifier.updateResumePlayback(val),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.bedtime_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.bedtime_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Sleep Timer',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
                             sleepTimerState.statusDescription,
                             style: TextStyle(
                               color: sleepTimerState.isActive
-                                  ? AppColors.dustyRose
-                                  : AppColors.mutedMauve,
+                                  ? context.colors.accentTint
+                                  : context.colors.textSecondary,
                               fontWeight: sleepTimerState.isActive
                                   ? FontWeight.w600
                                   : FontWeight.normal,
@@ -834,10 +837,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             children: [
                               if (sleepTimerState.isActive)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(
+                                  padding: EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: AppColors.dustyRose
+                                    color: context.colors.accentTint
                                         .withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -845,16 +848,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     sleepTimerState.isCountdown
                                         ? sleepTimerState.formattedRemainingTime
                                         : '1 Song',
-                                    style: const TextStyle(
-                                      color: AppColors.dustyRose,
+                                    style: TextStyle(
+                                      color: context.colors.accentTint,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
                               const SizedBox(width: 4),
-                              const Icon(Icons.chevron_right,
-                                  color: AppColors.mutedMauve),
+                              Icon(Icons.chevron_right,
+                                  color: context.colors.textSecondary),
                             ],
                           ),
                           onTap: () => SleepTimerSheet.show(context),
@@ -879,20 +882,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ],
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(
+                          leading: Icon(
                               Icons.image_not_supported_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Clear Artwork Cache',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
                             'Free up image storage ($_artworkCacheSize)',
-                            style: const TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -903,19 +906,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             onConfirm: _clearArtworkCache,
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.cleaning_services_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.cleaning_services_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Clear App Cache',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Delete temporary application cache files',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -926,7 +929,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             onConfirm: _clearAppCache,
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        const Divider(height: 1),
                         ListTile(
                           leading: const Icon(Icons.delete_forever_outlined,
                               color: Colors.redAccent),
@@ -936,9 +939,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 fontWeight: FontWeight.w600,
                                 color: Colors.redAccent),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Wipe all custom playlists, favorites, and history',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -958,32 +961,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildSectionCard(
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.manage_search_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.manage_search_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Search History',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
                             '$searchHistoryCount cached queries in local search history',
-                            style: const TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.delete_sweep_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.delete_sweep_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Clear Search History',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Remove all recent search queries and suggestions',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -1013,20 +1016,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildSectionCard(
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.bookmark_outline_rounded,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.bookmark_outline_rounded,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'About Miee',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'A quiet note on how this space came to be',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () =>
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
@@ -1034,21 +1037,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.info_outline,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.info_outline,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Miee Version',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                               'v2.0.0 (Build 2) • Production Release',
-                              style: TextStyle(color: AppColors.mutedMauve)),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                              style: TextStyle(color: context.colors.textSecondary)),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () =>
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
@@ -1057,22 +1060,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.library_books_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.library_books_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Open Source Licenses',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                             'Review third-party library notices and license terms',
-                            style: TextStyle(color: AppColors.mutedMauve),
+                            style: TextStyle(color: context.colors.textSecondary),
                           ),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () =>
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
@@ -1081,21 +1084,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.privacy_tip_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.privacy_tip_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Privacy Policy',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                               'Review data handling, cloud sync, and user rights',
-                              style: TextStyle(color: AppColors.mutedMauve)),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                              style: TextStyle(color: context.colors.textSecondary)),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () =>
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
@@ -1104,21 +1107,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.gavel_outlined,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.gavel_outlined,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Terms of Service',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text(
+                          subtitle: Text(
                               'Review conditions of usage, content rights, and disclaimers',
-                              style: TextStyle(color: AppColors.mutedMauve)),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.mutedMauve),
+                              style: TextStyle(color: context.colors.textSecondary)),
+                          trailing: Icon(Icons.chevron_right,
+                              color: context.colors.textSecondary),
                           onTap: () =>
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
@@ -1127,20 +1130,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1, color: AppColors.oatBeige),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.mail_outline_rounded,
-                              color: AppColors.cocoaPlum),
-                          title: const Text(
+                          leading: Icon(Icons.mail_outline_rounded,
+                              color: context.colors.textPrimary),
+                          title: Text(
                             'Contact Support',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.cocoaPlum),
+                                color: context.colors.textPrimary),
                           ),
-                          subtitle: const Text('imposterz.rev02@gmail.com',
-                              style: TextStyle(color: AppColors.mutedMauve)),
-                          trailing: const Icon(Icons.open_in_new_rounded,
-                              size: 18.0, color: AppColors.mutedMauve),
+                          subtitle: Text('imposterz.rev02@gmail.com',
+                              style: TextStyle(color: context.colors.textSecondary)),
+                          trailing: Icon(Icons.open_in_new_rounded,
+                              size: 18.0, color: context.colors.textSecondary),
                           onTap: () => _contactSupport(context),
                         ),
                       ],
@@ -1161,23 +1164,144 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   // ── REUSABLE UI BUILDERS ───────────────────────────────────────────────────
 
   Widget _buildSectionHeader(String title) {
+    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.only(top: 24.0, bottom: 8.0, left: 4.0),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 16.0,
           fontWeight: FontWeight.w700,
-          color: AppColors.cocoaPlum,
+          color: c.textPrimary,
           letterSpacing: 0.1,
         ),
       ),
     );
   }
 
+  Widget _buildAppearanceTile(BuildContext context) {
+    final currentMode = ref.watch(themeModeProvider);
+    final c = context.colors;
+
+    const options = <(ThemeMode, String, IconData)>[
+      (ThemeMode.system, 'System', Icons.brightness_auto_outlined),
+      (ThemeMode.light, 'Light', Icons.light_mode_outlined),
+      (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
+    ];
+
+    final subtitleText = switch (currentMode) {
+      ThemeMode.light => 'Always use Miee Light Mode',
+      ThemeMode.dark => 'Always use Midnight Obsidian Dark Mode',
+      ThemeMode.system => 'Follow Android system appearance',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.palette_outlined, color: c.textPrimary),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Appearance',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15.5,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitleText,
+                      style: TextStyle(
+                        fontSize: 13.0,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: c.surfaceInput,
+              borderRadius: BorderRadius.circular(12.0),
+              border: Border.all(color: c.borderSubtle, width: 1.0),
+            ),
+            padding: const EdgeInsets.all(4.0),
+            child: Row(
+              children: options.map((opt) {
+                final (mode, label, icon) = opt;
+                final isSelected = currentMode == mode;
+                return Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: 'Appearance: $label',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9.0),
+                      onTap: () =>
+                          ref.read(themeModeProvider.notifier).setThemeMode(mode),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 9.0, horizontal: 6.0),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? c.accentCobalt
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9.0),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              icon,
+                              size: 16.0,
+                              color: isSelected ? c.onPrimary : c.textSecondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color:
+                                      isSelected ? c.onPrimary : c.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSectionCard({required List<Widget> children}) {
+    final c = context.colors;
     return Material(
-      color: AppColors.surfaceContainerLowest,
+      color: c.surfaceCard,
       borderRadius: BorderRadius.circular(16.0),
       elevation: 0,
       clipBehavior: Clip.antiAlias,
@@ -1185,7 +1309,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16.0),
           border: Border.all(
-              color: AppColors.oatBeige.withOpacity(0.6), width: 1.0),
+              color: c.borderSubtle.withValues(alpha: 0.7), width: 1.0),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1221,8 +1345,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 Container(
                   width: 20.0,
                   height: 20.0,
-                  decoration: const BoxDecoration(
-                    color: AppColors.dustyRose,
+                  decoration: BoxDecoration(
+                    color: context.colors.accentTint,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.camera_alt,
@@ -1241,10 +1365,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     Flexible(
                       child: Text(
                         displayName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16.0,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1252,12 +1376,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SizedBox(width: 8.0),
                     Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                           horizontal: 6.0, vertical: 2.0),
                       decoration: BoxDecoration(
                         color: isAuthenticated
-                            ? AppColors.dustyRose.withOpacity(0.12)
-                            : AppColors.mutedMauve.withOpacity(0.12),
+                            ? context.colors.accentTint.withOpacity(0.12)
+                            : context.colors.textSecondary.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(6.0),
                       ),
                       child: Text(
@@ -1266,8 +1390,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           fontSize: 11.0,
                           fontWeight: FontWeight.w600,
                           color: isAuthenticated
-                              ? AppColors.dustyRose
-                              : AppColors.mutedMauve,
+                              ? context.colors.accentTint
+                              : context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -1275,20 +1399,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
                 if (username != null && username.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2.0),
+                    padding: EdgeInsets.only(top: 2.0),
                     child: Text(
                       '@$username',
-                      style: const TextStyle(
-                          fontSize: 13.0, color: AppColors.mutedMauve),
+                      style: TextStyle(
+                          fontSize: 13.0, color: context.colors.textSecondary),
                     ),
                   )
                 else if (email != null && email.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2.0),
+                    padding: EdgeInsets.only(top: 2.0),
                     child: Text(
                       email,
-                      style: const TextStyle(
-                          fontSize: 13.0, color: AppColors.mutedMauve),
+                      style: TextStyle(
+                          fontSize: 13.0, color: context.colors.textSecondary),
                     ),
                   ),
                 const SizedBox(height: 8.0),
@@ -1297,17 +1421,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   child: OutlinedButton(
                     onPressed: () => context.push('/profile'),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                      side: const BorderSide(color: AppColors.oatBeige),
+                      padding: EdgeInsets.symmetric(horizontal: 12.0),
+                      side: BorderSide(color: context.colors.borderSubtle),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8.0),
                       ),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Manage Profile',
                       style: TextStyle(
                           fontSize: 12.0,
-                          color: AppColors.cocoaPlum,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -1326,7 +1450,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: context.colors.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
       ),
@@ -1339,42 +1463,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               Container(
                 width: 40,
                 height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 8.0),
+                margin: EdgeInsets.symmetric(vertical: 8.0),
                 decoration: BoxDecoration(
-                  color: AppColors.oatBeige,
+                  color: context.colors.borderSubtle,
                   borderRadius: BorderRadius.circular(2.0),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12.0),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12.0),
                 child: Text(
                   'Profile Photo',
                   style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18.0,
-                      color: AppColors.cocoaPlum),
+                      color: context.colors.textPrimary),
                 ),
               ),
-              const Divider(color: AppColors.oatBeige, height: 1),
+              Divider(color: context.colors.borderSubtle, height: 1),
               ListTile(
-                leading: const Icon(Icons.photo_camera_outlined,
-                    color: AppColors.cocoaPlum),
-                title: const Text('Take Photo',
+                leading: Icon(Icons.photo_camera_outlined,
+                    color: context.colors.textPrimary),
+                title: Text('Take Photo',
                     style: TextStyle(
                         fontWeight: FontWeight.w500,
-                        color: AppColors.cocoaPlum)),
+                        color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickSettingsProfileImage(ImageSource.camera);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.photo_library_outlined,
-                    color: AppColors.cocoaPlum),
-                title: const Text('Choose from Gallery',
+                leading: Icon(Icons.photo_library_outlined,
+                    color: context.colors.textPrimary),
+                title: Text('Choose from Gallery',
                     style: TextStyle(
                         fontWeight: FontWeight.w500,
-                        color: AppColors.cocoaPlum)),
+                        color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickSettingsProfileImage(ImageSource.gallery);
@@ -1439,19 +1563,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 20.0,
             fontWeight: FontWeight.bold,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
         const SizedBox(height: 2.0),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.0,
             fontWeight: FontWeight.w500,
-            color: AppColors.mutedMauve,
+            color: context.colors.textSecondary,
           ),
         ),
       ],
@@ -1465,19 +1589,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14.0,
-              color: AppColors.mutedMauve,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
         const SizedBox(width: 8.0),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.0,
             fontWeight: FontWeight.w600,
-            color: AppColors.cocoaPlum,
+            color: context.colors.textPrimary,
           ),
         ),
       ],
@@ -1495,25 +1619,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerLowest,
+        backgroundColor: context.colors.surfaceCard,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
         title: Text(title,
-            style: const TextStyle(
-                fontWeight: FontWeight.bold, color: AppColors.cocoaPlum)),
+            style: TextStyle(
+                fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
         content:
-            Text(message, style: const TextStyle(color: AppColors.mutedMauve)),
+            Text(message, style: TextStyle(color: context.colors.textSecondary)),
         actions: [
           TextButton(
-            child: const Text('Cancel',
-                style: TextStyle(color: AppColors.mutedMauve)),
+            child: Text('Cancel',
+                style: TextStyle(color: context.colors.textSecondary)),
             onPressed: () => Navigator.pop(dialogCtx),
           ),
           TextButton(
             child: Text(
               actionLabel,
               style: TextStyle(
-                color: isDestructive ? Colors.redAccent : AppColors.dustyRose,
+                color: isDestructive ? Colors.redAccent : context.colors.accentTint,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -1535,40 +1659,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       barrierDismissible: !_isSigningOut,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.surfaceContainerLowest,
+          backgroundColor: context.colors.surfaceCard,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
-          title: const Text('Sign Out',
+          title: Text('Sign Out',
               style: TextStyle(
-                  fontWeight: FontWeight.bold, color: AppColors.cocoaPlum)),
+                  fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
           content: _isSigningOut
-              ? const Row(
+              ? Row(
                   children: [
                     SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppColors.primary),
+                          strokeWidth: 2, color: context.colors.accentTint),
                     ),
-                    SizedBox(width: 16),
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Text(
                         'Signing out of Miee...',
-                        style: TextStyle(color: AppColors.mutedMauve),
+                        style: TextStyle(color: context.colors.textSecondary),
                       ),
                     ),
                   ],
                 )
-              : const Text(
+              : Text(
                   'Are you sure you want to sign out of your Miee account? Local offline songs will remain accessible.',
-                  style: TextStyle(color: AppColors.mutedMauve),
+                  style: TextStyle(color: context.colors.textSecondary),
                 ),
           actions: _isSigningOut
               ? null
               : [
                   TextButton(
-                    child: const Text('Cancel',
-                        style: TextStyle(color: AppColors.mutedMauve)),
+                    child: Text('Cancel',
+                        style: TextStyle(color: context.colors.textSecondary)),
                     onPressed: () => Navigator.pop(dialogCtx),
                   ),
                   TextButton(
@@ -1633,19 +1757,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerLowest,
+        backgroundColor: context.colors.surfaceCard,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
         title: Text(title,
-            style: const TextStyle(
-                fontWeight: FontWeight.bold, color: AppColors.cocoaPlum)),
+            style: TextStyle(
+                fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
         content: Text(body,
-            style: const TextStyle(color: AppColors.mutedMauve, height: 1.4)),
+            style: TextStyle(color: context.colors.textSecondary, height: 1.4)),
         actions: [
           TextButton(
-            child: const Text('OK',
+            child: Text('OK',
                 style: TextStyle(
-                    color: AppColors.dustyRose, fontWeight: FontWeight.bold)),
+                    color: context.colors.accentTint, fontWeight: FontWeight.bold)),
             onPressed: () => Navigator.pop(context),
           ),
         ],

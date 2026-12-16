@@ -52,30 +52,37 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Styling colors based on theme variant
-    final Color backgroundColor = isDark
-        ? AppColors.inverseSurface // `#313030`
-        : AppColors.surfaceContainerLowest; // `#ffffff`
+    final c = context.colors;
+    final themeIsDark = context.isDarkMode;
+    final effectiveDark = themeIsDark || isDark;
 
-    final Color primaryTextColor = isDark ? Colors.white : AppColors.onSurface;
-    final Color secondaryTextColor = isDark
-        ? Colors.white.withOpacity(0.7)
-        : AppColors.onSurfaceVariant;
+    // Styling colors based on active app theme or explicit dark override
+    final Color backgroundColor = themeIsDark
+        ? c.surfaceElevated
+        : (isDark ? AppColors.inverseSurface : c.surfaceCard);
 
-    final Color progressTrackColor = isDark
-        ? Colors.white.withOpacity(0.2)
-        : AppColors.primary.withOpacity(0.1);
+    final Color primaryTextColor =
+        effectiveDark ? (themeIsDark ? c.textPrimary : Colors.white) : c.textPrimary;
+    final Color secondaryTextColor = effectiveDark
+        ? (themeIsDark ? c.textSecondary : Colors.white.withValues(alpha: 0.7))
+        : c.textSecondary;
 
-    final Color progressColor = isDark
-        ? Colors.white
-        : AppColors.primary;
+    final Color progressTrackColor = effectiveDark
+        ? (themeIsDark ? c.borderSubtle : Colors.white.withValues(alpha: 0.2))
+        : c.accentPrimary.withValues(alpha: 0.12);
 
-    final Color favoriteColor = isDark
-        ? Colors.white
-        : AppColors.onSurface;
+    final Color progressColor = themeIsDark
+        ? c.accentCobalt
+        : (isDark ? Colors.white : c.accentPrimary);
 
-    final Color playBtnBg = isDark ? Colors.white : AppColors.primary;
-    final Color playBtnIconColor = isDark ? AppColors.onSurface : Colors.white;
+    final Color favoriteColor =
+        effectiveDark ? (themeIsDark ? c.textPrimary : Colors.white) : c.textPrimary;
+
+    final Color playBtnBg = themeIsDark
+        ? c.accentCobalt
+        : (isDark ? Colors.white : c.accentPrimary);
+    final Color playBtnIconColor =
+        themeIsDark ? c.onPrimary : (isDark ? AppColors.onSurface : Colors.white);
 
     final imageUrl = musicItem.imageUrl;
 
@@ -92,12 +99,14 @@ class MiniPlayer extends StatelessWidget {
             color: backgroundColor,
             borderRadius: AppRadius.radiusXl, // 16px
             boxShadow: AppShadows.shadowHigh,
-          border: isDark
-              ? null
-              : Border.all(
-                  color: AppColors.outlineVariant.withOpacity(0.1),
-                  width: 1.0,
-                ),
+          border: themeIsDark
+              ? Border.all(color: c.borderSubtle, width: 1.0)
+              : (isDark
+                  ? null
+                  : Border.all(
+                      color: c.borderLight.withValues(alpha: 0.5),
+                      width: 1.0,
+                    )),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(

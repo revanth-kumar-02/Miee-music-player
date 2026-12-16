@@ -65,6 +65,111 @@ abstract class AppTheme {
         labelMedium: AppTypography.labelMedium,
         labelSmall: AppTypography.labelSmall,
       ),
+      extensions: const [
+        MieeSemanticColors.light,
+      ],
+    );
+  }
+
+  /// Midnight Obsidian Dark Theme preserving Miee's `#214ED6` cobalt identity.
+  static ThemeData get darkTheme {
+    const dark = MieeSemanticColors.dark;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme(
+        brightness: Brightness.dark,
+        primary: dark.accentPrimary,
+        onPrimary: dark.onPrimary,
+        secondary: dark.accentTint,
+        onSecondary: dark.onPrimary,
+        error: dark.error,
+        onError: dark.backgroundPrimary,
+        errorContainer: dark.errorContainer,
+        onErrorContainer: dark.textPrimary,
+        surface: dark.surfaceCard,
+        onSurface: dark.textPrimary,
+        surfaceContainerLowest: dark.backgroundPrimary,
+        surfaceContainerLow: dark.backgroundSecondary,
+        surfaceContainer: dark.surfaceCard,
+        surfaceContainerHigh: dark.surfaceElevated,
+        surfaceContainerHighest: dark.surfaceInput,
+        onSurfaceVariant: dark.textSecondary,
+        outline: dark.borderSubtle,
+        outlineVariant: dark.borderLight,
+        scrim: dark.scrim,
+        inverseSurface: dark.inverseSurface,
+        onInverseSurface: dark.inverseOnSurface,
+      ),
+      scaffoldBackgroundColor: dark.backgroundPrimary,
+      canvasColor: dark.backgroundPrimary,
+      cardColor: dark.surfaceCard,
+      dividerColor: dark.borderSubtle,
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark.backgroundPrimary,
+        foregroundColor: dark.textPrimary,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        iconTheme: IconThemeData(color: dark.textPrimary),
+        actionsIconTheme: IconThemeData(color: dark.textPrimary),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: dark.surfaceElevated,
+        elevation: 0,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppTypography.labelSmall.copyWith(
+              fontWeight: FontWeight.bold,
+              color: dark.accentTint,
+            );
+          }
+          return AppTypography.labelSmall.copyWith(
+            color: dark.textSecondary,
+          );
+        }),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: dark.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: dark.surfaceElevated,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: dark.surfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: AppTypography.headlineMedium.copyWith(
+          color: dark.textPrimary,
+        ),
+        contentTextStyle: AppTypography.bodyMedium.copyWith(
+          color: dark.textSecondary,
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: dark.accentPrimary,
+        inactiveTrackColor: dark.borderSubtle,
+        thumbColor: dark.accentTint,
+        trackHeight: 2.0,
+      ),
+      dividerTheme: DividerThemeData(
+        color: dark.borderSubtle,
+        thickness: 1,
+      ),
+      textTheme: TextTheme(
+        displayLarge: AppTypography.displayLarge.copyWith(color: dark.textPrimary),
+        headlineLarge: AppTypography.headlineLarge.copyWith(color: dark.textPrimary),
+        headlineMedium: AppTypography.headlineMedium.copyWith(color: dark.textPrimary),
+        bodyLarge: AppTypography.bodyLarge.copyWith(color: dark.textPrimary),
+        bodyMedium: AppTypography.bodyMedium.copyWith(color: dark.textSecondary),
+        labelMedium: AppTypography.labelMedium.copyWith(color: dark.textPrimary),
+        labelSmall: AppTypography.labelSmall.copyWith(color: dark.textSecondary),
+      ),
+      extensions: const [
+        MieeSemanticColors.dark,
+      ],
     );
   }
 }

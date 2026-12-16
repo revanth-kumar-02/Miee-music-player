@@ -55,17 +55,17 @@ class BottomNavigation extends StatelessWidget {
             Container(
               height: 56.0,
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: context.colors.surfaceElevated,
                 borderRadius: BorderRadius.circular(28.0),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.denseObsidian.withValues(alpha: 0.08),
+                    color: Colors.black.withValues(alpha: context.isDarkMode ? 0.35 : 0.08),
                     blurRadius: 20.0,
                     offset: const Offset(0, 6),
                   ),
                 ],
                 border: Border.all(
-                  color: AppColors.paleConcrete.withValues(alpha: 0.8),
+                  color: context.colors.borderSubtle.withValues(alpha: 0.8),
                   width: 1.0,
                 ),
               ),
@@ -74,6 +74,7 @@ class BottomNavigation extends StatelessWidget {
                   // Tab 0: Home
                   Expanded(
                     child: _buildNavItem(
+                      context,
                       index: 0,
                       icon: currentIndex == 0
                           ? Icons.home_rounded
@@ -86,6 +87,7 @@ class BottomNavigation extends StatelessWidget {
                   // Tab 1: Search
                   Expanded(
                     child: _buildNavItem(
+                      context,
                       index: 1,
                       icon: Icons.search_rounded,
                       isActive: currentIndex == 1,
@@ -99,6 +101,7 @@ class BottomNavigation extends StatelessWidget {
                   // Tab 3: Library
                   Expanded(
                     child: _buildNavItem(
+                      context,
                       index: 3,
                       icon: currentIndex == 3
                           ? Icons.queue_music_rounded
@@ -111,6 +114,7 @@ class BottomNavigation extends StatelessWidget {
                   // Tab 4: Rooms
                   Expanded(
                     child: _buildNavItem(
+                      context,
                       index: 4,
                       icon: currentIndex == 4
                           ? Icons.groups_rounded
@@ -133,11 +137,11 @@ class BottomNavigation extends StatelessWidget {
                   width: 52.0,
                   height: 52.0,
                   decoration: BoxDecoration(
-                    color: AppColors.electricCobalt,
+                    color: context.colors.accentCobalt,
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.electricCobalt.withValues(alpha: 0.35),
+                        color: context.colors.accentCobalt.withValues(alpha: 0.35),
                         blurRadius: 12.0,
                         offset: const Offset(0, 4),
                       ),
@@ -146,7 +150,7 @@ class BottomNavigation extends StatelessWidget {
                   child: Center(
                     child: Icon(
                       isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      color: AppColors.white,
+                      color: context.colors.onPrimary,
                       size: 28.0,
                     ),
                   ),
@@ -159,12 +163,14 @@ class BottomNavigation extends StatelessWidget {
     );
   }
 
-  Widget _buildNavItem({
+  Widget _buildNavItem(
+    BuildContext context, {
     required int index,
     required IconData icon,
     required bool isActive,
     String? tooltip,
   }) {
+    final c = context.colors;
     final item = GestureDetector(
       onTap: () => onTap(index),
       behavior: HitTestBehavior.opaque,
@@ -172,7 +178,7 @@ class BottomNavigation extends StatelessWidget {
         child: Icon(
           icon,
           size: 24.0,
-          color: isActive ? AppColors.electricCobalt : AppColors.industrialSteel,
+          color: isActive ? c.accentTint : c.textSecondary,
         ),
       ),
     );

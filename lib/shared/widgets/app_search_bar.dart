@@ -57,20 +57,22 @@ class _AppSearchBarState extends State<AppSearchBar> {
   Widget build(BuildContext context) {
     final hasText = widget.controller?.text.isNotEmpty ?? false;
 
+    final c = context.colors;
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       height: 46.0,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: AppColors.paleConcrete,
+        color: c.surfaceInput,
         borderRadius: BorderRadius.circular(24.0),
         border: Border.all(
-          color: _hasFocus ? AppColors.electricCobalt : Colors.transparent,
-          width: 1.5,
+          color: _hasFocus ? c.accentCobalt : (context.isDarkMode ? c.borderSubtle : Colors.transparent),
+          width: _hasFocus ? 1.5 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.denseObsidian.withValues(alpha: 0.03),
+            color: Colors.black.withValues(alpha: context.isDarkMode ? 0.16 : 0.03),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -79,10 +81,10 @@ class _AppSearchBarState extends State<AppSearchBar> {
       padding: const EdgeInsets.symmetric(horizontal: 14.0),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.search_rounded,
             size: 20,
-            color: AppColors.mutedMauve,
+            color: c.textSecondary,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -98,13 +100,13 @@ class _AppSearchBarState extends State<AppSearchBar> {
               textInputAction: TextInputAction.search,
               style: GoogleFonts.geist(
                 fontSize: 14,
-                color: AppColors.cocoaPlum,
+                color: c.textPrimary,
               ),
               decoration: InputDecoration(
                 hintText: widget.placeholder,
                 hintStyle: GoogleFonts.geist(
                   fontSize: 13.5,
-                  color: AppColors.mutedMauve.withOpacity(0.8),
+                  color: c.textSecondary.withValues(alpha: 0.8),
                 ),
                 border: InputBorder.none,
                 isDense: true,
@@ -115,7 +117,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
           if (hasText)
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 18),
-              color: AppColors.mutedMauve,
+              color: c.textSecondary,
               splashRadius: 16,
               onPressed: () {
                 widget.controller?.clear();
