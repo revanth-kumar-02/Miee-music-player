@@ -9,6 +9,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/providers.dart';
+import '../../profile/data/profile_image_service.dart';
 import '../domain/room_models.dart';
 import '../providers/room_providers.dart';
 import 'widgets/in_room_song_search_sheet.dart';
@@ -1003,10 +1004,15 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
                   backgroundColor: isMemberHost
                       ? AppColors.dustyRose.withOpacity(0.2)
                       : AppColors.cocoaPlum.withOpacity(0.1),
-                  backgroundImage:
-                      (member.avatarUrl != null && member.avatarUrl!.isNotEmpty)
-                          ? NetworkImage(member.avatarUrl!)
-                          : null,
+                  backgroundImage: (() {
+                    final resolved = ProfileImageService.resolveDisplayUrl(
+                        member.avatarUrl);
+                    return (resolved != null &&
+                            (resolved.startsWith('http://') ||
+                                resolved.startsWith('https://')))
+                        ? NetworkImage(resolved)
+                        : null;
+                  })(),
                   child: (member.avatarUrl == null || member.avatarUrl!.isEmpty)
                       ? (isMemberHost
                           ? const Icon(Icons.star_rounded,

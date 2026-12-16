@@ -384,12 +384,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   : null;
     }
 
-    final resolvedAvatarUrl = (profile.profilePicturePath != null &&
-            profile.profilePicturePath!.isNotEmpty)
-        ? profile.profilePicturePath
-        : (!isGuestSession && cloudProfile?.avatarUrl?.isNotEmpty == true
-            ? cloudProfile!.avatarUrl
-            : (!isGuestSession ? authUser.photoUrl : null));
+    final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+      isGuest: isGuestSession,
+      cloudAvatarUrl: cloudProfile?.avatarUrl,
+      localProfilePicturePath: profile.profilePicturePath,
+      authPhotoUrl: authUser?.photoUrl,
+    );
 
     final selectedArtists = cloudProfile?.selectedArtists ?? [];
 

@@ -9,6 +9,7 @@ import '../domain/profile_repository.dart';
 import '../domain/user_profile.dart';
 import '../providers/profile_providers.dart';
 import '../data/hive_profile_repository.dart';
+import '../data/profile_image_service.dart';
 
 /// Notifier that manages active profile data reactively and persists changes to Hive with background sync.
 class ProfileController extends StateNotifier<ProfileModel> {
@@ -17,18 +18,38 @@ class ProfileController extends StateNotifier<ProfileModel> {
 
   ProfileController(this._repository, this._ref, ProfileModel initialProfile) : super(initialProfile) {
     _ref.listen<UserProfile?>(currentUserProfileProvider, (previous, next) {
-      if (state.isGuest) return;
-      if (next != null &&
-          next.displayName.trim().isNotEmpty &&
+      if (state.isGuest || next == null) return;
+
+      final hasValidName = next.displayName.trim().isNotEmpty &&
           next.displayName != 'Miee Listener' &&
-          next.displayName != 'Miee User' &&
-          state.displayName != next.displayName) {
-        updateProfile(
-          displayName: next.displayName,
-          username: next.displayName.toLowerCase().replaceAll(RegExp(r'\s+'), '_'),
-          favoriteGenre: state.favoriteGenre,
-          favoriteArtist: state.favoriteArtist,
+          next.displayName != 'Miee User';
+      final nextDisplayName =
+          hasValidName ? next.displayName : state.displayName;
+      final nextUsername = hasValidName
+          ? next.displayName.toLowerCase().replaceAll(RegExp(r'\s+'), '_')
+          : state.username;
+
+      final nextCloudAvatar = next.avatarUrl?.trim();
+      final hasCloudAvatar = nextCloudAvatar != null &&
+          nextCloudAvatar.isNotEmpty &&
+          !ProfileImageService.isLocalFilePath(nextCloudAvatar);
+
+      final nameChanged = hasValidName && state.displayName != nextDisplayName;
+      final avatarChanged =
+          hasCloudAvatar && state.profilePicturePath != nextCloudAvatar;
+      final cloudClearedAvatar = !hasCloudAvatar &&
+          ProfileImageService.isStoragePath(state.profilePicturePath);
+
+      if (nameChanged || avatarChanged || cloudClearedAvatar) {
+        final updated = state.copyWith(
+          displayName: nextDisplayName,
+          username: nextUsername,
+          profilePicturePath:
+              hasCloudAvatar ? nextCloudAvatar : state.profilePicturePath,
+          clearProfilePicture: cloudClearedAvatar,
         );
+        state = updated;
+        _repository.saveProfile(updated);
       }
     });
 
@@ -41,18 +62,26 @@ class ProfileController extends StateNotifier<ProfileModel> {
         }
       } else {
         final userProf = await _repository.getProfile(userId: next.uid, isGuest: false);
+        final cloudProfile = _ref.read(currentUserProfileProvider);
         final displayName = (next.displayName != null &&
                 next.displayName!.trim().isNotEmpty &&
                 next.displayName != 'Miee Listener' &&
                 next.displayName != 'Miee User')
             ? next.displayName!.trim()
             : userProf.displayName;
+        final resolvedAvatar = ProfileImageService.pickPreferredAvatarReference(
+          isGuest: false,
+          cloudAvatarUrl: cloudProfile?.avatarUrl,
+          localProfilePicturePath: userProf.profilePicturePath,
+          authPhotoUrl: next.photoUrl,
+        );
         state = userProf.copyWith(
           userId: next.uid,
           isGuest: false,
           displayName: displayName,
           username: userProf.username ?? displayName.toLowerCase().replaceAll(RegExp(r'\s+'), '_'),
-          profilePicturePath: userProf.profilePicturePath ?? next.photoUrl,
+          profilePicturePath: resolvedAvatar,
+          clearProfilePicture: resolvedAvatar == null,
         );
         await _repository.saveProfile(state);
       }

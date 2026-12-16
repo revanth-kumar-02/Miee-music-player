@@ -11,6 +11,7 @@ import '../../../core/utils/platform_file_helper.dart';
 
 import '../../../core/sync/supabase_config.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../domain/user_profile.dart';
 import '../presentation/profile_controller.dart';
 import '../presentation/widgets/profile_picture_crop_dialog.dart';
 import '../providers/profile_providers.dart';
@@ -45,6 +46,99 @@ class ProfileImageService {
 
   /// Maximum allowed raw image size before rejection (15 MB)
   static const int maxFileSizeBytes = 15 * 1024 * 1024;
+
+  static int _sessionAvatarVersion = 0;
+
+  /// Canonical Supabase Storage object path for a user's avatar.
+  static String storagePathForUser(String uid) => '$uid/avatar.jpg';
+
+  /// Legacy root-level object path used in earlier builds.
+  static String legacyStoragePathForUser(String uid) => 'avatar_$uid.jpg';
+
+  /// Returns true when [value] looks like a local filesystem path.
+  static bool isLocalFilePath(String? value) {
+    if (value == null) return false;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    return trimmed.startsWith('/') ||
+        trimmed.startsWith('file://') ||
+        RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(trimmed);
+  }
+
+  /// Returns true when [value] is a relative Supabase Storage object path
+  /// (e.g. `<uid>/avatar.jpg` or legacy `avatar_<uid>.jpg`).
+  static bool isStoragePath(String? value) {
+    if (value == null) return false;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed.contains('..')) return false;
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('data:') ||
+        trimmed.startsWith('assets/') ||
+        isLocalFilePath(trimmed)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Resolves a stored avatar reference (storage path, URL, data URI, asset,
+  /// or local file path) into a displayable reference.
+  static String? resolveDisplayUrl(String? reference) {
+    if (reference == null) return null;
+    final trimmed = reference.trim();
+    if (trimmed.isEmpty) return null;
+
+    if (!isStoragePath(trimmed)) {
+      return trimmed;
+    }
+
+    String publicUrl;
+    try {
+      if (SupabaseConfig.isInitialized) {
+        publicUrl = Supabase.instance.client.storage
+            .from('avatars')
+            .getPublicUrl(trimmed);
+      } else {
+        publicUrl =
+            '${SupabaseConfig.url}/storage/v1/object/public/avatars/$trimmed';
+      }
+    } catch (_) {
+      publicUrl =
+          '${SupabaseConfig.url}/storage/v1/object/public/avatars/$trimmed';
+    }
+
+    return _sessionAvatarVersion > 0
+        ? appendCacheBuster(publicUrl, version: _sessionAvatarVersion)
+        : publicUrl;
+  }
+
+  /// Picks the authoritative avatar reference:
+  /// - Guests: local file/data URI only.
+  /// - Authenticated users: cloud `avatarUrl` (or non-local reference) first,
+  ///   ignoring stale local device paths from previous installs.
+  static String? pickPreferredAvatarReference({
+    required bool isGuest,
+    String? cloudAvatarUrl,
+    String? localProfilePicturePath,
+    String? authPhotoUrl,
+  }) {
+    final local = localProfilePicturePath?.trim();
+    if (isGuest) {
+      return (local != null && local.isNotEmpty) ? local : null;
+    }
+    final cloud = cloudAvatarUrl?.trim();
+    if (cloud != null && cloud.isNotEmpty && !isLocalFilePath(cloud)) {
+      return cloud;
+    }
+    if (local != null && local.isNotEmpty && !isLocalFilePath(local)) {
+      return local;
+    }
+    final fallback = authPhotoUrl?.trim();
+    if (fallback != null && fallback.isNotEmpty) {
+      return fallback;
+    }
+    return (local != null && local.isNotEmpty) ? local : null;
+  }
 
   /// Appends a version query parameter so replacement avatars bypass stale URL caches.
   @visibleForTesting
@@ -114,40 +208,17 @@ class ProfileImageService {
         return ProfileImageResult.cancelled();
       }
 
-      // 5. Cross-platform persistence
+      // 5. Persist: cloud storage path for authenticated users, local file/data URI for guests
+      final authUser = ref.read(currentAuthUserProvider);
+      final currentPath = ref.read(profileProvider).profilePicturePath;
       String savedPathOrReference;
 
-      if (kIsWeb) {
-        // Web platform: Store as optimized base64 data URI in Hive
-        final base64String = base64Encode(croppedBytes);
-        savedPathOrReference = 'data:image/jpeg;base64,$base64String';
-      } else {
-        // Android / Desktop / iOS: Save to application documents directory
-        final appDir = await getApplicationDocumentsDirectory();
-        final timestamp = DateTime.now().millisecondsSinceEpoch;
-        final targetPath = '${appDir.path}/profile_avatar_$timestamp.jpg';
-
-        savedPathOrReference = await PlatformFileHelper.writeBytes(targetPath, croppedBytes);
-
-        // Clean up previous avatar file if exists
-        final currentPath = ref.read(profileProvider).profilePicturePath;
-        if (currentPath != null &&
-            currentPath.isNotEmpty &&
-            !currentPath.startsWith('http') &&
-            !currentPath.startsWith('data:')) {
-          await PlatformFileHelper.delete(currentPath);
-        }
-      }
-
-      // 6. Optional cloud upload to Supabase Storage if user is authenticated
-      final authUser = ref.read(currentAuthUserProvider);
       if (authUser != null && SupabaseConfig.hasActiveSupabase) {
+        final storagePath = storagePathForUser(authUser.uid);
         try {
           final client = Supabase.instance.client;
-          final cloudFileName = 'avatar_${authUser.uid}.jpg';
-
           await client.storage.from('avatars').uploadBinary(
-                cloudFileName,
+                storagePath,
                 croppedBytes,
                 fileOptions: const FileOptions(
                   upsert: true,
@@ -155,29 +226,55 @@ class ProfileImageService {
                 ),
               );
 
-          final basePublicUrl =
-              client.storage.from('avatars').getPublicUrl(cloudFileName);
-          final publicUrl = appendCacheBuster(basePublicUrl);
-
-          // Update cloud UserProfile record
           final userProfileRepo = ref.read(userProfileRepositoryProvider);
           final existingCloud =
               await userProfileRepo.getUserProfile(authUser.uid);
-          if (existingCloud != null) {
-            final updatedCloud = existingCloud.copyWith(avatarUrl: publicUrl);
-            await userProfileRepo.saveUserProfile(updatedCloud);
-            ref
-                .read(userProfileNotifierProvider.notifier)
-                .updateProfileLocally(updatedCloud);
+          final baseProfile = existingCloud ??
+              UserProfile.initial(
+                uid: authUser.uid,
+                email: authUser.email,
+                displayName: authUser.displayName ??
+                    ref.read(profileProvider).displayName,
+              );
+          final updatedCloud = baseProfile.copyWith(avatarUrl: storagePath);
+          await userProfileRepo.saveUserProfile(updatedCloud);
+
+          _sessionAvatarVersion++;
+          ref
+              .read(userProfileNotifierProvider.notifier)
+              .updateProfileLocally(updatedCloud);
+          savedPathOrReference = storagePath;
+
+          // Clean up any legacy local avatar file only after cloud upload & DB save succeed
+          if (!kIsWeb && isLocalFilePath(currentPath)) {
+            await PlatformFileHelper.delete(currentPath!);
           }
         } catch (e) {
-          debugPrint(
-            '[ProfileImageService] Cloud avatar upload warning: $e (persisted locally)',
+          debugPrint('[ProfileImageService] Cloud avatar upload failed: $e');
+          return ProfileImageResult.error(
+            'Failed to upload profile picture. Please check your connection and try again.',
           );
+        }
+      } else if (kIsWeb) {
+        // Guest Web platform: Store as optimized base64 data URI in Hive
+        final base64String = base64Encode(croppedBytes);
+        savedPathOrReference = 'data:image/jpeg;base64,$base64String';
+      } else {
+        // Guest Android / Desktop / iOS: Save to application documents directory
+        final appDir = await getApplicationDocumentsDirectory();
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+        final targetPath = '${appDir.path}/profile_avatar_$timestamp.jpg';
+
+        savedPathOrReference =
+            await PlatformFileHelper.writeBytes(targetPath, croppedBytes);
+
+        // Clean up previous local avatar file if exists
+        if (isLocalFilePath(currentPath)) {
+          await PlatformFileHelper.delete(currentPath!);
         }
       }
 
-      // 7. Update local reactive ProfileController & state
+      // 6. Update local reactive ProfileController & state
       final activeProfile = ref.read(profileProvider);
       await ref.read(profileProvider.notifier).updateProfile(
             displayName: activeProfile.displayName,
@@ -186,14 +283,6 @@ class ProfileImageService {
             favoriteGenre: activeProfile.favoriteGenre,
             favoriteArtist: activeProfile.favoriteArtist,
           );
-
-      // Also ensure cloud notifier state is refreshed locally
-      final cloudProfileState = ref.read(userProfileNotifierProvider).profile;
-      if (cloudProfileState != null) {
-        ref.read(userProfileNotifierProvider.notifier).updateProfileLocally(
-              cloudProfileState.copyWith(avatarUrl: savedPathOrReference),
-            );
-      }
 
       return ProfileImageResult.success(savedPathOrReference);
     } catch (e) {
@@ -218,14 +307,15 @@ class ProfileImageService {
     // 1. Update remote storage and profile record first so local state is not
     // cleared if the remote profile update fails.
     if (shouldSyncCloud) {
-      final cloudFileName = 'avatar_${authUser.uid}.jpg';
+      final storagePath = storagePathForUser(authUser.uid);
+      final legacyPath = legacyStoragePathForUser(authUser.uid);
       try {
         if (removeRemoteStorageFile != null) {
-          await removeRemoteStorageFile(cloudFileName);
+          await removeRemoteStorageFile(storagePath);
         } else {
           await Supabase.instance.client.storage
               .from('avatars')
-              .remove([cloudFileName]);
+              .remove([storagePath, legacyPath]);
         }
       } catch (e) {
         debugPrint('[ProfileImageService] Cloud avatar storage delete warning: $e');
@@ -250,13 +340,10 @@ class ProfileImageService {
     }
 
     // 2. Delete local file on non-web if present
-    if (!kIsWeb &&
-        currentPath != null &&
-        currentPath.isNotEmpty &&
-        !currentPath.startsWith('http') &&
-        !currentPath.startsWith('data:')) {
-      await PlatformFileHelper.delete(currentPath);
+    if (!kIsWeb && isLocalFilePath(currentPath)) {
+      await PlatformFileHelper.delete(currentPath!);
     }
+    _sessionAvatarVersion++;
 
     // 3. Reset local profile state
     await ref.read(profileProvider.notifier).removeProfilePicture();

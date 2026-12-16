@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'package:uuid/uuid.dart';
 
 import '../../features/auth/presentation/auth_controller.dart';
+import '../../features/profile/data/profile_image_service.dart';
 import '../../features/profile/domain/profile_model.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 import '../../core/storage/hive_boxes.dart';
@@ -426,11 +427,14 @@ class SyncManager with WidgetsBindingObserver {
             break;
 
           case 'profile_update':
+            final rawPic = payload['profilePicturePath'] as String?;
+            final safePic =
+                ProfileImageService.isLocalFilePath(rawPic) ? null : rawPic;
             await client.from('profiles').upsert({
               'id': userId,
               'display_name': payload['displayName'],
               'username': payload['username'],
-              'profile_picture_path': payload['profilePicturePath'],
+              if (safePic != null) 'profile_picture_path': safePic,
               'favorite_genre': payload['favoriteGenre'],
               'favorite_artist': payload['favoriteArtist'],
               'playback_speed': payload['playbackSpeed'],
@@ -666,10 +670,26 @@ class SyncManager with WidgetsBindingObserver {
         final remoteCreated = DateTime.tryParse(profileRes['created_at']?.toString() ?? profileRes['created_date']?.toString() ?? '') ?? localProfile.createdDate;
         final remoteUpdated = DateTime.tryParse(profileRes['updated_at']?.toString() ?? profileRes['last_opened']?.toString() ?? '') ?? localProfile.lastOpened;
 
+        final remoteAvatarUrl = (profileRes['avatar_url'] as String?)?.trim();
+        final remotePicPath =
+            (profileRes['profile_picture_path'] as String?)?.trim();
+        final resolvedRemotePic =
+            ProfileImageService.pickPreferredAvatarReference(
+          isGuest: false,
+          cloudAvatarUrl: remoteAvatarUrl,
+          localProfilePicturePath:
+              ProfileImageService.isLocalFilePath(remotePicPath)
+                  ? null
+                  : remotePicPath,
+        );
+
         final remoteProfile = ProfileModel(
           displayName: profileRes['display_name'] as String? ?? localProfile.displayName,
           username: profileRes['username'] as String? ?? localProfile.username,
-          profilePicturePath: profileRes['profile_picture_path'] as String? ?? localProfile.profilePicturePath,
+          profilePicturePath: resolvedRemotePic ??
+              (ProfileImageService.isLocalFilePath(localProfile.profilePicturePath)
+                  ? null
+                  : localProfile.profilePicturePath),
           favoriteGenre: profileRes['favorite_genre'] as String? ?? 'Acoustic',
           favoriteArtist: profileRes['favorite_artist'] as String? ?? 'Unknown Artist',
           createdDate: remoteCreated,
@@ -729,11 +749,15 @@ class SyncManager with WidgetsBindingObserver {
       } else {
         // Upload local profile to Cloud if none exists
         final local = _ref.read(profileProvider);
+        final safeLocalPic =
+            ProfileImageService.isLocalFilePath(local.profilePicturePath)
+                ? null
+                : local.profilePicturePath;
         await client.from('profiles').upsert({
           'id': userId,
           'display_name': local.displayName,
           'username': local.username,
-          'profile_picture_path': local.profilePicturePath,
+          if (safeLocalPic != null) 'profile_picture_path': safeLocalPic,
           'favorite_genre': local.favoriteGenre,
           'favorite_artist': local.favoriteArtist,
           'playback_speed': local.playbackSpeed,

@@ -15,6 +15,7 @@ import '../../features/auth/providers/auth_providers.dart';
 import '../../features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import '../../features/playlists/presentation/widgets/create_playlist_dialog.dart';
 import '../../features/playlists/providers/playlist_providers.dart';
+import '../../features/profile/data/profile_image_service.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/profile/providers/profile_providers.dart';
 import '../../features/library/providers/library_providers.dart';
@@ -320,12 +321,13 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     ? authUser!.email.split('@').first
                     : 'Listener');
 
-    final resolvedAvatarUrl = (localProfile.profilePicturePath != null &&
-            localProfile.profilePicturePath!.isNotEmpty)
-        ? localProfile.profilePicturePath
-        : (cloudProfile?.avatarUrl?.isNotEmpty == true
-            ? cloudProfile!.avatarUrl
-            : authUser?.photoUrl);
+    final isGuest = ref.watch(guestModeProvider) || authUser == null;
+    final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+      isGuest: isGuest,
+      cloudAvatarUrl: cloudProfile?.avatarUrl,
+      localProfilePicturePath: localProfile.profilePicturePath,
+      authPhotoUrl: authUser?.photoUrl,
+    );
 
     return Container(
       decoration: const BoxDecoration(
@@ -737,12 +739,13 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     ? authUser!.email.split('@').first
                     : 'Listener');
 
-    final resolvedAvatarUrl = (localProfile.profilePicturePath != null &&
-            localProfile.profilePicturePath!.isNotEmpty)
-        ? localProfile.profilePicturePath
-        : (cloudProfile?.avatarUrl?.isNotEmpty == true
-            ? cloudProfile!.avatarUrl
-            : authUser?.photoUrl);
+    final isGuest = ref.watch(guestModeProvider) || authUser == null;
+    final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+      isGuest: isGuest,
+      cloudAvatarUrl: cloudProfile?.avatarUrl,
+      localProfilePicturePath: localProfile.profilePicturePath,
+      authPhotoUrl: authUser?.photoUrl,
+    );
 
     final globalQuery = ref.watch(searchNotifierProvider.select((s) => s.query));
     if (_topSearchController.text != globalQuery && _topSearchController.selection.baseOffset <= 0) {

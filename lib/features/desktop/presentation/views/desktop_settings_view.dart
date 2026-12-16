@@ -267,11 +267,12 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     final cloudProfile = ref.watch(currentUserProfileProvider);
     final localProfile = ref.watch(profileProvider);
     final isGuest = ref.watch(guestModeProvider) || authUser == null;
-    final resolvedAvatarUrl =
-        (localProfile.profilePicturePath != null &&
-                localProfile.profilePicturePath!.isNotEmpty)
-            ? localProfile.profilePicturePath
-            : cloudProfile?.avatarUrl;
+    final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+      isGuest: isGuest,
+      cloudAvatarUrl: cloudProfile?.avatarUrl,
+      localProfilePicturePath: localProfile.profilePicturePath,
+      authPhotoUrl: authUser?.photoUrl,
+    );
     final hasCustomAvatar =
         resolvedAvatarUrl != null && resolvedAvatarUrl.isNotEmpty;
 

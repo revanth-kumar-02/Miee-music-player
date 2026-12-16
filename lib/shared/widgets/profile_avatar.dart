@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/utils/platform_file_helper.dart';
+import '../../features/profile/data/profile_image_service.dart';
 
 /// Reusable, cross-platform Profile Avatar widget.
 /// Renders the user profile image inside a consistent circular shape.
@@ -66,7 +67,7 @@ class ProfileAvatar extends StatelessWidget {
   }
 
   Widget _buildImageContent() {
-    final url = imageUrl?.trim();
+    final url = ProfileImageService.resolveDisplayUrl(imageUrl);
 
     if (url == null || url.isEmpty) {
       return _buildFallback();

@@ -178,7 +178,7 @@ void main() {
       );
 
       expect(success, isTrue);
-      expect(deletedFiles, equals(['avatar_user-123.jpg']));
+      expect(deletedFiles, equals(['user-123/avatar.jpg']));
       expect(cloudRepo.savedProfiles, hasLength(1));
       expect(cloudRepo.savedProfiles.single.avatarUrl, isNull);
       expect(cloudRepo.stored?.avatarUrl, isNull);
