@@ -1,7 +1,7 @@
-/// Complete and clean in-app legal content for Miee v2.0.0.
+/// Complete and clean in-app legal content for Miee v3.0.0.
 ///
 /// Contains comprehensive, un-truncated sections for Privacy Policy, Terms of Service,
-/// Open-Source Software Notices (167 packages), and Version 2.0.0 Release Notes.
+/// Open-Source Software Notices (167 packages), and Version 3.0.0 Release Notes.
 
 class LegalSection {
   final String title;
@@ -37,7 +37,7 @@ class DependencyNotice {
 
 class LegalContent {
   static const String officialEmail = 'imposterz.rev02@gmail.com';
-  static const String currentVersion = '2.0.0';
+  static const String currentVersion = '3.0.0';
   static const String buildNumber = '2';
   static const String releaseDate = 'October 2026';
 
@@ -190,31 +190,31 @@ class LegalContent {
   static const List<LegalSection> releaseNotes = [
     LegalSection(
       title: 'Version Overview',
-      summary: 'Miee v2.0.0 (Build 2) — Major Release',
+      summary: 'Miee v3.0.0 (Build 3) — Major Release',
       paragraphs: [
-        'Miee v2.0.0 represents a complete architectural evolution, introducing a high-performance Supabase cloud backend, natural multi-line synchronized lyrics layout, profile avatar customization, and refined Material 3 Vanilla Cream visual design.'
+        'Miee v3.0.0 introduces Midnight Obsidian Dark Mode with System/Light/Dark appearance control, language-first music discovery, shared annual calendar Miee Wrapped, recording-aware search version identification, and enhanced synchronized lyrics with instrumental indicators.'
       ],
     ),
     LegalSection(
-      title: 'What\'s New in v2.0.0',
+      title: 'What\'s New in v3.0.0',
       summary: 'Key features included in this release.',
       paragraphs: [
-        '• Multilingual Lyrics Engine: Fully expanded lyrics overlay supporting multi-line phrasing, line-height 1.45, active line auto-centering with Scrollable.ensureVisible, and opaque high-contrast backdrop.',
-        '• Profile Picture Customization: Full camera capture and photo gallery selection with sandbox persistence and top navigation bar avatar display.',
-        '• Cloud Library Synchronization: Supabase backend sync for liked songs, custom playlists, listening history timestamps, and realtime listening rooms.',
-        '• Resilient Sync Protocol: Schema-aligned database syncing with safe null-coalescing preventing sync failure loops.',
-        '• Media Controls: Background audio session, lock-screen playback controls, and notification drawer media actions powered by just_audio and audio_service.'
+        '• Midnight Obsidian Dark Mode: Complete dark-mode experience preserving Miee\'s #214ED6 cobalt identity across all screens, modals, and Android system UI, with System Default, Light, and Dark options in Settings.',
+        '• Advanced Lyrics & Instrumental Detection: Active-range synchronization, Enhanced LRC word-level highlighting when available, YouTube caption end-time support, and clean musical indicators for detected instrumental breaks.',
+        '• Version & Language Accuracy: Search results preserve and clearly distinguish language variants, acoustic/unplugged, live, cover, and remix recordings without false artist-based lyrics language mismatches.',
+        '• Language-First Discovery & Onboarding: Redesigned artist selection supporting 5–9 artists with compact language filtering and primary-language-driven discovery across the full catalogue.',
+        '• Shared Annual Miee Wrapped & Cloud Avatars: Calendar-year Wrapped editions with cloud-backed listening history and persistent Supabase Storage profile pictures across reinstalls.'
       ],
     ),
     LegalSection(
       title: 'Confirmed Fixes & Optimizations',
       summary: 'Issues resolved in this release cycle.',
       paragraphs: [
-        '• Fixed "Sync failed. Retrying..." error by aligning database column mappings (created_at, updated_at).',
-        '• Fixed lyrics line clipping for Tamil, Telugu, Hindi, and Japanese multi-line verses by removing hardcoded height capping.',
-        '• Fixed profile picture bottom sheet modal presentation hierarchy using useRootNavigator: true.',
-        '• Fixed sign-out redirection and session cleanup in GoRouter.',
-        '• Fixed album artwork resolution for recently played online streams.'
+        '• Fixed artist language filter mismatches and removed incorrect artist-level lyrics language fallbacks.',
+        '• Fixed Now Playing repeat mode cycling (Off → Repeat One → Repeat All → Off) and mobile waveform progress interpolation.',
+        '• Fixed profile picture persistence across uninstalls and reinstalls via Supabase Storage.',
+        '• Fixed search deduplication so distinct language and version variants stay separate while duplicate official uploads merge cleanly.',
+        '• Fixed lyrics cache isolation across different YouTube recordings and language variants.'
       ],
     ),
     LegalSection(

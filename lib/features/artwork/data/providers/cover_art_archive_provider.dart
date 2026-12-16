@@ -13,7 +13,7 @@ class CoverArtArchiveProvider {
                 connectTimeout: const Duration(seconds: 5),
                 receiveTimeout: const Duration(seconds: 5),
                 headers: {
-                  'User-Agent': 'Miee/2.0.0 ( https://github.com/revanth-kumar-02/Miee )',
+                  'User-Agent': 'Miee/3.0.0 ( https://github.com/revanth-kumar-02/Miee )',
                   'Accept': 'application/json',
                 },
               ),

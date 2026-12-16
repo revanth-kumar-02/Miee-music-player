@@ -1048,7 +1048,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
-                              'v2.0.0 (Build 2) • Production Release',
+                              'v3.0.0 (Build 3) • Production Release',
                               style: TextStyle(color: context.colors.textSecondary)),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
@@ -1782,7 +1782,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       scheme: 'mailto',
       path: 'imposterz.rev02@gmail.com',
       queryParameters: {
-        'subject': 'Miee Support & Feedback (v2.0.0)',
+        'subject': 'Miee Support & Feedback (v3.0.0)',
       },
     );
     try {

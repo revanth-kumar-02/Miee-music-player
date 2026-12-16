@@ -26,7 +26,7 @@ class MusicBrainzProvider {
   final ArtworkRateLimiter rateLimiter;
   final ArtworkMatchValidator validator;
 
-  static const String userAgent = 'Miee/2.0.0 ( https://github.com/revanth-kumar-02/Miee )';
+  static const String userAgent = 'Miee/3.0.0 ( https://github.com/revanth-kumar-02/Miee )';
 
   MusicBrainzProvider({
     Dio? dio,

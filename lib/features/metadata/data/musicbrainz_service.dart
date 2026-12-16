@@ -37,7 +37,7 @@ class MusicBrainzService {
             receiveTimeout: const Duration(seconds: 5),
             headers: {
               'Accept': 'application/json',
-              'User-Agent': 'Miee/2.0.0 ( support@mieemusic.app )',
+              'User-Agent': 'Miee/3.0.0 ( support@mieemusic.app )',
             },
             followRedirects: true,
             maxRedirects: 5,

@@ -59,7 +59,7 @@ class LrclibLyricsRepository implements LyricsRepository {
                 receiveTimeout: const Duration(seconds: 8),
                 headers: {
                   'User-Agent':
-                      'MieeMusic/2.0.0 (https://github.com/revanth-kumar-02/Miee-music-player)',
+                      'MieeMusic/3.0.0 (https://github.com/revanth-kumar-02/Miee-music-player)',
                 },
               ),
             ),
