@@ -48,8 +48,8 @@ class WelcomePage extends ConsumerStatefulWidget {
 class _WelcomePageState extends ConsumerState<WelcomePage>
     with SingleTickerProviderStateMixin {
   static const Color _cobaltBlue = Color(0xFF214ED6);
-  static const Color _inactiveIndicator = Color(0x7AFFFFFF);
-  static const Color _secondaryText = Color(0xFFD6DAE4);
+  static const Color _inactiveIndicator = Color(0x88FFFFFF);
+  static const Color _secondaryText = Color(0xFFE4E7F0);
   static const String _backgroundAsset = 'assets/images/welcome_sunset_bg.jpg';
 
   late final AnimationController _entranceController;
@@ -136,11 +136,11 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Color(0x66050B1F),
-                      Color(0x2E060D24),
+                      Color(0x33050B1F),
+                      Color(0x14060D24),
                       Color(0x00060D24),
                       Color(0x00040816),
-                      Color(0x6B040816),
+                      Color(0x52040816),
                     ],
                     stops: [0.0, 0.24, 0.44, 0.72, 1.0],
                   ),
@@ -163,7 +163,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: maxHeight),
                     child: SafeArea(
-                      minimum: const EdgeInsets.fromLTRB(26, 20, 26, 24),
+                      minimum: const EdgeInsets.fromLTRB(26, 32, 26, 30),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,7 +350,7 @@ class _GetStartedButtonState extends State<_GetStartedButton> {
           onHighlightChanged: _setPressed,
           customBorder: const StadiumBorder(),
           child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 30, vertical: 15),
+            padding: EdgeInsets.symmetric(horizontal: 38, vertical: 15),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
