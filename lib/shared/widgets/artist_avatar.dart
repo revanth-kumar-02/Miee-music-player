@@ -79,6 +79,9 @@ class ArtistAvatar extends StatelessWidget {
     }
 
     final effectiveUrl = resolvePortraitUrl(name: name, imageUrl: imageUrl);
+    final rawDpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decodeScale = rawDpr < 1.5 ? 1.5 : rawDpr.clamp(1.0, 4.0);
+    final decodePx = (radius * 2 * decodeScale).round().clamp(64, 512);
 
     return ClipOval(
       child: SizedBox(
@@ -88,8 +91,10 @@ class ArtistAvatar extends StatelessWidget {
             ? Image.network(
                 effectiveUrl,
                 fit: BoxFit.cover,
-                cacheWidth: (radius * 4).round().clamp(100, 500),
-                cacheHeight: (radius * 4).round().clamp(100, 500),
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                cacheWidth: decodePx,
+                cacheHeight: decodePx,
                 loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) return child;
                   return Container(

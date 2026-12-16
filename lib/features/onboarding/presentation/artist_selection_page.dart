@@ -22,7 +22,51 @@ class ArtistSelectionPage extends ConsumerStatefulWidget {
 }
 
 class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
+  static const Color _selectionCobalt = Color(0xFF214ED6);
+  static const double _ringInnerGap = 1.5;
+  static const double _ringStrokeWidth = 2.5;
+  static const double _ringOverhead = (_ringInnerGap + _ringStrokeWidth) * 2;
+
   final _searchController = TextEditingController();
+
+  double _horizontalPaddingForWidth(double width) {
+    if (width >= 900) return 48.0;
+    if (width >= 600) return 28.0;
+    if (width >= 380) return 14.0;
+    return 12.0;
+  }
+
+  double _contentMaxWidth(double width) {
+    if (width >= 900) return 1200.0;
+    if (width >= 600) return 840.0;
+    return 540.0;
+  }
+
+  int _gridColumnsForWidth(double maxWidth, {required bool isDesktop}) {
+    if (isDesktop || maxWidth >= 820) return 6;
+    if (maxWidth >= 680) return 5;
+    if (maxWidth >= 560) return 4;
+    if (maxWidth < 290) return 2;
+    return 3;
+  }
+
+  double _crossAxisSpacingForGrid(
+      int columns, double maxWidth, bool isDesktop) {
+    if (isDesktop) return 16.0;
+    if (columns >= 4) return 14.0;
+    return maxWidth >= 380 ? 10.0 : 8.0;
+  }
+
+  double _portraitDiameterForCell(
+    double cellWidth, {
+    required int columns,
+    required bool isDesktop,
+  }) {
+    final maxDiameter = (isDesktop || columns >= 6) ? 108.0 : 116.0;
+    final maxSafe = (cellWidth - _ringOverhead).floorToDouble();
+    if (maxSafe <= 0) return 64.0;
+    return maxSafe.clamp(64.0, maxDiameter);
+  }
 
   @override
   void dispose() {
@@ -44,6 +88,8 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     final notifier = ref.read(onboardingNotifierProvider.notifier);
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= 900;
+    final horizontalPad = _horizontalPaddingForWidth(width);
+    final maxContentWidth = _contentMaxWidth(width);
 
     return Scaffold(
       backgroundColor: AuthPalette.background,
@@ -51,38 +97,44 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
         child: Column(
           children: [
             // Top Navigation Bar
-            _buildTopBar(context, isDesktop: isDesktop),
+            _buildTopBar(
+              context,
+              screenWidth: width,
+              horizontalPad: horizontalPad,
+              maxContentWidth: maxContentWidth,
+              isDesktop: isDesktop,
+            ),
 
             // Scrollable Content
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
-                  isDesktop ? 48 : 20,
+                  horizontalPad,
                   isDesktop ? 24 : 12,
-                  isDesktop ? 48 : 20,
-                  24,
+                  horizontalPad,
+                  20,
                 ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: isDesktop ? 1200 : 540,
+                      maxWidth: maxContentWidth,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Header Narrative
                         _buildHeader(onboardingState, isDesktop: isDesktop),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
 
                         // Language Selection Chips
                         _buildLanguageSelector(onboardingState, notifier,
                             isDesktop: isDesktop),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
 
                         // Search Input Across Selected Languages
                         _buildSearchBar(notifier),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
                         // Selection Counter Badge
                         _buildCounterBadge(onboardingState),
@@ -92,7 +144,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                           const SizedBox(height: 10),
                           _buildErrorBanner(onboardingState.errorMessage!),
                         ],
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 18),
 
                         // Grouped Artists by Language
                         if (onboardingState.isLoading &&
@@ -107,7 +159,10 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                           )
                         else
                           _buildGroupedArtists(
-                              onboardingState, notifier, isDesktop: isDesktop),
+                            onboardingState,
+                            notifier,
+                            isDesktop: isDesktop,
+                          ),
                       ],
                     ),
                   ),
@@ -115,18 +170,32 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
               ),
             ),
             // Sticky Bottom Continuation Dock
-            _buildBottomDock(onboardingState, isDesktop: isDesktop),
+            _buildBottomDock(
+              onboardingState,
+              screenWidth: width,
+              horizontalPad: horizontalPad,
+              maxContentWidth: maxContentWidth,
+              isDesktop: isDesktop,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTopBar(BuildContext context, {required bool isDesktop}) {
+  Widget _buildTopBar(
+    BuildContext context, {
+    required double screenWidth,
+    required double horizontalPad,
+    required double maxContentWidth,
+    required bool isDesktop,
+  }) {
+    final isCompact = screenWidth < 360;
     return Container(
-      height: 60,
+      constraints: const BoxConstraints(minHeight: 60),
       padding: EdgeInsets.symmetric(
-        horizontal: isDesktop ? 48 : 20,
+        horizontal: horizontalPad,
+        vertical: 10,
       ),
       decoration: const BoxDecoration(
         color: AuthPalette.background,
@@ -136,70 +205,89 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: isDesktop ? 1200 : 540),
+          constraints: BoxConstraints(maxWidth: maxContentWidth),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const MieeWordmarkDot(
-                    fontSize: 20,
-                    textColor: AuthPalette.textPrimary,
-                    dotColor: AuthPalette.accent,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 2.5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFEEEC),
-                      borderRadius: BorderRadius.circular(9999),
-                    ),
-                    child: Text(
-                      'AUDIO SETUP',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const MieeWordmarkDot(
+                        fontSize: 20,
+                        textColor: AuthPalette.textPrimary,
+                        dotColor: AuthPalette.accent,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: AuthPalette.textSecondary,
+                        letterSpacing: -0.5,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              // Step Indicator
-              Row(
-                children: [
-                  Container(
-                    width: isDesktop ? 140 : 80,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE3E2E0),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: 0.66,
-                      child: Container(
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 6 : 8,
+                          vertical: 2.5,
+                        ),
                         decoration: BoxDecoration(
-                          color: AuthPalette.primaryButton,
-                          borderRadius: BorderRadius.circular(3),
+                          color: const Color(0xFFEFEEEC),
+                          borderRadius: BorderRadius.circular(9999),
+                        ),
+                        child: Text(
+                          'AUDIO SETUP',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: AuthPalette.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Step 2 of 3',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AuthPalette.textSecondary,
-                    ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Step Indicator
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: isDesktop ? 140 : (isCompact ? 48 : 80),
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE3E2E0),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: 0.66,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AuthPalette.primaryButton,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Step 2 of 3',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AuthPalette.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -212,26 +300,24 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFDADC),
-                borderRadius: BorderRadius.circular(9999),
-              ),
-              child: Text(
-                'TUNING ACOUSTIC PROFILE',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: const Color(0xFF4B0014),
-                ),
-              ),
+        Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFDADC),
+            borderRadius: BorderRadius.circular(9999),
+          ),
+          child: Text(
+            'TUNING ACOUSTIC PROFILE',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: const Color(0xFF4B0014),
             ),
-          ],
+          ),
         ),
         const SizedBox(height: 10),
         Text(
@@ -267,20 +353,32 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'ACTIVE DIALECTS & TRADITIONS',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: AuthPalette.textSecondary,
+            Expanded(
+              flex: 3,
+              child: Text(
+                'ACTIVE DIALECTS & TRADITIONS',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: AuthPalette.textSecondary,
+                ),
               ),
             ),
-            Text(
-              'Tap to toggle languages',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                color: AuthPalette.textMuted,
+            const SizedBox(width: 8),
+            Flexible(
+              flex: 2,
+              child: Text(
+                'Tap to toggle languages',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: AuthPalette.textMuted,
+                ),
               ),
             ),
           ],
@@ -419,34 +517,45 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.stars_rounded,
-                size: 20,
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.stars_rounded,
+                  size: 20,
+                  color: isReady
+                      ? AuthPalette.primaryButton
+                      : AuthPalette.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    state.counterText,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AuthPalette.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              state.helperText,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: isReady
                     ? AuthPalette.primaryButton
                     : AuthPalette.textSecondary,
               ),
-              const SizedBox(width: 8),
-              Text(
-                state.counterText,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AuthPalette.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            state.helperText,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isReady
-                  ? AuthPalette.primaryButton
-                  : AuthPalette.textSecondary,
             ),
           ),
         ],
@@ -532,7 +641,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
         final artists = entry.value;
 
         return Padding(
-          padding: const EdgeInsets.only(bottom: 28.0),
+          padding: const EdgeInsets.only(bottom: 24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -540,36 +649,43 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        '$language Artists',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AuthPalette.textPrimary,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFEEEC),
-                          borderRadius: BorderRadius.circular(9999),
-                        ),
-                        child: Text(
-                          language,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: AuthPalette.textSecondary,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '$language Artists',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AuthPalette.textPrimary,
+                              letterSpacing: -0.3,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFEEEC),
+                            borderRadius: BorderRadius.circular(9999),
+                          ),
+                          child: Text(
+                            language,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AuthPalette.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     '${artists.length} artists',
                     style: GoogleFonts.plusJakartaSans(
@@ -580,28 +696,81 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
-              // Open Spotify-inspired circular artist grid
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: isDesktop ? 6 : 3,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: isDesktop ? 152 : 144,
-                ),
-                itemCount: artists.length,
-                itemBuilder: (context, index) {
-                  final artist = artists[index];
-                  final isSelected = state.selectedArtists
-                      .any((a) => a.id == artist.id);
+              // Open Spotify-inspired circular artist grid sized to actual available width
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = _gridColumnsForWidth(
+                    constraints.maxWidth,
+                    isDesktop: isDesktop,
+                  );
+                  final crossSpacing = _crossAxisSpacingForGrid(
+                    cols,
+                    constraints.maxWidth,
+                    isDesktop,
+                  );
+                  final cellWidth =
+                      (constraints.maxWidth - crossSpacing * (cols - 1)) / cols;
+                  final portraitDiameter = _portraitDiameterForCell(
+                    cellWidth,
+                    columns: cols,
+                    isDesktop: isDesktop,
+                  );
+                  final portraitRadius = portraitDiameter / 2;
+                  final outerDiameter = portraitDiameter + _ringOverhead;
+                  final isCompactCell = portraitDiameter < 100.0;
+                  final nameFontSize = isCompactCell ? 12.5 : 13.0;
+                  const double nameLineHeight = 1.18;
+                  final listenerFontSize = isCompactCell ? 10.5 : 11.0;
+                  const double listenerLineHeight = 1.2;
+                  final textScaler = MediaQuery.textScalerOf(context);
+                  final nameTextHeight =
+                      textScaler.scale(nameFontSize) * nameLineHeight * 2;
+                  final listenerTextHeight =
+                      textScaler.scale(listenerFontSize) * listenerLineHeight;
+                  final gapAfterPortrait = isCompactCell ? 6.0 : 7.0;
+                  const double cardVerticalPad = 6.0;
+                  const double gapBetweenTextLines = 2.0;
+                  const double lineSafetySlack = 4.0;
+                  final mainAxisExtent = (cardVerticalPad +
+                          outerDiameter +
+                          gapAfterPortrait +
+                          nameTextHeight +
+                          gapBetweenTextLines +
+                          listenerTextHeight +
+                          lineSafetySlack)
+                      .ceilToDouble();
+                  final mainSpacing = isCompactCell
+                      ? 14.0
+                      : (portraitDiameter >= 112.0 ? 18.0 : 16.0);
 
-                  return _buildArtistCard(
-                    artist: artist,
-                    isSelected: isSelected,
-                    onTap: () => notifier.toggleArtist(artist),
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      mainAxisSpacing: mainSpacing,
+                      crossAxisSpacing: crossSpacing,
+                      mainAxisExtent: mainAxisExtent,
+                    ),
+                    itemCount: artists.length,
+                    itemBuilder: (context, index) {
+                      final artist = artists[index];
+                      final isSelected = state.selectedArtists
+                          .any((a) => a.id == artist.id);
+
+                      return _buildArtistCard(
+                        artist: artist,
+                        isSelected: isSelected,
+                        portraitRadius: portraitRadius,
+                        outerDiameter: outerDiameter,
+                        nameFontSize: nameFontSize,
+                        listenerFontSize: listenerFontSize,
+                        gapAfterPortrait: gapAfterPortrait,
+                        onTap: () => notifier.toggleArtist(artist),
+                      );
+                    },
                   );
                 },
               ),
@@ -615,8 +784,17 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
   Widget _buildArtistCard({
     required ArtistModel artist,
     required bool isSelected,
+    required double portraitRadius,
+    required double outerDiameter,
+    required double nameFontSize,
+    required double listenerFontSize,
+    required double gapAfterPortrait,
     required VoidCallback onTap,
   }) {
+    final badgeSize =
+        (portraitRadius * 2 * 0.22).roundToDouble().clamp(22.0, 26.0);
+    final badgeInset = (outerDiameter * 0.04).clamp(2.0, 5.0);
+
     return Semantics(
       button: true,
       selected: isSelected,
@@ -625,58 +803,58 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          padding: const EdgeInsets.only(top: 2, bottom: 4),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              // Circular portrait with cobalt-blue selection ring & top-right checkmark badge
+              // Circular portrait with exact #214ED6 selection ring & rim checkmark badge
               Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 120),
-                    padding: const EdgeInsets.all(3),
+                    padding: const EdgeInsets.all(_ringInnerGap),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: isSelected
-                            ? AuthPalette.primaryButton
+                            ? _selectionCobalt
                             : Colors.transparent,
-                        width: 2.5,
+                        width: _ringStrokeWidth,
                       ),
                     ),
                     child: ArtistAvatar(
                       name: artist.name,
                       imageUrl: artist.imageUrl,
-                      radius: 36,
+                      radius: portraitRadius,
                     ),
                   ),
                   if (isSelected)
                     Positioned(
-                      top: 2,
-                      right: 2,
+                      top: badgeInset,
+                      right: badgeInset,
                       child: Container(
-                        width: 22,
-                        height: 22,
+                        width: badgeSize,
+                        height: badgeSize,
                         decoration: BoxDecoration(
-                          color: AuthPalette.primaryButton,
+                          color: _selectionCobalt,
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: AuthPalette.background,
                             width: 2,
                           ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.check_rounded,
-                          size: 13,
+                          size: (badgeSize * 0.58).roundToDouble(),
                           color: Colors.white,
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: gapAfterPortrait),
 
               // Artist Name
               Text(
@@ -685,12 +863,11 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12.5,
-                  height: 1.2,
-                  fontWeight:
-                      isSelected ? FontWeight.w700 : FontWeight.w600,
+                  fontSize: nameFontSize,
+                  height: 1.18,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                   color: isSelected
-                      ? AuthPalette.primaryButton
+                      ? _selectionCobalt
                       : AuthPalette.textPrimary,
                 ),
               ),
@@ -705,7 +882,8 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 10.5,
+                  fontSize: listenerFontSize,
+                  height: 1.2,
                   color: AuthPalette.textMuted,
                   fontWeight: FontWeight.w400,
                 ),
@@ -717,12 +895,19 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     );
   }
 
-  Widget _buildBottomDock(OnboardingState state, {required bool isDesktop}) {
+  Widget _buildBottomDock(
+    OnboardingState state, {
+    required double screenWidth,
+    required double horizontalPad,
+    required double maxContentWidth,
+    required bool isDesktop,
+  }) {
     final canContinue = state.canContinue;
+    final isCompact = screenWidth < 360;
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isDesktop ? 48 : 20,
+        horizontal: horizontalPad,
         vertical: 14,
       ),
       decoration: const BoxDecoration(
@@ -740,82 +925,99 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: isDesktop ? 1200 : 540),
+          constraints: BoxConstraints(maxWidth: maxContentWidth),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Selected Summary
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Selected Artists (${state.selectedArtists.length}/5)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AuthPalette.textPrimary,
+              Expanded(
+                flex: 6,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Selected Artists (${state.selectedArtists.length}/5)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AuthPalette.textPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    canContinue
-                        ? 'Profile ready to calibrate'
-                        : 'Select 3 to 5 artists to continue',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      color: canContinue
-                          ? AuthPalette.primaryButton
-                          : AuthPalette.textMuted,
-                      fontWeight:
-                          canContinue ? FontWeight.w600 : FontWeight.w400,
+                    const SizedBox(height: 2),
+                    Text(
+                      canContinue
+                          ? 'Profile ready to calibrate'
+                          : 'Select 3 to 5 artists to continue',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        color: canContinue
+                            ? AuthPalette.primaryButton
+                            : AuthPalette.textMuted,
+                        fontWeight:
+                            canContinue ? FontWeight.w600 : FontWeight.w400,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              SizedBox(width: isCompact ? 8 : 12),
 
               // Continue CTA
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: canContinue ? _handleContinue : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AuthPalette.primaryButton,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFFE3E2E0),
-                    disabledForegroundColor: const Color(0xFF897173),
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9999),
+              Flexible(
+                flex: 5,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: canContinue ? _handleContinue : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AuthPalette.primaryButton,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFE3E2E0),
+                        disabledForegroundColor: const Color(0xFF897173),
+                        elevation: 0,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 16 : 24,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9999),
+                        ),
+                      ),
+                      child: state.isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Continue to Miee',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: isCompact ? 13 : 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
                     ),
                   ),
-                  child: state.isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Continue to Miee',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 16,
-                            ),
-                          ],
-                        ),
                 ),
               ),
             ],
