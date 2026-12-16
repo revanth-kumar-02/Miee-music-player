@@ -3,6 +3,25 @@ import '../../../shared/models/music_item.dart';
 import '../../history/domain/listening_event.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../profile/domain/user_profile.dart';
+import '../../youtube/domain/song_language_classifier.dart';
+
+/// Resolved primary & secondary music language preferences.
+/// Supports tied primary languages without arbitrary selection and explicit empty fallback.
+class PrimaryLanguagePreference {
+  final List<String> primaryLanguages;
+  final List<String> secondaryLanguages;
+
+  const PrimaryLanguagePreference({
+    this.primaryLanguages = const [],
+    this.secondaryLanguages = const [],
+  });
+
+  static const none = PrimaryLanguagePreference();
+
+  bool get hasPreference => primaryLanguages.isNotEmpty;
+  bool get hasTie => primaryLanguages.length > 1;
+  List<String> get allOrdered => [...primaryLanguages, ...secondaryLanguages];
+}
 
 /// Service responsible for conservative music language detection,
 /// user listening-language preference aggregation, and language-aware
@@ -68,13 +87,8 @@ class MusicLanguageService {
       return 'Spanish';
     }
 
-    // 3. Known single-language artist check (strictly conservative)
-    final artistLanguages = _getKnownArtistLanguages(artist);
-    if (artistLanguages.length == 1) {
-      return artistLanguages.first;
-    }
-
-    // Unknown or unclassified
+    // Never infer a definitive song language from artist metadata alone;
+    // return 'Unknown' so untagged multilingual recordings are not mislabeled.
     return 'Unknown';
   }
 
@@ -149,38 +163,104 @@ class MusicLanguageService {
     return result;
   }
 
-  /// Calculates a ranking score for a candidate track based on the user's [preferredLanguages].
+  /// Resolves [PrimaryLanguagePreference] from onboarding selection counts
+  /// (preserving ties at the highest count), persisted [UserProfile.preferredLanguages],
+  /// or listening history. Returns [PrimaryLanguagePreference.none] when no
+  /// preference exists (never hardcoding a default language).
+  static PrimaryLanguagePreference resolvePrimaryPreference({
+    required List<ListeningEvent> history,
+    UserProfile? profile,
+    Map<String, int>? onboardingSelectionCounts,
+  }) {
+    if (onboardingSelectionCounts != null &&
+        onboardingSelectionCounts.values.any((c) => c > 0)) {
+      final positive = onboardingSelectionCounts.entries
+          .where((e) => e.value > 0)
+          .toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final maxCount = positive.first.value;
+      final primary = positive
+          .where((e) => e.value == maxCount)
+          .map((e) => e.key)
+          .toList();
+      final secondary = positive
+          .where((e) => e.value < maxCount)
+          .map((e) => e.key)
+          .toList();
+      return PrimaryLanguagePreference(
+        primaryLanguages: primary,
+        secondaryLanguages: secondary,
+      );
+    }
+
+    if (profile != null && profile.preferredLanguages.isNotEmpty) {
+      final clean = profile.preferredLanguages
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+      if (clean.isNotEmpty) {
+        return PrimaryLanguagePreference(
+          primaryLanguages: [clean.first],
+          secondaryLanguages: clean.skip(1).toList(),
+        );
+      }
+    }
+
+    final historyLangs = getPreferredLanguages(history: history, profile: null);
+    if (historyLangs.isEmpty) return PrimaryLanguagePreference.none;
+
+    return PrimaryLanguagePreference(
+      primaryLanguages: [historyLangs.first],
+      secondaryLanguages: historyLangs.skip(1).toList(),
+    );
+  }
+
+  /// Calculates a ranking score for a candidate track based on [preferredLanguages]
+  /// using track-level [SongLanguageClassifier] certainty (`known` / `supporting`).
   ///
-  /// - Top preferred language match: +60 points
-  /// - Secondary preferred language match: +40 points
-  /// - Unknown language: +0 points (neutral, neither boosted nor penalized)
-  /// - Known mismatch language: -30 points (ranked lower than preferred and unknown, but preserved)
+  /// - Primary language (`known`): +140, (`supporting`): +110
+  /// - Secondary language (`known`): +55, (`supporting`): +35
+  /// - Ambiguous or unknown language: +0 (never promoted as verified)
+  /// - Conflicting known/supporting language: -100
   static double scoreTrack(
     MusicItem track,
     List<String> preferredLanguages, {
     double baseRank = 100.0,
+    List<String>? tiedPrimaryLanguages,
   }) {
     if (preferredLanguages.isEmpty) {
       return baseRank;
     }
 
-    final lang = detectLanguage(track.title, artist: track.artist);
+    final classification = SongLanguageClassifier.classifyTextDetailed(
+      title: track.title,
+      artistHint: track.artist,
+    );
 
-    if (lang == 'Unknown') {
+    if (!classification.hasSupporting || classification.language == null) {
       return baseRank;
     }
 
-    final topLang = preferredLanguages.first;
-    if (lang.toLowerCase() == topLang.toLowerCase()) {
-      return baseRank + 60.0;
+    final detLower = classification.language!.toLowerCase().trim();
+    final primarySet = (tiedPrimaryLanguages != null &&
+            tiedPrimaryLanguages.isNotEmpty)
+        ? tiedPrimaryLanguages.map((l) => l.toLowerCase().trim()).toSet()
+        : {preferredLanguages.first.toLowerCase().trim()};
+
+    if (primarySet.contains(detLower)) {
+      return baseRank +
+          (classification.certainty == LanguageCertainty.known ? 140.0 : 110.0);
     }
 
-    if (preferredLanguages.skip(1).any((l) => l.toLowerCase() == lang.toLowerCase())) {
-      return baseRank + 40.0;
+    final isSecondary = preferredLanguages
+        .any((l) => l.toLowerCase().trim() == detLower);
+    if (isSecondary) {
+      return baseRank +
+          (classification.certainty == LanguageCertainty.known ? 55.0 : 35.0);
     }
 
-    // Mismatched known language
-    return baseRank - 30.0;
+    // Mismatched known/supporting language
+    return baseRank - 100.0;
   }
 
   /// Normalizes track key for deduplication.

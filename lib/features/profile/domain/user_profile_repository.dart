@@ -7,6 +7,7 @@ abstract class UserProfileRepository {
   Future<UserProfile> completeOnboarding({
     required String uid,
     required List<ArtistSummary> artists,
+    List<String> preferredLanguages = const [],
     String? displayName,
     String? email,
   });

@@ -74,12 +74,16 @@ class DiscoverFeedRequest {
   });
 
   String buildCacheKey() {
-    final langs = preferredLanguages
-        .map((l) => l.trim().toLowerCase())
-        .where((l) => l.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    // Preserve language priority order (do not sort) so primary-language changes
+    // invalidate stale Discover caches immediately.
+    final seenLangs = <String>{};
+    final langs = <String>[];
+    for (final raw in preferredLanguages) {
+      final clean = raw.trim().toLowerCase();
+      if (clean.isNotEmpty && seenLangs.add(clean)) {
+        langs.add(clean);
+      }
+    }
     final artists = favouriteArtistNames
         .map((a) => a.trim().toLowerCase())
         .where((a) => a.isNotEmpty)

@@ -2,13 +2,60 @@ import '../../lyrics/domain/lyrics_title_normalizer.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import 'youtube_model.dart';
 
-/// Deterministic language classifier for YouTube songs, albums, and artists.
+/// Represents how certain Miee is about a recording's language.
+enum LanguageCertainty {
+  /// Explicit track-level language metadata (e.g. `[Tamil]`, `(Telugu Version)`).
+  known,
+
+  /// Supporting track/release evidence (e.g. Unicode script, album tag, single-language label),
+  /// not definitive proof of audio language.
+  supporting,
+
+  /// Multiple candidate languages are plausible or track/album metadata conflict.
+  ambiguous,
+
+  /// No reliable language evidence is available.
+  unknown,
+}
+
+/// Structured result of song-language classification with explicit uncertainty.
+class SongLanguageClassification {
+  final String? language;
+  final LanguageCertainty certainty;
+  final List<String> possibleLanguages;
+  final String reason;
+
+  const SongLanguageClassification({
+    required this.language,
+    required this.certainty,
+    this.possibleLanguages = const [],
+    this.reason = '',
+  });
+
+  bool get isKnown =>
+      certainty == LanguageCertainty.known && language != null;
+
+  bool get hasSupporting =>
+      (certainty == LanguageCertainty.known ||
+          certainty == LanguageCertainty.supporting) &&
+      language != null;
+
+  static const unknownResult = SongLanguageClassification(
+    language: null,
+    certainty: LanguageCertainty.unknown,
+    reason: 'No track-level language evidence',
+  );
+}
+
+/// Language-independent classifier for songs, albums, and artists.
 ///
-/// Uses (in priority order):
-/// 1. Explicit Unicode Indic script detection in title/channel
-/// 2. Explicit language tags/keywords in title or album
-/// 3. Single-language label/channel signals
-/// 4. Unambiguous canonical artist language metadata
+/// Precedence:
+/// 1. Explicit recording-level language tag in track title (`known`)
+/// 2. Unicode script in track title (`supporting` — not definitive audio proof)
+/// 3. Explicit release/album-level language tag (`supporting`)
+/// 4. Single-language record label signal (`supporting`)
+/// 5. Artist canonical metadata (`ambiguous` / `unknown` weak context only;
+///    never assigns a definitive song-language label on its own)
 class SongLanguageClassifier {
   const SongLanguageClassifier._();
 
@@ -29,16 +76,19 @@ class SongLanguageClassifier {
     caseSensitive: false,
   );
 
-  /// Classifies a [YouTubeVideo] search result into a display language label,
-  /// or `null` when language cannot be determined reliably.
-  static String? classifyVideo(YouTubeVideo video) {
+  /// Detailed certainty-aware classification for a [YouTubeVideo].
+  static SongLanguageClassification classifyVideoDetailed(YouTubeVideo video) {
     final primaryTitle = video.rawTitle?.trim().isNotEmpty == true
         ? video.rawTitle!
-        : video.title;
+        : (video.canonicalTitle?.trim().isNotEmpty == true
+            ? video.canonicalTitle!
+            : video.title);
     final channel = video.rawChannelTitle?.trim().isNotEmpty == true
         ? video.rawChannelTitle!
-        : video.channelTitle;
-    return classifyText(
+        : (video.canonicalArtist?.trim().isNotEmpty == true
+            ? video.canonicalArtist!
+            : video.channelTitle);
+    return classifyTextDetailed(
       title: primaryTitle,
       channelTitle: channel,
       albumName: video.albumName,
@@ -46,38 +96,133 @@ class SongLanguageClassifier {
     );
   }
 
-  /// Classifies a track/video from its title, channel/uploader, and optional album/artist.
+  /// Convenience classification returning a displayable language only when
+  /// track/release/script evidence supports it (never from artist metadata alone).
+  static String? classifyVideo(YouTubeVideo video) {
+    final res = classifyVideoDetailed(video);
+    return res.hasSupporting ? res.language : null;
+  }
+
+  /// Detailed certainty-aware classification from track title, channel, and optional album/artist.
+  static SongLanguageClassification classifyTextDetailed({
+    required String title,
+    String channelTitle = '',
+    String? albumName,
+    String? artistHint,
+  }) {
+    // 1. Track-specific explicit language tag or keyword in title -> known
+    final trackTag = _extractExplicitLanguageFromText(title);
+    final albumTag =
+        albumName != null ? _extractExplicitLanguageFromText(albumName) : null;
+
+    if (trackTag != null && albumTag != null && trackTag != albumTag) {
+      return SongLanguageClassification(
+        language: null,
+        certainty: LanguageCertainty.ambiguous,
+        possibleLanguages: [trackTag, albumTag],
+        reason: 'Track tag "$trackTag" conflicts with album tag "$albumTag"',
+      );
+    }
+
+    if (trackTag != null) {
+      return SongLanguageClassification(
+        language: trackTag,
+        certainty: LanguageCertainty.known,
+        possibleLanguages: [trackTag],
+        reason: 'Explicit track-level language tag',
+      );
+    }
+
+    // 2. Unicode script in track title -> supporting (not definitive audio proof)
+    final titleScript = detectScriptLanguage(title);
+    if (titleScript != null) {
+      return SongLanguageClassification(
+        language: titleScript,
+        certainty: LanguageCertainty.supporting,
+        possibleLanguages: [titleScript],
+        reason: 'Indic Unicode script in track title (supporting)',
+      );
+    }
+
+    // 3. Album/release-level explicit language tag -> supporting
+    if (albumTag != null) {
+      return SongLanguageClassification(
+        language: albumTag,
+        certainty: LanguageCertainty.supporting,
+        possibleLanguages: [albumTag],
+        reason: 'Album-level language tag (supporting)',
+      );
+    }
+
+    // 4. Single-language label/channel signal -> supporting
+    final labelLang = _detectSingleLanguageLabel(channelTitle);
+    if (labelLang != null) {
+      return SongLanguageClassification(
+        language: labelLang,
+        certainty: LanguageCertainty.supporting,
+        possibleLanguages: [labelLang],
+        reason: 'Single-language label/channel signal (supporting)',
+      );
+    }
+
+    // 5. Artist metadata is weak context only: never sets a song language alone
+    final artistSource =
+        (artistHint != null && artistHint.trim().isNotEmpty)
+            ? artistHint
+            : channelTitle;
+    final artistLangs = canonicalLanguagesForArtist(artistSource);
+    if (artistLangs.length > 1) {
+      return SongLanguageClassification(
+        language: null,
+        certainty: LanguageCertainty.ambiguous,
+        possibleLanguages: artistLangs,
+        reason: 'Multilingual artist metadata without track language tag',
+      );
+    }
+    if (artistLangs.length == 1) {
+      return SongLanguageClassification(
+        language: null,
+        certainty: LanguageCertainty.unknown,
+        possibleLanguages: artistLangs,
+        reason: 'Only artist-level context available; track language unverified',
+      );
+    }
+
+    return SongLanguageClassification.unknownResult;
+  }
+
+  /// Convenience text classification returning a language only when track/release
+  /// evidence exists (never from artist metadata alone).
   static String? classifyText({
     required String title,
     String channelTitle = '',
     String? albumName,
     String? artistHint,
   }) {
-    // 1. Unicode script in title (strongest signal)
-    final scriptLang = detectScriptLanguage('$title $channelTitle');
-    if (scriptLang != null) return scriptLang;
+    final res = classifyTextDetailed(
+      title: title,
+      channelTitle: channelTitle,
+      albumName: albumName,
+      artistHint: artistHint,
+    );
+    return res.hasSupporting ? res.language : null;
+  }
 
-    // 2. Explicit bracketed/delimited language tag in title or album
-    final tagged = LyricsTitleNormalizer.extractLanguageTag(title) ??
-        (albumName != null
-            ? LyricsTitleNormalizer.extractLanguageTag(albumName)
-            : null);
+  static String? _extractExplicitLanguageFromText(String text) {
+    if (text.trim().isEmpty) return null;
+    final tagged = LyricsTitleNormalizer.extractLanguageTag(text);
     if (tagged != null && _canonicalNames.containsKey(tagged)) {
       return _canonicalNames[tagged];
     }
-
-    // 3. Explicit standalone language keyword in title / album / channel
-    for (final source in [title, albumName ?? '', channelTitle]) {
-      final match = _explicitKeywordRegex.firstMatch(source);
-      if (match != null) {
-        final key = match.group(1)!.toLowerCase();
-        if (_canonicalNames.containsKey(key)) {
-          return _canonicalNames[key];
-        }
-      }
+    final match = _explicitKeywordRegex.firstMatch(text);
+    if (match != null) {
+      final key = match.group(1)!.toLowerCase();
+      return _canonicalNames[key];
     }
+    return null;
+  }
 
-    // 4. Single-language record label / channel heuristics
+  static String? _detectSingleLanguageLabel(String channelTitle) {
     final lowerChannel = channelTitle.toLowerCase();
     if (lowerChannel.contains('aditya music')) return 'Telugu';
     if (lowerChannel.contains('think music')) return 'Tamil';
@@ -99,13 +244,7 @@ class SongLanguageClassifier {
         lowerChannel.contains('yrf')) {
       return 'Hindi';
     }
-
-    // 5. Unambiguous canonical artist language metadata
-    final artistSource =
-        (artistHint != null && artistHint.trim().isNotEmpty)
-            ? artistHint
-            : channelTitle;
-    return unambiguousLanguageForArtist(artistSource);
+    return null;
   }
 
   /// Detects Indic script language from Unicode character ranges.
@@ -140,8 +279,8 @@ class SongLanguageClassifier {
   }
 
   /// Returns a single canonical language only when the artist's metadata is
-  /// unambiguous (either 1 canonical language, or all recognized collaborators
-  /// share a single common language).
+  /// unambiguous (used as weak context for lyrics/recommendations, never as
+  /// definitive song-language proof).
   static String? unambiguousLanguageForArtist(String artistName) {
     final langs = canonicalLanguagesForArtist(artistName);
     if (langs.length == 1) return langs.first;

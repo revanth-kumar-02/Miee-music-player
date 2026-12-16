@@ -11,9 +11,9 @@ import '../domain/music_suggestion.dart';
 import '../../media/domain/models.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
-import '../../recommendations/domain/music_language_service.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
+import '../../youtube/domain/song_language_classifier.dart';
 import '../../youtube/data/youtube_repository.dart';
 import '../../metadata/data/itunes_metadata_service.dart';
 import '../../metadata/domain/itunes_song.dart';
@@ -782,40 +782,16 @@ class SearchRepository {
     return deduped.take(8).toList();
   }
 
-  /// Returns true if [video] matches one of the user's [preferredLanguages] via
-  /// explicit language tags, detected script/metadata language, or credited regional artist catalog.
+  /// Returns true if [video] has track/release-level language evidence matching
+  /// one of the user's [preferredLanguages] (never inferred from artist metadata alone).
   bool _matchesPreferredLanguage(
     YouTubeVideo video,
     Set<String> preferredLangLower,
     RegExp langRegex,
   ) {
-    final title = video.canonicalTitle ?? video.title;
-    final artist = video.canonicalArtist ?? video.channelTitle;
-    final channel = video.rawChannelTitle ?? video.channelTitle;
-    final langHaystack =
-        '$title ${video.rawTitle ?? ''} $artist $channel ${video.albumName ?? ''}';
-    final explicitLang =
-        langRegex.firstMatch(langHaystack)?.group(1)?.toLowerCase();
-    if (explicitLang != null && explicitLang.isNotEmpty) {
-      return preferredLangLower.contains(explicitLang);
-    }
-
-    final detected = MusicLanguageService.detectLanguage(
-      video.rawTitle ?? title,
-      artist: artist,
-      channelTitle: channel,
-    ).toLowerCase();
-    if (detected != 'unknown') {
-      return preferredLangLower.contains(detected);
-    }
-
-    for (final credited
-        in QueryRelevanceEvaluator.extractCreditedArtists(artist)) {
-      for (final pref in preferredLangLower) {
-        if (MusicLanguageService.isArtistMultilingualInLang(credited, pref)) {
-          return true;
-        }
-      }
+    final classification = SongLanguageClassifier.classifyVideoDetailed(video);
+    if (classification.hasSupporting && classification.language != null) {
+      return preferredLangLower.contains(classification.language!.toLowerCase());
     }
     return false;
   }

@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:Miee/core/network/network_request_coordinator.dart';
 import 'package:Miee/features/youtube/domain/youtube_model.dart';
 import 'package:Miee/features/youtube/data/youtube_repository.dart';
 import 'package:Miee/features/youtube/domain/music_result_classifier.dart';
 import 'package:Miee/features/search/data/playback_source_resolver.dart';
-import 'package:Miee/shared/models/track.dart';
 
 class _MockYouTubeRepository extends YouTubeRepository {
   final Map<String, List<YouTubeVideo>> mockedResponses;
@@ -11,7 +11,12 @@ class _MockYouTubeRepository extends YouTubeRepository {
   _MockYouTubeRepository(this.mockedResponses);
 
   @override
-  Future<List<YouTubeVideo>> search(String query, {int page = 1, bool forceFresh = false}) async {
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
     final qLower = query.toLowerCase();
     for (final entry in mockedResponses.entries) {
       if (qLower.contains(entry.key.toLowerCase())) {

@@ -23,6 +23,7 @@ class OnboardingState {
   final String searchQuery;
   final String selectedLanguage;
   final Set<String> selectedLanguages;
+  final Map<String, int> languageSelectionCounts;
   final List<String> supportedLanguages;
 
   const OnboardingState({
@@ -44,6 +45,7 @@ class OnboardingState {
       'Bengali',
       'Marathi',
     },
+    this.languageSelectionCounts = const {},
     this.supportedLanguages = const [
       'Tamil',
       'Hindi',
@@ -79,6 +81,26 @@ class OnboardingState {
       return 'You can select up to $remaining more ${remaining == 1 ? 'artist' : 'artists'}.';
     }
     return "You've selected the maximum number of artists.";
+  }
+
+  /// Resolves ordered language preferences solely from onboarding language
+  /// selections/counts (never from selected artists). Preserves ties at the top
+  /// in selection order, and returns an empty list when no specific preference
+  /// was recorded.
+  List<String> resolveOrderedPreferredLanguages() {
+    if (languageSelectionCounts.isNotEmpty) {
+      final entries = languageSelectionCounts.entries
+          .where((e) => e.value > 0)
+          .toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      return entries.map((e) => e.key).toList();
+    }
+    if (!isAllLanguagesSelected && selectedLanguages.isNotEmpty) {
+      return supportedLanguages
+          .where(selectedLanguages.contains)
+          .toList();
+    }
+    return const [];
   }
 
   /// Deduplicated list of artists matching active language filters and search query.
@@ -131,6 +153,7 @@ class OnboardingState {
     String? searchQuery,
     String? selectedLanguage,
     Set<String>? selectedLanguages,
+    Map<String, int>? languageSelectionCounts,
     List<String>? supportedLanguages,
     bool clearError = false,
   }) {
@@ -143,6 +166,8 @@ class OnboardingState {
       searchQuery: searchQuery ?? this.searchQuery,
       selectedLanguage: selectedLanguage ?? this.selectedLanguage,
       selectedLanguages: selectedLanguages ?? this.selectedLanguages,
+      languageSelectionCounts:
+          languageSelectionCounts ?? this.languageSelectionCounts,
       supportedLanguages: supportedLanguages ?? this.supportedLanguages,
     );
   }
@@ -176,12 +201,14 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
 
   void toggleLanguage(String language) {
     final current = Set<String>.from(state.selectedLanguages);
+    final counts = Map<String, int>.from(state.languageSelectionCounts);
     if (current.contains(language)) {
       if (current.length > 1) {
         current.remove(language);
       }
     } else {
       current.add(language);
+      counts[language] = (counts[language] ?? 0) + 1;
     }
     final nextSelectedLanguage = current.length >= state.supportedLanguages.length
         ? 'All'
@@ -189,6 +216,7 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
     state = state.copyWith(
       selectedLanguages: current,
       selectedLanguage: nextSelectedLanguage,
+      languageSelectionCounts: counts,
     );
   }
 
@@ -201,9 +229,12 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
         selectedLanguages: Set<String>.from(state.supportedLanguages),
       );
     } else {
+      final counts = Map<String, int>.from(state.languageSelectionCounts);
+      counts[language] = (counts[language] ?? 0) + 1;
       state = state.copyWith(
         selectedLanguage: language,
         selectedLanguages: {language},
+        languageSelectionCounts: counts,
       );
     }
   }
@@ -288,6 +319,7 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       final updatedProfile = await profileRepo.completeOnboarding(
         uid: user.uid,
         artists: state.selectedArtists,
+        preferredLanguages: state.resolveOrderedPreferredLanguages(),
         displayName: user.displayName,
         email: user.email,
       );

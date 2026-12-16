@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../../../core/network/network_request_coordinator.dart';
 import '../../recommendations/domain/music_language_service.dart';
+import '../../youtube/domain/song_language_classifier.dart';
 import '../../youtube/domain/youtube_metadata_cleaner.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/data/youtube_repository.dart';
@@ -221,12 +222,22 @@ class PlaybackSourceResolver {
     String? durationStr,
     int? durationMs,
     String? album,
+    String? expectedLanguage,
     Set<String> excludeVideoIds = const {},
   }) async {
     final cleanTitle = _cleanQueryText(title);
     final cleanArtist = _cleanQueryText(artist);
     final cleanAlbum = album != null ? _cleanQueryText(album) : null;
     if (cleanTitle.isEmpty) return null;
+
+    final langClassification = SongLanguageClassifier.classifyTextDetailed(
+      title: cleanTitle,
+      artistHint: cleanArtist,
+      albumName: cleanAlbum,
+    );
+    final resolvedExpectedLang = expectedLanguage?.trim().isNotEmpty == true
+        ? expectedLanguage!.trim()
+        : (langClassification.hasSupporting ? langClassification.language : null);
 
     final targetSec = _parseTargetDurationSeconds(
       durationStr: durationStr,
@@ -236,6 +247,8 @@ class PlaybackSourceResolver {
       cleanTitle,
       cleanArtist,
       targetDurationSec: targetSec,
+      expectedLanguage: resolvedExpectedLang,
+      album: cleanAlbum,
     );
 
     final effectiveExcludeIds = <String>{
@@ -245,13 +258,20 @@ class PlaybackSourceResolver {
 
     if (_resolvedCandidateCache.containsKey(cacheKey)) {
       final cached = _resolvedCandidateCache[cacheKey]!;
-      if (!effectiveExcludeIds.contains(cached.id)) {
+      final cacheConflict = _detectUnrequestedLanguageConflict(
+        cleanTitle: cleanTitle,
+        cleanArtist: cleanArtist,
+        album: cleanAlbum,
+        rawCandidateTitle: cached.rawTitle ?? cached.title,
+        rawCandidateChannel: cached.rawChannelTitle ?? cached.channelTitle,
+      );
+      if (!effectiveExcludeIds.contains(cached.id) && !cacheConflict) {
         debugPrint(
             '[PlaybackSourceResolver] Cache HIT for $cacheKey -> ${cached.id}');
         return cached;
       }
       debugPrint(
-          '[PlaybackSourceResolver] Cache SKIPPED for $cacheKey (excluded ${cached.id})');
+          '[PlaybackSourceResolver] Cache SKIPPED for $cacheKey (excluded or language conflict ${cached.id})');
     }
 
     if (effectiveExcludeIds.isEmpty &&
@@ -264,6 +284,7 @@ class PlaybackSourceResolver {
       cleanArtist: cleanArtist,
       targetSec: targetSec,
       album: cleanAlbum,
+      expectedLanguage: resolvedExpectedLang,
       excludeVideoIds: effectiveExcludeIds,
     ).whenComplete(() {
       if (effectiveExcludeIds.isEmpty) {
@@ -495,12 +516,14 @@ class PlaybackSourceResolver {
     required String cleanArtist,
     required int targetSec,
     String? album,
+    String? expectedLanguage,
     Set<String> excludeVideoIds = const {},
   }) async {
     final queries = _buildSearchQueries(
       cleanTitle: cleanTitle,
       cleanArtist: cleanArtist,
       album: album,
+      expectedLanguage: expectedLanguage,
     );
 
     final seenCandidateIds = <String>{};
@@ -531,24 +554,29 @@ class PlaybackSourceResolver {
         cleanArtist: cleanArtist,
         targetDurationSec: targetSec,
         album: album,
+        expectedLanguage: expectedLanguage,
         excludeVideoIds: excludeVideoIds,
       );
 
       if (batchBest != null) {
         if (bestOverall == null ||
-            batchBest.score > bestOverall.score ||
-            (batchBest.score == bestOverall.score &&
-                batchBest.titleScore > bestOverall.titleScore)) {
+            _isBetterCandidate(
+              batchBest,
+              bestOverall,
+              enforceLanguageTier: expectedLanguage != null,
+            )) {
           bestOverall = batchBest;
         }
 
-        // Only stop searching early when we have an unambiguous, high-confidence match
-        // (strong title match + Artist/Duration/Label corroboration).
-        // If candidates only achieved marginal score (or none matched), keep executing cleaner queries.
+        // Only stop searching early when we have a high-confidence identity match
+        // AND, when an expected language is known, positive language corroboration.
+        final langReady =
+            expectedLanguage == null || bestOverall.hasLanguageCorroboration;
         if (bestOverall.score >= _highConfidenceEarlyStopScore &&
-            bestOverall.titleScore >= 60) {
+            bestOverall.titleScore >= 60 &&
+            langReady) {
           debugPrint(
-              '[PlaybackSourceResolver] High-confidence match found on query #$qIndex: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score}');
+              '[PlaybackSourceResolver] High-confidence match found on query #$qIndex: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score} langConf: ${bestOverall.languageConfidence.name}');
           return bestOverall.video;
         }
       }
@@ -556,8 +584,13 @@ class PlaybackSourceResolver {
 
     // Final evaluation over all accumulated candidates across all executed queries
     if (bestOverall != null && isValidYouTubeVideoId(bestOverall.video.id)) {
-      debugPrint(
-          '[PlaybackSourceResolver] SELECTED: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score} (titleScore: ${bestOverall.titleScore})');
+      if (expectedLanguage != null && !bestOverall.hasLanguageCorroboration) {
+        debugPrint(
+            '[PlaybackSourceResolver] Fallback to uncertain candidate (no language-corroborated match found for "$expectedLanguage"): "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score}');
+      } else {
+        debugPrint(
+            '[PlaybackSourceResolver] SELECTED: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score} (titleScore: ${bestOverall.titleScore}, langConf: ${bestOverall.languageConfidence.name})');
+      }
       return bestOverall.video;
     }
 
@@ -570,19 +603,31 @@ class PlaybackSourceResolver {
     required String cleanTitle,
     required String cleanArtist,
     String? album,
+    String? expectedLanguage,
   }) {
     final coreTitle = extractCoreTitle(cleanTitle);
     final effectiveTitle = coreTitle.isNotEmpty ? coreTitle : cleanTitle;
     final artistTokens = _extractArtistTokens(cleanArtist);
     final primaryArtist =
         artistTokens.isNotEmpty ? artistTokens.first : cleanArtist;
+    final langSuffix =
+        (expectedLanguage != null && expectedLanguage.trim().isNotEmpty)
+            ? ' ${expectedLanguage.trim()}'
+            : '';
 
     final rawQueries = <String>[
+      // 0. Language-targeted query when recording/release language is known
+      if (langSuffix.isNotEmpty)
+        if (primaryArtist.isNotEmpty)
+          '$primaryArtist $effectiveTitle$langSuffix'
+        else
+          '$effectiveTitle$langSuffix',
+
       // 1. Primary Targeted Query: Artist + Core Title + Official Audio
       if (cleanArtist.isNotEmpty)
-        '$cleanArtist - $effectiveTitle (Official Audio)'
+        '$cleanArtist - $effectiveTitle$langSuffix (Official Audio)'
       else
-        '$effectiveTitle (Official Audio)',
+        '$effectiveTitle$langSuffix (Official Audio)',
 
       // 2. Clean Natural Query without synthetic "(Official Audio)" noise
       // (often resolves exact Topic uploads or short interludes missed by Query 1)
@@ -596,12 +641,12 @@ class PlaybackSourceResolver {
           primaryArtist.toLowerCase() != cleanArtist.toLowerCase())
         '$primaryArtist $effectiveTitle',
 
-      // 4. Title + Album (helps soundtrack recordings uploaded under label channels)
+      // 4. Title + Album + Expected Language (helps soundtrack recordings under label channels)
       if (album != null && album.isNotEmpty) ...[
         if (extractCoreTitle(album).isNotEmpty &&
             extractCoreTitle(album).toLowerCase() !=
                 effectiveTitle.toLowerCase())
-          '$effectiveTitle ${extractCoreTitle(album)}'
+          '$effectiveTitle ${extractCoreTitle(album)}$langSuffix'
               '${primaryArtist.isNotEmpty ? ' $primaryArtist' : ''}',
       ],
 
@@ -631,6 +676,7 @@ class PlaybackSourceResolver {
     required String cleanArtist,
     required int targetDurationSec,
     String? album,
+    String? expectedLanguage,
     Set<String> excludeVideoIds = const {},
   }) {
     _ScoredCandidate? best;
@@ -644,6 +690,7 @@ class PlaybackSourceResolver {
         cleanArtist: cleanArtist,
         targetDurationSec: targetDurationSec,
         album: album,
+        expectedLanguage: expectedLanguage,
       );
 
       final durationOk = isDurationCompatible(
@@ -652,21 +699,57 @@ class PlaybackSourceResolver {
       );
 
       debugPrint(
-          '[PlaybackSourceResolver] Candidate: "${candidate.title}" [chan: "${candidate.channelTitle}", dur: ${candidate.duration}] -> score: ${candScore.score} (titleScore: ${candScore.titleScore}, durationOk: $durationOk)');
+          '[PlaybackSourceResolver] Candidate: "${candidate.title}" [chan: "${candidate.channelTitle}", dur: ${candidate.duration}] -> score: ${candScore.score} (titleScore: ${candScore.titleScore}, lang: ${candScore.languageConfidence.name}, durationOk: $durationOk)');
 
       if (candScore.titleScore > 0 &&
           candScore.score >= _minAcceptableScore &&
           durationOk) {
+        final scored = _ScoredCandidate(
+          candidate,
+          candScore.score,
+          candScore.titleScore,
+          candScore.languageConfidence,
+        );
         if (best == null ||
-            candScore.score > best.score ||
-            (candScore.score == best.score &&
-                candScore.titleScore > best.titleScore)) {
-          best = _ScoredCandidate(
-              candidate, candScore.score, candScore.titleScore);
+            _isBetterCandidate(
+              scored,
+              best,
+              enforceLanguageTier: expectedLanguage != null,
+            )) {
+          best = scored;
         }
       }
     }
     return best;
+  }
+
+  int _languageRank(CandidateLanguageConfidence confidence) {
+    switch (confidence) {
+      case CandidateLanguageConfidence.verifiedMatch:
+        return 3;
+      case CandidateLanguageConfidence.supporting:
+        return 2;
+      case CandidateLanguageConfidence.uncertain:
+        return 1;
+      case CandidateLanguageConfidence.contradiction:
+        return 0;
+    }
+  }
+
+  bool _isBetterCandidate(
+    _ScoredCandidate challenger,
+    _ScoredCandidate incumbent, {
+    required bool enforceLanguageTier,
+  }) {
+    if (enforceLanguageTier) {
+      final cRank = _languageRank(challenger.languageConfidence);
+      final iRank = _languageRank(incumbent.languageConfidence);
+      if (cRank != iRank) return cRank > iRank;
+    }
+    if (challenger.score != incumbent.score) {
+      return challenger.score > incumbent.score;
+    }
+    return challenger.titleScore > incumbent.titleScore;
   }
 
   Future<List<YouTubeVideo>> _executeSearch(String query) async {
@@ -691,6 +774,7 @@ class PlaybackSourceResolver {
     required String cleanArtist,
     required int targetDurationSec,
     String? album,
+    String? expectedLanguage,
   }) =>
       _evaluateCandidate(
         candidate: candidate,
@@ -698,6 +782,7 @@ class PlaybackSourceResolver {
         cleanArtist: cleanArtist,
         targetDurationSec: targetDurationSec,
         album: album,
+        expectedLanguage: expectedLanguage,
       );
 
   CandidateScore _evaluateCandidate({
@@ -706,6 +791,7 @@ class PlaybackSourceResolver {
     required String cleanArtist,
     required int targetDurationSec,
     String? album,
+    String? expectedLanguage,
   }) {
     int score = 0;
 
@@ -914,10 +1000,7 @@ class PlaybackSourceResolver {
       score += 40;
     }
 
-    // 6. Language & Dubbing Consistency Check:
-    // Penalize unrequested regional dub markers (e.g. "[Telugu]", "(Hindi Version)")
-    // or explicit language conflicts with the canonical track artist/metadata so a
-    // dubbed version does not silently replace the requested recording.
+    // 6. Language & Dubbing Consistency Check (kept separate from identity):
     final explicitLanguageConflict = _detectUnrequestedLanguageConflict(
       cleanTitle: cleanTitle,
       cleanArtist: cleanArtist,
@@ -926,7 +1009,60 @@ class PlaybackSourceResolver {
       rawCandidateChannel: rawCandChannel,
     );
     if (explicitLanguageConflict) {
-      return const CandidateScore(score: -1000, titleScore: -100);
+      return const CandidateScore(
+        score: -1000,
+        titleScore: -100,
+        languageConfidence: CandidateLanguageConfidence.contradiction,
+      );
+    }
+
+    // Album/soundtrack identity boost when album metadata aligns
+    if (album != null && album.trim().isNotEmpty) {
+      final albumCore = extractCoreTitle(album);
+      final albumTokens = _tokenizeTitle(albumCore)
+          .where((t) => !_glueStopWords.contains(t) && t.length > 2)
+          .toList();
+      if (albumTokens.isNotEmpty) {
+        final candNormTokens = _tokenizeTitle(rawCandTitle).toSet();
+        final matchedAlbumTokens =
+            albumTokens.where(candNormTokens.contains).length;
+        if (matchedAlbumTokens >= 2 ||
+            (albumTokens.length == 1 && matchedAlbumTokens == 1)) {
+          score += 25;
+        }
+      }
+    }
+
+    // Independent language confidence scoring
+    final targetLangClassification = SongLanguageClassifier.classifyTextDetailed(
+      title: cleanTitle,
+      artistHint: cleanArtist,
+      albumName: album,
+    );
+    final effectiveExpectedLang = (expectedLanguage?.trim().isNotEmpty == true)
+        ? expectedLanguage!.trim()
+        : (targetLangClassification.hasSupporting
+            ? targetLangClassification.language
+            : null);
+
+    var languageConfidence = CandidateLanguageConfidence.uncertain;
+    if (effectiveExpectedLang != null) {
+      final candLangClass = SongLanguageClassifier.classifyVideoDetailed(candidate);
+      if (candLangClass.hasSupporting) {
+        if (candLangClass.language!.toLowerCase() ==
+            effectiveExpectedLang.toLowerCase()) {
+          languageConfidence = candLangClass.isKnown
+              ? CandidateLanguageConfidence.verifiedMatch
+              : CandidateLanguageConfidence.supporting;
+          score += candLangClass.isKnown ? 45 : 25;
+        } else {
+          return const CandidateScore(
+            score: -1000,
+            titleScore: -100,
+            languageConfidence: CandidateLanguageConfidence.contradiction,
+          );
+        }
+      }
     }
 
     // Require either artist or channel or title alignment when no label channel verified
@@ -936,7 +1072,11 @@ class PlaybackSourceResolver {
       score -= 45;
     }
 
-    return CandidateScore(score: score, titleScore: titleScore);
+    return CandidateScore(
+      score: score,
+      titleScore: titleScore,
+      languageConfidence: languageConfidence,
+    );
   }
 
   bool _detectUnrequestedLanguageConflict({
@@ -1416,13 +1556,21 @@ class PlaybackSourceResolver {
     String title,
     String artist, {
     int targetDurationSec = 0,
+    String? expectedLanguage,
+    String? album,
   }) {
     String sanitize(String s) => s
         .toLowerCase()
         .replaceAll(RegExp(r"['’`]+"), '')
         .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+    final langPart = (expectedLanguage != null && expectedLanguage.trim().isNotEmpty)
+        ? '_lang_${sanitize(expectedLanguage)}'
+        : '';
+    final albumPart = (album != null && album.trim().isNotEmpty)
+        ? '_alb_${sanitize(extractCoreTitle(album))}'
+        : '';
     final durPart = targetDurationSec > 0 ? '_${targetDurationSec}s' : '';
-    return '${sanitize(artist)}_${sanitize(title)}$durPart';
+    return '${sanitize(artist)}_${sanitize(title)}$langPart$albumPart$durPart';
   }
 
   void clearCache() {
@@ -1432,18 +1580,44 @@ class PlaybackSourceResolver {
   }
 }
 
+enum CandidateLanguageConfidence {
+  verifiedMatch,
+  supporting,
+  uncertain,
+  contradiction,
+}
+
 @visibleForTesting
 class CandidateScore {
   final int score;
   final int titleScore;
+  final CandidateLanguageConfidence languageConfidence;
 
-  const CandidateScore({required this.score, required this.titleScore});
+  const CandidateScore({
+    required this.score,
+    required this.titleScore,
+    this.languageConfidence = CandidateLanguageConfidence.uncertain,
+  });
+
+  bool get hasLanguageCorroboration =>
+      languageConfidence == CandidateLanguageConfidence.verifiedMatch ||
+      languageConfidence == CandidateLanguageConfidence.supporting;
 }
 
 class _ScoredCandidate {
   final YouTubeVideo video;
   final int score;
   final int titleScore;
+  final CandidateLanguageConfidence languageConfidence;
 
-  const _ScoredCandidate(this.video, this.score, this.titleScore);
+  const _ScoredCandidate(
+    this.video,
+    this.score,
+    this.titleScore, [
+    this.languageConfidence = CandidateLanguageConfidence.uncertain,
+  ]);
+
+  bool get hasLanguageCorroboration =>
+      languageConfidence == CandidateLanguageConfidence.verifiedMatch ||
+      languageConfidence == CandidateLanguageConfidence.supporting;
 }

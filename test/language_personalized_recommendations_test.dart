@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:Miee/core/network/network_request_coordinator.dart';
 import 'package:Miee/features/history/domain/listening_event.dart';
 import 'package:Miee/features/history/domain/listening_history_repository.dart';
 import 'package:Miee/features/onboarding/data/artist_discovery_repository.dart';
@@ -20,7 +21,12 @@ class MockYouTubeRepo implements YouTubeRepository {
   MockYouTubeRepo(this.responses);
 
   @override
-  Future<List<YouTubeVideo>> search(String query, {int page = 1, bool forceFresh = false}) async {
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
     final lower = query.toLowerCase();
     for (final entry in responses.entries) {
       if (lower.contains(entry.key.toLowerCase())) {
@@ -36,6 +42,7 @@ class MockYouTubeRepo implements YouTubeRepository {
     int page = 1,
     int limit = 15,
     List<String> preferredLanguages = const [],
+    NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     final candidateVideos = <YouTubeVideo>[];
     final topLang = preferredLanguages.isNotEmpty ? preferredLanguages.first : null;
@@ -69,6 +76,9 @@ class MockYouTubeRepo implements YouTubeRepository {
 
   @override
   Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId, {int limit = 50}) async => [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class MockArtistRepo implements ArtistRepository {

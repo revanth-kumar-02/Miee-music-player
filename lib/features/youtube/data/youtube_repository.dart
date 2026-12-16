@@ -14,7 +14,6 @@ import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../search/domain/artist_classifier.dart';
 import '../../search/domain/online_playlist.dart';
 import '../../onboarding/domain/artist_model.dart';
-import '../../recommendations/domain/music_language_service.dart';
 import 'youtube_data_source.dart';
 import 'web_music_discovery_source.dart';
 
@@ -251,12 +250,10 @@ class YouTubeRepository {
     final topLang =
         preferredLanguages.isNotEmpty ? preferredLanguages.first : null;
 
-    // 1. Language-targeted query on page 1 if artist is known to perform in preferred language
-    if (page == 1 &&
-        topLang != null &&
-        MusicLanguageService.isArtistMultilingualInLang(cleanArtist, topLang)) {
+    // 1. Language-targeted query on page 1 whenever a primary language is set
+    if (page == 1 && topLang != null && topLang.trim().isNotEmpty) {
       final langVideos = await search(
-        '$cleanArtist $topLang songs',
+        '$cleanArtist ${topLang.trim()} songs',
         page: 1,
         priority: priority,
       );

@@ -1,8 +1,8 @@
 import '../../../shared/models/music_item.dart';
 import '../../history/domain/listening_event.dart';
 import '../domain/artist_normalizer.dart';
-import '../domain/music_language_service.dart';
 import '../domain/user_taste_profile.dart';
+import '../../youtube/domain/song_language_classifier.dart';
 
 /// Deterministic scoring breakdown for recommendation candidates.
 class CandidateScore {
@@ -100,29 +100,31 @@ class RecommendationScorer {
     );
   }
 
-  /// Calculates language alignment score:
-  /// - Primary language (preferredLanguages[0]): +60
-  /// - Secondary language (preferredLanguages[1..]): +40
-  /// - Mismatch (known language not in user preferences): -30
-  /// - Unknown language: 0
+  /// Calculates language alignment score using track-level [SongLanguageClassifier]:
+  /// - Primary language (known): +140, (supporting): +110
+  /// - Secondary language (known): +55, (supporting): +35
+  /// - Mismatch (confirmed non-preferred language): -100
+  /// - Ambiguous or Unknown language: 0 (never promoted as verified)
   double computeLanguageScore({
     required MusicItem track,
     required List<String> preferredLanguages,
   }) {
     if (preferredLanguages.isEmpty) return 0.0;
 
-    final detected = MusicLanguageService.detectLanguage(
-      track.title,
-      artist: track.artist,
+    final classification = SongLanguageClassifier.classifyTextDetailed(
+      title: track.title,
+      artistHint: track.artist,
     );
 
-    if (detected == 'Unknown') return 0.0;
+    if (!classification.hasSupporting || classification.language == null) {
+      return 0.0;
+    }
 
     final primary = preferredLanguages.first.toLowerCase().trim();
-    final detLower = detected.toLowerCase().trim();
+    final detLower = classification.language!.toLowerCase().trim();
 
     if (detLower == primary) {
-      return 60.0;
+      return classification.certainty == LanguageCertainty.known ? 140.0 : 110.0;
     }
 
     final isSecondary = preferredLanguages
@@ -130,11 +132,11 @@ class RecommendationScorer {
         .any((l) => l.toLowerCase().trim() == detLower);
 
     if (isSecondary) {
-      return 40.0;
+      return classification.certainty == LanguageCertainty.known ? 55.0 : 35.0;
     }
 
-    // Language mismatch: candidate is confirmed to be in an unselected/non-preferred language
-    return -30.0;
+    // Language mismatch: candidate is confirmed to be in a non-preferred language
+    return -100.0;
   }
 
   /// Calculates artist preference score:

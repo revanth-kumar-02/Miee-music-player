@@ -12,6 +12,7 @@ import '../../onboarding/domain/artist_model.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../youtube/domain/youtube_model.dart';
 import '../../youtube/domain/music_result_classifier.dart';
+import '../../youtube/domain/song_language_classifier.dart';
 import '../../search/domain/search_deduplicator.dart';
 import '../../search/domain/query_relevance_evaluator.dart';
 import '../../youtube/data/youtube_repository.dart';
@@ -677,12 +678,62 @@ class RecommendationService {
     final priorShelfTrackIds = Set<String>.from(seenTrackIds);
     final priorShelfTrackKeys = Set<String>.from(seenTrackKeys);
 
-    // Helper to evaluate and add candidates with deterministic quality scoring
+    // Helper to evaluate and add candidates with deterministic quality & language-certainty filtering
+    final preferredLangSet = preferredLanguages
+        .map((l) => l.toLowerCase().trim())
+        .where((l) => l.isNotEmpty)
+        .toSet();
     void addCandidate(MusicItem track) {
       if (discoverMore.length >= targetDiscoverCount) return;
+      if (preferredLangSet.isNotEmpty) {
+        final cls = SongLanguageClassifier.classifyTextDetailed(
+          title: track.title,
+          artistHint: track.artist,
+        );
+        if (cls.hasSupporting &&
+            cls.language != null &&
+            !preferredLangSet.contains(cls.language!.toLowerCase().trim())) {
+          return;
+        }
+      }
       final key = normalizeKey(track.title, track.artist);
       if (seenTrackIds.add(track.id) && seenTrackKeys.add(key)) {
         discoverMore.add(track);
+      }
+    }
+
+    // Source 0: Artist-independent language-first discovery across the whole catalogue
+    if (preferredLanguages.isNotEmpty) {
+      final primaryLang = preferredLanguages.first.trim();
+      if (primaryLang.isNotEmpty) {
+        final langQueries = [
+          '$primaryLang new releases songs',
+          '$primaryLang indie independent songs',
+          '$primaryLang movie songs',
+          '$primaryLang unplugged acoustic songs',
+        ];
+        try {
+          final langBatches = await Future.wait(
+            langQueries.map(
+              (q) => _youtubeRepo
+                  .search(q, priority: NetworkPriority.backgroundDiscovery)
+                  .timeout(const Duration(seconds: 4),
+                      onTimeout: () => <YouTubeVideo>[]),
+            ),
+          );
+          final langCandidates = langBatches
+              .expand((b) => b)
+              .where(isLegitimateSong)
+              .toList()
+            ..sort((a, b) =>
+                rankDiscoverCandidate(b).compareTo(rankDiscoverCandidate(a)));
+          for (final v in langCandidates.take(8)) {
+            addCandidate(v.toTrack());
+          }
+        } catch (e) {
+          debugPrint(
+              '[RecommendationService] Language-first discovery error for $primaryLang: $e');
+        }
       }
     }
 
@@ -693,9 +744,7 @@ class RecommendationService {
         final rawRelVideos = <YouTubeVideo>[];
         final topLang =
             preferredLanguages.isNotEmpty ? preferredLanguages.first : null;
-        if (topLang != null &&
-            MusicLanguageService.isArtistMultilingualInLang(
-                rel.name, topLang)) {
+        if (topLang != null && topLang.trim().isNotEmpty) {
           final langVideos =
               await _youtubeRepo.search('${rel.name} $topLang song');
           rawRelVideos.addAll(langVideos);

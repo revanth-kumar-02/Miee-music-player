@@ -1,7 +1,11 @@
+import 'package:Miee/core/network/network_request_coordinator.dart';
 import 'package:Miee/features/lyrics/data/lyrics_repository.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_search_query_builder.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_validator.dart';
+import 'package:Miee/features/recommendations/domain/music_language_service.dart';
 import 'package:Miee/features/search/data/playback_source_resolver.dart';
+import 'package:Miee/features/search/domain/search_deduplicator.dart';
+import 'package:Miee/features/youtube/data/youtube_repository.dart';
 import 'package:Miee/features/youtube/domain/song_language_classifier.dart';
 import 'package:Miee/features/youtube/domain/youtube_model.dart';
 import 'package:Miee/shared/models/track.dart';
@@ -36,53 +40,118 @@ class _MockLrclibAdapter implements HttpClientAdapter {
 }
 
 void main() {
-  group('SongLanguageClassifier', () {
-    test('classifies Tamil, Telugu, Hindi, and Indic script variants accurately', () {
-      const tamilVideo = YouTubeVideo(
-        id: 'yt_1',
-        title: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood")',
-        channelTitle: 'Sai Abhyankkar, Rokesh',
+  group('SongLanguageClassifier certainty model & MusicLanguageService', () {
+    test('classifies explicit track tags as known and never guesses from artist alone', () {
+      const explicitTamil = YouTubeVideo(
+        id: 'wm_1',
+        title: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        rawTitle: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        channelTitle: 'Sai Abhyankkar & Rokesh',
         thumbnailUrl: '',
         duration: '3:36',
-        viewCount: '1M',
+        viewCount: 'Verified Song',
       );
-      expect(SongLanguageClassifier.classifyVideo(tamilVideo), equals('Tamil'));
+      final tamilRes = SongLanguageClassifier.classifyVideoDetailed(explicitTamil);
+      expect(tamilRes.isKnown, isTrue);
+      expect(tamilRes.language, equals('Tamil'));
 
-      const teluguVideo = YouTubeVideo(
-        id: 'yt_2',
-        title: 'Alaakaa Loova (Telugu) - Lyric Video',
-        channelTitle: 'Aditya Music',
+      const explicitHindi = YouTubeVideo(
+        id: 'wm_2',
+        title: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
+        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
+        channelTitle: 'Sai Abhyankkar, Kumaar & Romy',
         thumbnailUrl: '',
-        duration: '3:36',
-        viewCount: '500K',
+        duration: '3:30',
+        viewCount: 'Verified Song',
       );
-      expect(SongLanguageClassifier.classifyVideo(teluguVideo), equals('Telugu'));
+      final hindiRes = SongLanguageClassifier.classifyVideoDetailed(explicitHindi);
+      expect(hindiRes.isKnown, isTrue);
+      expect(hindiRes.language, equals('Hindi'));
 
-      const teluguDashVideo = YouTubeVideo(
-        id: 'yt_3',
-        title: 'Alaakaa Loova - Telugu Version',
-        channelTitle: 'Think Music',
+      // Untagged track by a Tamil composer must NOT be falsely labeled Tamil
+      const untagged = YouTubeVideo(
+        id: 'wm_3',
+        title: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        channelTitle: 'Sai Abhyankkar & Rokesh',
         thumbnailUrl: '',
-        duration: '3:36',
-        viewCount: '200K',
+        duration: '3:30',
+        viewCount: 'Verified Song',
       );
-      expect(SongLanguageClassifier.classifyVideo(teluguDashVideo), equals('Telugu'));
-
+      final untaggedRes = SongLanguageClassifier.classifyVideoDetailed(untagged);
+      expect(untaggedRes.isKnown, isFalse);
+      expect(untaggedRes.language, isNull);
+      expect(SongLanguageClassifier.classifyVideo(untagged), isNull);
       expect(
-        SongLanguageClassifier.classifyText(title: 'అలాకా లూవా'),
-        equals('Telugu'),
-      );
-      expect(
-        SongLanguageClassifier.classifyText(title: 'அலாக்கா லூவா'),
-        equals('Tamil'),
-      );
-      expect(
-        SongLanguageClassifier.classifyText(
-          title: 'Untagged Track',
-          channelTitle: 'Anirudh Ravichander',
+        MusicLanguageService.detectLanguage(
+          untagged.title,
+          artist: untagged.channelTitle,
         ),
-        isNull,
+        equals('Unknown'),
       );
+    });
+
+    test('treats Unicode script and album tags as supporting, and conflicts as ambiguous', () {
+      final scriptRes = SongLanguageClassifier.classifyTextDetailed(
+        title: 'అలాకా లూవా',
+      );
+      expect(scriptRes.certainty, equals(LanguageCertainty.supporting));
+      expect(scriptRes.isKnown, isFalse);
+      expect(scriptRes.language, equals('Telugu'));
+
+      final albumOnlyRes = SongLanguageClassifier.classifyTextDetailed(
+        title: 'Track Title',
+        albumName: 'Soundtrack (Malayalam)',
+      );
+      expect(albumOnlyRes.certainty, equals(LanguageCertainty.supporting));
+      expect(albumOnlyRes.isKnown, isFalse);
+      expect(albumOnlyRes.language, equals('Malayalam'));
+
+      final conflictRes = SongLanguageClassifier.classifyTextDetailed(
+        title: 'Song [Tamil]',
+        albumName: 'Soundtrack [Telugu]',
+      );
+      expect(conflictRes.certainty, equals(LanguageCertainty.ambiguous));
+      expect(conflictRes.language, isNull);
+      expect(conflictRes.possibleLanguages, containsAll(['Tamil', 'Telugu']));
+    });
+  });
+
+  group('SearchDeduplicator language variant preservation', () {
+    test('does not merge explicit [Tamil] recording with untagged Unknown recording', () {
+      const tamil = YouTubeVideo(
+        id: 'wm_tamil',
+        title: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        rawTitle: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        channelTitle: 'Sai Abhyankkar & Rokesh',
+        thumbnailUrl: '',
+        duration: '3:36',
+        viewCount: 'Verified Song',
+      );
+      const untagged = YouTubeVideo(
+        id: 'wm_untagged',
+        title: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
+        channelTitle: 'Sai Abhyankkar & Rokesh',
+        thumbnailUrl: '',
+        duration: '3:30',
+        viewCount: 'Verified Song',
+      );
+      const telugu = YouTubeVideo(
+        id: 'wm_telugu',
+        title: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Telugu]',
+        rawTitle: 'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Telugu]',
+        channelTitle: 'Sai Abhyankkar, Chandra Bose',
+        thumbnailUrl: '',
+        duration: '3:36',
+        viewCount: 'Verified Song',
+      );
+
+      final deduped = SearchDeduplicator.deduplicateAndRank(
+        [tamil, untagged, telugu],
+        query: 'Alaakaa Loova',
+      );
+      expect(deduped.map((v) => v.id), containsAll(['wm_tamil', 'wm_untagged', 'wm_telugu']));
     });
   });
 
@@ -180,10 +249,14 @@ void main() {
     });
   });
 
-  group('PlaybackSourceResolver unrequested dub veto', () {
-    test('penalizes "- Hindi)" dubbed YouTube upload for Tamil track', () {
+  group('PlaybackSourceResolver language confidence & Alaakaa Loova regression', () {
+    test('separates identity and language confidence, rejects 5weVphsWJ-A, and marks K8be7ODBRlo uncertain for Tamil target', () {
       final resolver = PlaybackSourceResolver();
-      const hindiCandidate = YouTubeVideo(
+      const targetTitle =
+          'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]';
+      const targetArtist = 'Sai Abhyankkar & Rokesh';
+
+      const hindiExplicit = YouTubeVideo(
         id: '5weVphsWJ-A',
         title: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
         rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole - Hindi")',
@@ -193,32 +266,171 @@ void main() {
         duration: '3:30',
         viewCount: '',
       );
-      const tamilCandidate = YouTubeVideo(
-        id: 'tamil_id_12',
-        title: 'Alaakaa Loova (From "O.M: Operation Mole")',
-        rawTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
-        channelTitle: 'Sai Abhyankkar - Topic',
-        rawChannelTitle: 'Sai Abhyankkar - Topic',
+      const untaggedDub = YouTubeVideo(
+        id: 'K8be7ODBRlo',
+        title:
+            'ALAKAA LOOVA – Official Video Song | O.M – Operation Mole | Dhanush | Sai Abhyankkar',
+        rawTitle:
+            'ALAKAA LOOVA – Official Video Song | O.M – Operation Mole | Dhanush | Sai Abhyankkar',
+        channelTitle: 'Vijay Victory Entertainments',
+        rawChannelTitle: 'Vijay Victory Entertainments',
         thumbnailUrl: '',
         duration: '3:30',
         viewCount: '',
       );
+      const verifiedTamil = YouTubeVideo(
+        id: 'tamil_cand_1',
+        title:
+            'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        rawTitle:
+            'Alaakaa Loova (From "OM Chapter 1: Udhiram - The Blood Wood") [Tamil]',
+        channelTitle: 'Sai Abhyankkar - Topic',
+        rawChannelTitle: 'Sai Abhyankkar - Topic',
+        thumbnailUrl: '',
+        duration: '3:36',
+        viewCount: '',
+      );
 
       final hindiScore = resolver.evaluateCandidateInternal(
-        candidate: hindiCandidate,
-        cleanTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
-        cleanArtist: 'Sai Abhyankkar & Rokesh',
-        targetDurationSec: 210,
+        candidate: hindiExplicit,
+        cleanTitle: targetTitle,
+        cleanArtist: targetArtist,
+        targetDurationSec: 216,
+        expectedLanguage: 'Tamil',
       );
-      final tamilScore = resolver.evaluateCandidateInternal(
-        candidate: tamilCandidate,
-        cleanTitle: 'Alaakaa Loova (From "O.M: Operation Mole")',
-        cleanArtist: 'Sai Abhyankkar & Rokesh',
-        targetDurationSec: 210,
-      );
-
-      expect(tamilScore.score, greaterThan(hindiScore.score));
+      expect(hindiScore.languageConfidence,
+          equals(CandidateLanguageConfidence.contradiction));
       expect(hindiScore.score, lessThan(0));
+
+      final untaggedScore = resolver.evaluateCandidateInternal(
+        candidate: untaggedDub,
+        cleanTitle: targetTitle,
+        cleanArtist: targetArtist,
+        targetDurationSec: 216,
+        expectedLanguage: 'Tamil',
+      );
+      expect(untaggedScore.languageConfidence,
+          equals(CandidateLanguageConfidence.uncertain));
+      expect(untaggedScore.hasLanguageCorroboration, isFalse);
+
+      final tamilScore = resolver.evaluateCandidateInternal(
+        candidate: verifiedTamil,
+        cleanTitle: targetTitle,
+        cleanArtist: targetArtist,
+        targetDurationSec: 216,
+        expectedLanguage: 'Tamil',
+      );
+      expect(tamilScore.languageConfidence,
+          equals(CandidateLanguageConfidence.verifiedMatch));
+      expect(tamilScore.hasLanguageCorroboration, isTrue);
+      expect(tamilScore.score, greaterThan(untaggedScore.score));
+    });
+
+    test('verified language match outranks higher-identity uncertain candidate, and cache isolates languages', () async {
+      final searchQueries = <String>[];
+      final fakeRepo = _FakeSearchYouTubeRepo((query) {
+        searchQueries.add(query);
+        if (query.toLowerCase().contains('hindi')) {
+          return const [
+            YouTubeVideo(
+              id: 'hindiVid001',
+              title: 'Echoes of Rain (Hindi Version)',
+              rawTitle: 'Echoes of Rain (Hindi Version)',
+              channelTitle: 'ComposerX - Topic',
+              rawChannelTitle: 'ComposerX - Topic',
+              thumbnailUrl: '',
+              duration: '3:40',
+              viewCount: '1M',
+            ),
+          ];
+        }
+        return const [
+          YouTubeVideo(
+            id: 'uncertain01',
+            title: 'Echoes of Rain (Official Video)',
+            rawTitle: 'Echoes of Rain (Official Video)',
+            channelTitle: 'ComposerX - Topic',
+            rawChannelTitle: 'ComposerX - Topic',
+            thumbnailUrl: '',
+            duration: '3:40',
+            viewCount: '5M',
+          ),
+          YouTubeVideo(
+            id: 'tamilVid001',
+            title: 'Echoes of Rain [Tamil]',
+            rawTitle: 'Echoes of Rain [Tamil]',
+            channelTitle: 'ComposerX',
+            rawChannelTitle: 'ComposerX',
+            thumbnailUrl: '',
+            duration: '3:40',
+            viewCount: '500K',
+          ),
+        ];
+      });
+
+      final resolver = PlaybackSourceResolver.withRepository(fakeRepo);
+      final tamilResult = await resolver.resolveCandidate(
+        title: 'Echoes of Rain [Tamil]',
+        artist: 'ComposerX',
+        durationStr: '3:40',
+        album: 'Monsoon Tales (Tamil)',
+      );
+      expect(tamilResult?.id, equals('tamilVid001'));
+
+      // Hindi query with same base title/artist/duration must NOT hit Tamil cache
+      final hindiResult = await resolver.resolveCandidate(
+        title: 'Echoes of Rain [Hindi]',
+        artist: 'ComposerX',
+        durationStr: '3:40',
+        album: 'Monsoon Tales (Hindi)',
+      );
+      expect(hindiResult?.id, equals('hindiVid001'));
+    });
+
+    test('falls back to best uncertain candidate when all candidates lack language tags, and handles unknown expected language', () async {
+      final fakeRepo = _FakeSearchYouTubeRepo((_) => const [
+            YouTubeVideo(
+              id: 'onlyUncert1',
+              title: 'Midnight Raga - Official Audio',
+              rawTitle: 'Midnight Raga - Official Audio',
+              channelTitle: 'ArtistY - Topic',
+              rawChannelTitle: 'ArtistY - Topic',
+              thumbnailUrl: '',
+              duration: '4:00',
+              viewCount: '100K',
+            ),
+          ]);
+
+      final resolver = PlaybackSourceResolver.withRepository(fakeRepo);
+      final knownWithOnlyUncertain = await resolver.resolveCandidate(
+        title: 'Midnight Raga [Kannada]',
+        artist: 'ArtistY',
+        durationStr: '4:00',
+      );
+      expect(knownWithOnlyUncertain?.id, equals('onlyUncert1'));
+
+      final unknownExpected = await resolver.resolveCandidate(
+        title: 'Midnight Raga',
+        artist: 'ArtistY',
+        durationStr: '4:00',
+      );
+      expect(unknownExpected?.id, equals('onlyUncert1'));
     });
   });
+}
+
+class _FakeSearchYouTubeRepo extends YouTubeRepository {
+  final List<YouTubeVideo> Function(String query) _onSearch;
+
+  _FakeSearchYouTubeRepo(this._onSearch);
+
+  @override
+  Future<List<YouTubeVideo>> search(
+    String query, {
+    int page = 1,
+    bool forceFresh = false,
+    NetworkPriority priority = NetworkPriority.userSearch,
+  }) async {
+    return _onSearch(query);
+  }
 }

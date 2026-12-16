@@ -72,7 +72,9 @@ class YouTubeResultTile extends ConsumerWidget {
           s.loadingTrackId != null &&
           isSameTrackId(s.loadingTrackId, video.id)),
     );
-    final detectedLanguage = SongLanguageClassifier.classifyVideo(video);
+    final languageClassification = SongLanguageClassifier.classifyVideoDetailed(video);
+    final detectedLanguage =
+        languageClassification.isKnown ? languageClassification.language : null;
 
     return Semantics(
       label: 'YouTube video: ${video.displayTitle} by ${video.channelTitle}, duration ${video.duration}',

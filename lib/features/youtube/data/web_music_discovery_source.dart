@@ -230,6 +230,7 @@ class WebMusicDiscoverySource {
 
         final trackName = item['trackName'] as String? ?? '';
         final artistName = item['artistName'] as String? ?? '';
+        final collectionName = (item['collectionName'] as String?)?.trim();
         if (trackName.isEmpty) continue;
 
         final millis = item['trackTimeMillis'] as int? ?? 0;
@@ -260,6 +261,14 @@ class WebMusicDiscoverySource {
             viewCount: 'Verified Song',
             rawTitle: trackName,
             rawChannelTitle: artistName,
+            canonicalTitle: trackName,
+            canonicalArtist: artistName,
+            albumName: (collectionName != null && collectionName.isNotEmpty)
+                ? collectionName
+                : null,
+            highResArtworkUrl: highResArt.isNotEmpty ? highResArt : null,
+            metadataProvider: 'itunes',
+            metadataIdentifier: trackId,
             audioStreamUrl: null, // Never assign 30s previewUrl as audioStreamUrl
           ),
         );

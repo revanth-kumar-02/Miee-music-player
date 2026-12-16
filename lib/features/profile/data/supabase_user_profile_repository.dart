@@ -66,6 +66,11 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
                       ArtistSummary.fromMap(Map<String, dynamic>.from(a as Map)))
                   .toList() ??
               const [],
+          preferredLanguages: (res['preferred_languages'] as List<dynamic>?)
+                  ?.map((e) => e.toString())
+                  .where((e) => e.trim().isNotEmpty)
+                  .toList() ??
+              const [],
           createdAt: res['created_at'] != null
               ? DateTime.parse(res['created_at'] as String)
               : DateTime.now(),
@@ -103,6 +108,7 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
         'selected_artist_ids': profile.selectedArtistIds,
         'selected_artists':
             profile.selectedArtists.map((a) => a.toMap()).toList(),
+        'preferred_languages': profile.preferredLanguages,
         'updated_at': DateTime.now().toIso8601String(),
       });
     } catch (e) {
@@ -115,6 +121,7 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
   Future<UserProfile> completeOnboarding({
     required String uid,
     required List<ArtistSummary> artists,
+    List<String> preferredLanguages = const [],
     String? displayName,
     String? email,
   }) async {
@@ -162,6 +169,9 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
       onboardingCompleted: true,
       selectedArtistIds: artistIds,
       selectedArtists: artists,
+      preferredLanguages: preferredLanguages.isNotEmpty
+          ? preferredLanguages
+          : base.preferredLanguages,
       updatedAt: DateTime.now(),
     );
 
@@ -180,6 +190,7 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
           'onboarding_completed': true,
           'selected_artist_ids': artistIds,
           'selected_artists': artists.map((a) => a.toMap()).toList(),
+          'preferred_languages': updated.preferredLanguages,
           'updated_at': DateTime.now().toIso8601String(),
         });
         debugPrint('[SupabaseUserProfileRepository] Onboarding saved successfully to Supabase for $uid');

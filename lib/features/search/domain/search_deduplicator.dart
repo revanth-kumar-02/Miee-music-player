@@ -595,10 +595,9 @@ class SearchDeduplicator {
     // 1. Version tags MUST match (e.g. standard vs remix vs cover vs acoustic vs live)
     if (a.versionTag != b.versionTag) return false;
 
-    // 1b. Distinct known languages must NOT be merged (e.g. Tamil vs Telugu vs Hindi)
-    if (a.language != 'Unknown' &&
-        b.language != 'Unknown' &&
-        a.language != b.language) {
+    // 1b. Preserve explicit language variants: never merge distinct languages
+    // or collapse a known-language recording into an unknown/ambiguous one.
+    if (a.language != b.language) {
       return false;
     }
 
