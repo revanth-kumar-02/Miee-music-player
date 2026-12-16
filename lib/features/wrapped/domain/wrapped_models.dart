@@ -24,6 +24,29 @@ class WrappedTrackItem {
     this.isFavorited = false,
     this.musicItem,
   });
+
+  Map<String, dynamic> toJson() => {
+        'rank': rank,
+        'trackId': trackId,
+        'title': title,
+        'artist': artist,
+        'imageUrl': imageUrl,
+        'playCount': playCount,
+        'totalMinutes': totalMinutes,
+        'isFavorited': isFavorited,
+      };
+
+  factory WrappedTrackItem.fromJson(Map<String, dynamic> json) =>
+      WrappedTrackItem(
+        rank: (json['rank'] as num?)?.toInt() ?? 1,
+        trackId: (json['trackId'] ?? '').toString(),
+        title: (json['title'] ?? '').toString(),
+        artist: (json['artist'] ?? '').toString(),
+        imageUrl: json['imageUrl']?.toString(),
+        playCount: (json['playCount'] as num?)?.toInt() ?? 0,
+        totalMinutes: (json['totalMinutes'] as num?)?.toInt() ?? 0,
+        isFavorited: json['isFavorited'] as bool? ?? false,
+      );
 }
 
 /// Represents a single ranked artist in Miee Wrapped.
@@ -45,6 +68,27 @@ class WrappedArtistItem {
     this.imageUrl,
     required this.quote,
   });
+
+  Map<String, dynamic> toJson() => {
+        'rank': rank,
+        'name': name,
+        'playCount': playCount,
+        'songsCount': songsCount,
+        'totalHours': totalHours,
+        'imageUrl': imageUrl,
+        'quote': quote,
+      };
+
+  factory WrappedArtistItem.fromJson(Map<String, dynamic> json) =>
+      WrappedArtistItem(
+        rank: (json['rank'] as num?)?.toInt() ?? 1,
+        name: (json['name'] ?? '').toString(),
+        playCount: (json['playCount'] as num?)?.toInt() ?? 0,
+        songsCount: (json['songsCount'] as num?)?.toInt() ?? 0,
+        totalHours: (json['totalHours'] as num?)?.toDouble() ?? 0.0,
+        imageUrl: json['imageUrl']?.toString(),
+        quote: (json['quote'] ?? '').toString(),
+      );
 }
 
 /// Represents the top album in Miee Wrapped.
@@ -64,6 +108,25 @@ class WrappedAlbumItem {
     this.artworkUrl,
     required this.quote,
   });
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'artist': artist,
+        'playCount': playCount,
+        'totalHours': totalHours,
+        'artworkUrl': artworkUrl,
+        'quote': quote,
+      };
+
+  factory WrappedAlbumItem.fromJson(Map<String, dynamic> json) =>
+      WrappedAlbumItem(
+        title: (json['title'] ?? '').toString(),
+        artist: (json['artist'] ?? '').toString(),
+        playCount: (json['playCount'] as num?)?.toInt() ?? 0,
+        totalHours: (json['totalHours'] as num?)?.toDouble() ?? 0.0,
+        artworkUrl: json['artworkUrl']?.toString(),
+        quote: (json['quote'] ?? '').toString(),
+      );
 }
 
 /// Milestone event for the Music Timeline slide (Slide 7).
@@ -213,6 +276,8 @@ class WrappedSummary {
   final bool isSampleData;
   final bool hasSufficientHistory;
   final int anniversaryYear;
+  final bool isPreliminary;
+  final bool isFinalized;
 
   const WrappedSummary({
     required this.year,
@@ -239,134 +304,300 @@ class WrappedSummary {
     required this.isSampleData,
     required this.hasSufficientHistory,
     this.anniversaryYear = 1,
+    this.isPreliminary = false,
+    this.isFinalized = false,
   });
 
   WrappedTrackItem? get topTrack => topTracks.isNotEmpty ? topTracks.first : null;
+
+  Map<String, dynamic> toJson() => {
+        'year': year,
+        'timeframeLabel': timeframeLabel,
+        'totalMinutes': totalMinutes,
+        'totalHours': totalHours,
+        'totalTracks': totalTracks,
+        'totalArtists': totalArtists,
+        'totalAlbums': totalAlbums,
+        'longestStreakDays': longestStreakDays,
+        'totalLanguages': totalLanguages,
+        'topTracks': topTracks.map((t) => t.toJson()).toList(),
+        'topArtist': topArtist?.toJson(),
+        'topAlbum': topAlbum?.toJson(),
+        'timelineMilestones': timelineMilestones
+            .map((m) => {
+                  'monthLabel': m.monthLabel,
+                  'title': m.title,
+                  'description': m.description,
+                  'imageUrl': m.imageUrl,
+                })
+            .toList(),
+        'languages': languages
+            .map((l) => {
+                  'name': l.name,
+                  'percentage': l.percentage,
+                  'color': l.color.toARGB32(),
+                })
+            .toList(),
+        'listeningContexts': listeningContexts
+            .map((c) => {
+                  'label': c.label,
+                  'subLabel': c.subLabel,
+                  'percentage': c.percentage,
+                })
+            .toList(),
+        'archetypeId': archetype.id,
+        'peakHour': peakHour,
+        'peakHourLabel': peakHourLabel,
+        'peakDayName': peakDayName,
+        'topDay': topDay?.toUtc().toIso8601String(),
+        'topDayTrackCount': topDayTrackCount,
+        'isSampleData': isSampleData,
+        'hasSufficientHistory': hasSufficientHistory,
+        'isPreliminary': isPreliminary,
+        'isFinalized': isFinalized,
+      };
+
+  factory WrappedSummary.fromJson(Map<String, dynamic> json) {
+    final archId = (json['archetypeId'] ?? 'newcomer').toString();
+    final archetype = ListeningArchetype.allArchetypes.firstWhere(
+      (a) => a.id == archId,
+      orElse: () => ListeningArchetype.allArchetypes.last,
+    );
+    return WrappedSummary(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      timeframeLabel: (json['timeframeLabel'] ?? '').toString(),
+      totalMinutes: (json['totalMinutes'] as num?)?.toInt() ?? 0,
+      totalHours: (json['totalHours'] as num?)?.toDouble() ?? 0.0,
+      totalTracks: (json['totalTracks'] as num?)?.toInt() ?? 0,
+      totalArtists: (json['totalArtists'] as num?)?.toInt() ?? 0,
+      totalAlbums: (json['totalAlbums'] as num?)?.toInt() ?? 0,
+      longestStreakDays: (json['longestStreakDays'] as num?)?.toInt() ?? 0,
+      totalLanguages: (json['totalLanguages'] as num?)?.toInt() ?? 0,
+      topTracks: (json['topTracks'] as List<dynamic>? ?? const [])
+          .map((t) => WrappedTrackItem.fromJson(Map<String, dynamic>.from(t as Map)))
+          .toList(),
+      topArtist: json['topArtist'] is Map
+          ? WrappedArtistItem.fromJson(
+              Map<String, dynamic>.from(json['topArtist'] as Map))
+          : null,
+      topAlbum: json['topAlbum'] is Map
+          ? WrappedAlbumItem.fromJson(
+              Map<String, dynamic>.from(json['topAlbum'] as Map))
+          : null,
+      timelineMilestones:
+          (json['timelineMilestones'] as List<dynamic>? ?? const [])
+              .map((m) {
+        final map = Map<String, dynamic>.from(m as Map);
+        return WrappedTimelineMilestone(
+          monthLabel: (map['monthLabel'] ?? '').toString(),
+          title: (map['title'] ?? '').toString(),
+          description: (map['description'] ?? '').toString(),
+          imageUrl: map['imageUrl']?.toString(),
+        );
+      }).toList(),
+      languages: (json['languages'] as List<dynamic>? ?? const []).map((l) {
+        final map = Map<String, dynamic>.from(l as Map);
+        return WrappedLanguageItem(
+          name: (map['name'] ?? '').toString(),
+          percentage: (map['percentage'] as num?)?.toInt() ?? 0,
+          color: Color((map['color'] as num?)?.toInt() ?? 0xFF7D9D8B),
+        );
+      }).toList(),
+      listeningContexts:
+          (json['listeningContexts'] as List<dynamic>? ?? const []).map((c) {
+        final map = Map<String, dynamic>.from(c as Map);
+        final label = (map['label'] ?? '').toString();
+        return WrappedContextItem(
+          label: label,
+          subLabel: (map['subLabel'] ?? '').toString(),
+          percentage: (map['percentage'] as num?)?.toInt() ?? 0,
+          icon: _contextIconForLabel(label),
+        );
+      }).toList(),
+      archetype: archetype,
+      peakHour: (json['peakHour'] as num?)?.toInt() ?? 0,
+      peakHourLabel: (json['peakHourLabel'] ?? '').toString(),
+      peakDayName: (json['peakDayName'] ?? '').toString(),
+      topDay: json['topDay'] != null
+          ? DateTime.tryParse(json['topDay'].toString())
+          : null,
+      topDayTrackCount: (json['topDayTrackCount'] as num?)?.toInt() ?? 0,
+      isSampleData: json['isSampleData'] as bool? ?? false,
+      hasSufficientHistory: json['hasSufficientHistory'] as bool? ?? false,
+      isPreliminary: json['isPreliminary'] as bool? ?? false,
+      isFinalized: json['isFinalized'] as bool? ?? false,
+    );
+  }
+
+  static IconData _contextIconForLabel(String label) {
+    final lower = label.toLowerCase();
+    if (lower.contains('night')) return Icons.nightlight_round;
+    if (lower.contains('morning')) return Icons.wb_sunny_rounded;
+    if (lower.contains('afternoon')) return Icons.wb_twilight_rounded;
+    return Icons.music_note_rounded;
+  }
 }
 
-/// Represents the user's eligibility and anniversary milestone status for Miee Wrapped.
+/// Shared annual calendar-year schedule for a Miee Wrapped edition (UTC).
+class WrappedEditionSchedule {
+  final int year;
+  final DateTime periodStartUtc;
+  final DateTime periodEndUtc;
+  final DateTime aggregationAtUtc;
+  final DateTime releaseAtUtc;
+  final String status;
+
+  const WrappedEditionSchedule({
+    required this.year,
+    required this.periodStartUtc,
+    required this.periodEndUtc,
+    required this.aggregationAtUtc,
+    required this.releaseAtUtc,
+    this.status = 'collecting',
+  });
+
+  /// Canonical shared calendar schedule for [year] in UTC:
+  /// - Listening period: [Jan 1 00:00Z, Jan 1 (year+1) 00:00Z)
+  /// - Aggregation prep: Dec 1 00:00Z (first week of December)
+  /// - Public release: Dec 8 00:00Z (second week of December)
+  factory WrappedEditionSchedule.forYear(
+    int year, {
+    DateTime? aggregationAtUtc,
+    DateTime? releaseAtUtc,
+    String? status,
+  }) {
+    final start = DateTime.utc(year, 1, 1);
+    final end = DateTime.utc(year + 1, 1, 1);
+    final agg = aggregationAtUtc?.toUtc() ?? DateTime.utc(year, 12, 1);
+    final rel = releaseAtUtc?.toUtc() ?? DateTime.utc(year, 12, 8);
+    return WrappedEditionSchedule(
+      year: year,
+      periodStartUtc: start,
+      periodEndUtc: end,
+      aggregationAtUtc: agg,
+      releaseAtUtc: rel,
+      status: status ?? 'collecting',
+    );
+  }
+
+  bool isReleasedAt(DateTime nowUtc) =>
+      status == 'released' || !nowUtc.toUtc().isBefore(releaseAtUtc);
+
+  bool isAggregatingAt(DateTime nowUtc) =>
+      !nowUtc.toUtc().isBefore(aggregationAtUtc) && !isReleasedAt(nowUtc);
+
+  bool isFinalizedAt(DateTime nowUtc) =>
+      !nowUtc.toUtc().isBefore(periodEndUtc);
+
+  bool isPreliminaryAt(DateTime nowUtc) =>
+      isReleasedAt(nowUtc) && nowUtc.toUtc().isBefore(periodEndUtc);
+}
+
+/// Shared annual eligibility state for Miee Wrapped.
 ///
-/// Wrapped only unlocks once the user's account is at least 1 year old (>= 365 days / 1 full calendar year),
-/// and unlocks iteratively year after year (Year 1 recap, Year 2 recap, Year 3 recap, etc.).
+/// Every user follows the exact same calendar-year schedule regardless of
+/// account creation date. Account age or rolling 365-day windows are never used.
 class WrappedEligibility {
-  /// Whether the user's account has reached at least 1 year old.
+  static const int firstEditionYear = 2026;
+
   final bool isEligible;
-
-  /// The original registration or first launch timestamp of this account.
-  final DateTime accountStartDate;
-
-  /// Number of full days since account creation.
-  final int accountAgeDays;
-
-  /// Number of completed 1-year cycles (0 if < 1 year, 1 if 1 year, 2 if 2 years, etc.).
-  final int completedYears;
-
-  /// The exact date when the next anniversary occurs.
-  final DateTime nextAnniversaryDate;
-
-  /// Days remaining until the next anniversary milestone.
-  final int daysUntilNextAnniversary;
-
-  /// List of completed milestone years available for viewing (e.g. [1] or [1, 2] or [1, 2, 3]).
   final List<int> availableYears;
-
-  /// Active anniversary year being viewed (e.g. 1 for first year, 2 for second year).
   final int activeYear;
-
-  /// Human-readable title for current status (e.g. "Year 1 Milestone", "1st Anniversary").
+  final WrappedEditionSchedule activeSchedule;
+  final WrappedEditionSchedule upcomingSchedule;
+  final int daysUntilRelease;
+  final bool isPreliminary;
+  final bool isFinalized;
   final String milestoneTitle;
-
-  /// Descriptive message explaining unlock status or milestone.
   final String statusDescription;
 
   const WrappedEligibility({
     required this.isEligible,
-    required this.accountStartDate,
-    required this.accountAgeDays,
-    required this.completedYears,
-    required this.nextAnniversaryDate,
-    required this.daysUntilNextAnniversary,
     required this.availableYears,
     required this.activeYear,
+    required this.activeSchedule,
+    required this.upcomingSchedule,
+    required this.daysUntilRelease,
+    required this.isPreliminary,
+    required this.isFinalized,
     required this.milestoneTitle,
     required this.statusDescription,
   });
 
-  /// Calculates leap-year safe anniversary date for any given number of years.
-  static DateTime anniversaryForYear(DateTime start, int yearsToAdd) {
-    final targetYear = start.year + yearsToAdd;
-    var day = start.day;
-    final month = start.month;
-    if (month == 2 && day == 29) {
-      final isLeap = (targetYear % 4 == 0 && targetYear % 100 != 0) || (targetYear % 400 == 0);
-      if (!isLeap) day = 28;
-    }
-    return DateTime(
-      targetYear,
-      month,
-      day,
-      start.hour,
-      start.minute,
-      start.second,
-      start.millisecond,
-    );
-  }
-
-  /// Computes eligibility accurately given an account start date and reference time.
+  /// Computes shared annual Wrapped eligibility at [currentTime] (UTC).
   factory WrappedEligibility.compute({
-    required DateTime accountStartDate,
     DateTime? currentTime,
     int? activeYearOverride,
+    List<WrappedEditionSchedule>? editions,
     bool forceEligible = false,
   }) {
-    final now = currentTime ?? DateTime.now();
-    final difference = now.difference(accountStartDate);
-    final ageDays = difference.isNegative ? 0 : difference.inDays;
+    final nowUtc = (currentTime ?? DateTime.now()).toUtc();
+    final scheduleMap = <int, WrappedEditionSchedule>{};
 
-    int completed = 0;
-    while (completed < 50) {
-      final nextAnniv = anniversaryForYear(accountStartDate, completed + 1);
-      if (now.isAfter(nextAnniv) || now.isAtSameMomentAs(nextAnniv)) {
-        completed++;
-      } else {
-        break;
+    final maxYear = nowUtc.year < firstEditionYear ? firstEditionYear : nowUtc.year;
+    for (int y = firstEditionYear; y <= maxYear; y++) {
+      scheduleMap[y] = WrappedEditionSchedule.forYear(y);
+    }
+    if (editions != null) {
+      for (final ed in editions) {
+        scheduleMap[ed.year] = ed;
       }
     }
 
-    final effectiveCompleted = forceEligible ? (completed < 1 ? 1 : completed) : completed;
-    final isEligible = forceEligible || (effectiveCompleted >= 1);
+    final availableYears = scheduleMap.values
+        .where((s) => s.isReleasedAt(nowUtc))
+        .map((s) => s.year)
+        .toList()
+      ..sort();
 
-    final nextAnniversaryDate = anniversaryForYear(accountStartDate, effectiveCompleted + 1);
-    final daysUntilNext = nextAnniversaryDate.difference(now).inDays;
-    final daysRemaining = daysUntilNext < 0 ? 0 : daysUntilNext;
+    if (forceEligible && !availableYears.contains(maxYear)) {
+      availableYears.add(maxYear);
+      availableYears.sort();
+    }
 
-    final availableYears = List<int>.generate(effectiveCompleted, (i) => i + 1);
-    final activeYear = (activeYearOverride != null && availableYears.contains(activeYearOverride))
-        ? activeYearOverride
-        : (availableYears.isNotEmpty ? availableYears.last : 1);
+    final isEligible = forceEligible || availableYears.isNotEmpty;
+    final activeYear =
+        (activeYearOverride != null && availableYears.contains(activeYearOverride))
+            ? activeYearOverride
+            : (availableYears.isNotEmpty ? availableYears.last : maxYear);
+
+    final activeSchedule =
+        scheduleMap[activeYear] ?? WrappedEditionSchedule.forYear(activeYear);
+
+    final currentYearSchedule =
+        scheduleMap[maxYear] ?? WrappedEditionSchedule.forYear(maxYear);
+    final upcomingSchedule = currentYearSchedule.isReleasedAt(nowUtc)
+        ? WrappedEditionSchedule.forYear(maxYear + 1)
+        : currentYearSchedule;
+
+    final diffDays = upcomingSchedule.releaseAtUtc.difference(nowUtc).inDays;
+    final daysUntilRelease = diffDays < 0 ? 0 : diffDays;
+
+    final isPreliminary = activeSchedule.isPreliminaryAt(nowUtc);
+    final isFinalized = activeSchedule.isFinalizedAt(nowUtc);
 
     final String milestoneTitle;
     final String statusDescription;
-
     if (isEligible) {
-      milestoneTitle = 'Year $activeYear Milestone';
-      statusDescription = effectiveCompleted == 1
-          ? 'Your 1st Year Miee Wrapped is unlocked!'
-          : 'Your Year $activeYear Wrapped is unlocked! ($effectiveCompleted years with Miee)';
+      milestoneTitle = 'Miee Wrapped $activeYear';
+      statusDescription = isPreliminary
+          ? 'Your $activeYear Wrapped is live (preliminary through Dec 31).'
+          : 'Your $activeYear Wrapped edition is unlocked!';
     } else {
-      milestoneTitle = '1st Year Milestone in Progress';
-      statusDescription = 'Your Year 1 Miee Wrapped unlocks in $daysRemaining days.';
+      milestoneTitle = 'Miee Wrapped ${upcomingSchedule.year} Coming Soon';
+      statusDescription =
+          'Unlocks in $daysUntilRelease days (second week of December).';
     }
 
     return WrappedEligibility(
       isEligible: isEligible,
-      accountStartDate: accountStartDate,
-      accountAgeDays: ageDays,
-      completedYears: effectiveCompleted,
-      nextAnniversaryDate: nextAnniversaryDate,
-      daysUntilNextAnniversary: daysRemaining,
       availableYears: availableYears,
       activeYear: activeYear,
+      activeSchedule: activeSchedule,
+      upcomingSchedule: upcomingSchedule,
+      daysUntilRelease: daysUntilRelease,
+      isPreliminary: isPreliminary,
+      isFinalized: isFinalized,
       milestoneTitle: milestoneTitle,
       statusDescription: statusDescription,
     );

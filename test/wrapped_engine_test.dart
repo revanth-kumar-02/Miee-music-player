@@ -262,155 +262,173 @@ void main() {
       expect(totalPct, equals(100));
     });
 
-    test('Account younger than 1 year (< 365 days) is locked and ineligible', () {
-      final now = DateTime(2026, 10, 29, 12, 0);
-      final accountStart = DateTime(2026, 6, 1, 12, 0); // ~150 days old
+    test('Shared annual release schedule is locked before Dec 8 and unlocks identically for all users in Dec Week 2', () {
+      // Before December 8 release in 2026 -> Coming Soon
+      final preRelease = DateTime.utc(2026, 11, 20, 12, 0);
+      final beforeRelease = WrappedEligibility.compute(currentTime: preRelease);
+      expect(beforeRelease.isEligible, isFalse);
+      expect(beforeRelease.availableYears, isEmpty);
+      expect(beforeRelease.upcomingSchedule.year, equals(2026));
+      expect(beforeRelease.daysUntilRelease, greaterThan(0));
+      expect(beforeRelease.milestoneTitle, contains('Coming Soon'));
 
-      final eligibility = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
-      );
+      // On December 8, 2026 -> Miee Wrapped 2026 unlocks (preliminary until Dec 31)
+      final decRelease = DateTime.utc(2026, 12, 8, 0, 0);
+      final released2026 = WrappedEligibility.compute(currentTime: decRelease);
+      expect(released2026.isEligible, isTrue);
+      expect(released2026.availableYears, equals([2026]));
+      expect(released2026.activeYear, equals(2026));
+      expect(released2026.isPreliminary, isTrue);
+      expect(released2026.isFinalized, isFalse);
+      expect(released2026.milestoneTitle, equals('Miee Wrapped 2026'));
 
-      expect(eligibility.isEligible, isFalse);
-      expect(eligibility.completedYears, equals(0));
-      expect(eligibility.availableYears, isEmpty);
-      expect(eligibility.milestoneTitle, contains('1st Year Milestone in Progress'));
-      expect(eligibility.daysUntilNextAnniversary, greaterThan(0));
-      expect(eligibility.nextAnniversaryDate.year, equals(2027));
-      expect(eligibility.nextAnniversaryDate.month, equals(6));
-      expect(eligibility.nextAnniversaryDate.day, equals(1));
+      // After Jan 1, 2027 -> 2026 is finalized and still accessible while 2027 collects
+      final mid2027 = DateTime.utc(2027, 6, 15, 12, 0);
+      final in2027 = WrappedEligibility.compute(currentTime: mid2027);
+      expect(in2027.isEligible, isTrue);
+      expect(in2027.availableYears, equals([2026]));
+      expect(in2027.activeYear, equals(2026));
+      expect(in2027.isFinalized, isTrue);
+      expect(in2027.isPreliminary, isFalse);
+      expect(in2027.upcomingSchedule.year, equals(2027));
     });
 
-    test('Account reaching 1 year (>= 365 days) unlocks Year 1 Wrapped', () {
-      final now = DateTime(2026, 10, 29, 12, 0);
-      final accountStart = DateTime(2025, 10, 29, 12, 0); // Exactly 1 year ago
+    test('Multi-year annual editions (2026 & 2027) remain independent and switchable', () {
+      final late2027 = DateTime.utc(2027, 12, 10, 12, 0);
+      final eligibility = WrappedEligibility.compute(currentTime: late2027);
+      expect(eligibility.availableYears, equals([2026, 2027]));
+      expect(eligibility.activeYear, equals(2027));
 
-      final eligibility = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
+      final selected2026 = WrappedEligibility.compute(
+        currentTime: late2027,
+        activeYearOverride: 2026,
       );
-
-      expect(eligibility.isEligible, isTrue);
-      expect(eligibility.completedYears, equals(1));
-      expect(eligibility.availableYears, equals([1]));
-      expect(eligibility.activeYear, equals(1));
-      expect(eligibility.milestoneTitle, equals('Year 1 Milestone'));
-      expect(eligibility.nextAnniversaryDate.year, equals(2027));
-      expect(eligibility.nextAnniversaryDate.month, equals(10));
-      expect(eligibility.nextAnniversaryDate.day, equals(29));
+      expect(selected2026.activeYear, equals(2026));
+      expect(selected2026.isFinalized, isTrue);
     });
 
-    test('Multi-year account (2 years old) unlocks Year 1 and Year 2', () {
-      final now = DateTime(2026, 10, 29, 12, 0);
-      final accountStart = DateTime(2024, 10, 29, 12, 0); // 2 years ago
-
-      final eligibility = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
-      );
-
-      expect(eligibility.isEligible, isTrue);
-      expect(eligibility.completedYears, equals(2));
-      expect(eligibility.availableYears, equals([1, 2]));
-      expect(eligibility.activeYear, equals(2)); // Defaults to latest year
-      expect(eligibility.milestoneTitle, equals('Year 2 Milestone'));
-
-      // User can also select Year 1 to review
-      final year1Selection = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
-        activeYearOverride: 1,
-      );
-      expect(year1Selection.activeYear, equals(1));
-      expect(year1Selection.milestoneTitle, equals('Year 1 Milestone'));
-    });
-
-    test('Leap year account start on Feb 29 normalizes safely on non-leap anniversary', () {
-      final accountStart = DateTime(2024, 2, 29, 12, 0); // Leap year
-      final now2025 = DateTime(2025, 3, 1, 12, 0); // Non-leap year after 1 yr
-
-      final eligibility = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now2025,
-      );
-
-      expect(eligibility.isEligible, isTrue);
-      expect(eligibility.completedYears, equals(1));
-      // Feb 28 on non-leap year
-      expect(eligibility.nextAnniversaryDate.month, equals(2));
-      expect(eligibility.nextAnniversaryDate.day, equals(28));
-    });
-
-    test('Developer forceEligible override unlocks recap on young account', () {
-      final now = DateTime(2026, 10, 29, 12, 0);
-      final accountStart = DateTime(2026, 10, 1, 12, 0); // Only 28 days old
-
-      final locked = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
-      );
-      expect(locked.isEligible, isFalse);
-
+    test('Developer forceEligible override unlocks current calendar year for QA', () {
+      final preRelease = DateTime.utc(2026, 10, 29, 12, 0);
       final forced = WrappedEligibility.compute(
-        accountStartDate: accountStart,
-        currentTime: now,
+        currentTime: preRelease,
         forceEligible: true,
       );
       expect(forced.isEligible, isTrue);
-      expect(forced.completedYears, equals(1));
+      expect(forced.activeYear, equals(2026));
     });
 
-    test('Annual recap aggregates entries strictly within the active anniversary year', () {
-      final accountStart = DateTime(2024, 1, 1);
-      final yr1Track = TrackHiveModel(
-        id: 'y1',
-        title: 'Year 1 Hit',
-        artist: 'Artist One',
+    test('Strict UTC calendar boundaries separate Dec 31 from Jan 1 without cross-year leakage', () {
+      final t2026 = TrackHiveModel(
+        id: 't_2026',
+        title: 'Year End Track',
+        artist: 'Artist 2026',
         imageUrl: '',
-        duration: '03:00',
+        duration: '04:00',
       );
-      final yr2Track = TrackHiveModel(
-        id: 'y2',
-        title: 'Year 2 Hit',
-        artist: 'Artist Two',
+      final t2027 = TrackHiveModel(
+        id: 't_2027',
+        title: 'New Year Track',
+        artist: 'Artist 2027',
+        imageUrl: '',
+        duration: '04:00',
+      );
+
+      final entries = [
+        PlaybackHistoryEntry(
+          track: t2026,
+          startTime: DateTime.utc(2026, 12, 31, 23, 59, 59),
+          completionPercent: 1.0,
+          userId: 'user_a',
+          listenedSec: 240,
+          albumName: 'December Singles',
+        ),
+        PlaybackHistoryEntry(
+          track: t2027,
+          startTime: DateTime.utc(2027, 1, 1, 0, 0, 0),
+          completionPercent: 1.0,
+          userId: 'user_a',
+          listenedSec: 240,
+          albumName: 'January Hits',
+        ),
+      ];
+
+      final sched2026 = WrappedEditionSchedule.forYear(2026);
+      final summary2026 = WrappedService.computeSummary(
+        customEntries: entries,
+        uid: 'user_a',
+        targetYear: 2026,
+        startDate: sched2026.periodStartUtc,
+        endDate: sched2026.periodEndUtc,
+        isFinalized: true,
+        referenceTimeUtc: DateTime.utc(2027, 6, 1),
+      );
+      expect(summary2026.totalTracks, equals(1));
+      expect(summary2026.topTracks.first.title, equals('Year End Track'));
+      expect(summary2026.topAlbum?.title, equals('December Singles'));
+      expect(summary2026.totalMinutes, equals(4));
+
+      final sched2027 = WrappedEditionSchedule.forYear(2027);
+      final summary2027 = WrappedService.computeSummary(
+        customEntries: entries,
+        uid: 'user_a',
+        targetYear: 2027,
+        startDate: sched2027.periodStartUtc,
+        endDate: sched2027.periodEndUtc,
+        referenceTimeUtc: DateTime.utc(2027, 6, 1),
+      );
+      expect(summary2027.totalTracks, equals(1));
+      expect(summary2027.topTracks.first.title, equals('New Year Track'));
+      expect(summary2027.topAlbum?.title, equals('January Hits'));
+
+      // JSON round-trip preserves historical snapshot fields
+      final roundTripped = WrappedSummary.fromJson(summary2026.toJson());
+      expect(roundTripped.year, equals(2026));
+      expect(roundTripped.isFinalized, isTrue);
+      expect(roundTripped.topTracks.first.title, equals('Year End Track'));
+    });
+
+    test('Enforces strict uid isolation and exact listenedSec without fabricated duration', () {
+      final track = TrackHiveModel(
+        id: 'youtube_abc',
+        title: 'Online Track',
+        artist: 'Indie Singer',
         imageUrl: '',
         duration: '03:00',
       );
 
       final entries = [
         PlaybackHistoryEntry(
-          track: yr1Track,
-          startTime: DateTime(2024, 6, 1), // During Year 1
-          completionPercent: 1.0,
+          track: track,
+          startTime: DateTime.utc(2026, 6, 1, 12, 0),
+          completionPercent: 0.5,
+          userId: 'user_a',
+          listenedSec: 120,
+          albumName: 'Indie EP',
         ),
         PlaybackHistoryEntry(
-          track: yr2Track,
-          startTime: DateTime(2025, 6, 1), // During Year 2
+          track: track,
+          startTime: DateTime.utc(2026, 6, 2, 12, 0),
           completionPercent: 1.0,
+          userId: 'user_b',
+          listenedSec: 600,
+        ),
+        PlaybackHistoryEntry(
+          track: track,
+          startTime: DateTime.utc(2026, 6, 3, 12, 0),
+          completionPercent: 1.0,
+          userId: null, // guest/legacy
+          listenedSec: 600,
         ),
       ];
 
-      // Year 1 recap
-      final summaryYr1 = WrappedService.computeSummary(
+      final summaryUserA = WrappedService.computeSummary(
         customEntries: entries,
-        startDate: DateTime(2024, 1, 1),
-        endDate: DateTime(2025, 1, 1),
-        anniversaryYear: 1,
+        uid: 'user_a',
+        targetYear: 2026,
       );
-      expect(summaryYr1.totalTracks, equals(1));
-      expect(summaryYr1.topTracks.first.title, equals('Year 1 Hit'));
-      expect(summaryYr1.timeframeLabel, equals('Year 1 Milestone'));
-
-      // Year 2 recap
-      final summaryYr2 = WrappedService.computeSummary(
-        customEntries: entries,
-        startDate: DateTime(2025, 1, 1),
-        endDate: DateTime(2026, 1, 1),
-        anniversaryYear: 2,
-      );
-      expect(summaryYr2.totalTracks, equals(1));
-      expect(summaryYr2.topTracks.first.title, equals('Year 2 Hit'));
-      expect(summaryYr2.timeframeLabel, equals('Year 2 Milestone'));
+      expect(summaryUserA.totalMinutes, equals(2)); // 120s = 2m, isolated from user_b & guest
+      expect(summaryUserA.topTracks.first.playCount, equals(1));
+      expect(summaryUserA.topAlbum?.title, equals('Indie EP'));
     });
   });
 }

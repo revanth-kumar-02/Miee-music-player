@@ -1,81 +1,156 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/storage/adapters/playback_history_entry.dart';
 import '../../../core/storage/adapters/track_hive_model.dart';
 import '../../../core/storage/hive_boxes.dart';
+import '../../../core/sync/supabase_config.dart';
 import '../../../shared/models/track.dart';
 import '../domain/wrapped_models.dart';
 
 class WrappedService {
-  static const String prefAccountCreatedKey = 'account_created_at';
+  static String reportCacheKey(String? uid, int year) =>
+      'wrapped_report_${uid ?? 'guest'}_$year';
 
-  /// Resolves the user's authoritative account creation date.
-  /// Falls back to Profile createdDate, earliest playback history entry, or sets DateTime.now().
-  static DateTime getAccountStartDate() {
+  /// Reads a cached annual [WrappedSummary] snapshot from Hive preferences.
+  static WrappedSummary? getCachedReport({String? uid, required int year}) {
     try {
-      if (Hive.isBoxOpen(HiveBoxes.preferences)) {
-        final box = Hive.box<dynamic>(HiveBoxes.preferences);
-        final raw = box.get(prefAccountCreatedKey);
-        if (raw != null) {
-          final parsed = DateTime.tryParse(raw.toString());
-          if (parsed != null) return parsed;
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return null;
+      final raw = Hive.box<dynamic>(HiveBoxes.preferences)
+          .get(reportCacheKey(uid, year));
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          return WrappedSummary.fromJson(decoded);
         }
+      } else if (raw is Map) {
+        return WrappedSummary.fromJson(Map<String, dynamic>.from(raw));
       }
     } catch (_) {}
-
-    try {
-      if (Hive.isBoxOpen(HiveBoxes.profile)) {
-        final profileBox = Hive.box<dynamic>(HiveBoxes.profile);
-        final data = profileBox.get('active_profile');
-        if (data is Map && data['createdDate'] != null) {
-          final parsed = DateTime.tryParse(data['createdDate'].toString());
-          if (parsed != null) {
-            setAccountStartDate(parsed);
-            return parsed;
-          }
-        }
-      }
-    } catch (_) {}
-
-    try {
-      if (Hive.isBoxOpen(HiveBoxes.playbackHistory)) {
-        final historyBox = Hive.box<PlaybackHistoryEntry>(HiveBoxes.playbackHistory);
-        if (historyBox.isNotEmpty) {
-          DateTime earliest = historyBox.values.first.startTime;
-          for (final entry in historyBox.values) {
-            if (entry.startTime.isBefore(earliest)) {
-              earliest = entry.startTime;
-            }
-          }
-          setAccountStartDate(earliest);
-          return earliest;
-        }
-      }
-    } catch (_) {}
-
-    final now = DateTime.now();
-    setAccountStartDate(now);
-    return now;
+    return null;
   }
 
-  /// Sets and persists the user's account start date.
-  static void setAccountStartDate(DateTime date) {
+  /// Caches an annual [WrappedSummary] snapshot locally in Hive.
+  /// Never overwrites an already finalized historical edition.
+  static Future<void> cacheReport({
+    String? uid,
+    required WrappedSummary summary,
+  }) async {
     try {
-      if (Hive.isBoxOpen(HiveBoxes.preferences)) {
-        Hive.box<dynamic>(HiveBoxes.preferences).put(prefAccountCreatedKey, date.toIso8601String());
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return;
+      final existing = getCachedReport(uid: uid, year: summary.year);
+      if (existing != null && existing.isFinalized) {
+        return;
       }
+      await Hive.box<dynamic>(HiveBoxes.preferences).put(
+        reportCacheKey(uid, summary.year),
+        jsonEncode(summary.toJson()),
+      );
     } catch (_) {}
+  }
+
+  /// Fetches remote finalized report if present, or persists [localSummary]
+  /// idempotently to `user_wrapped_reports` on Supabase.
+  static Future<WrappedSummary?> syncAnnualReport({
+    required String uid,
+    required int year,
+    required WrappedSummary localSummary,
+  }) async {
+    if (uid.isEmpty ||
+        !SupabaseConfig.hasActiveSupabase ||
+        !SupabaseConfig.isInitialized) {
+      return null;
+    }
+
+    try {
+      final client = Supabase.instance.client;
+      final existing = await client
+          .from('user_wrapped_reports')
+          .select()
+          .eq('user_id', uid)
+          .eq('year', year)
+          .maybeSingle();
+
+      if (existing != null && (existing['is_finalized'] as bool? ?? false)) {
+        final rawJson = existing['summary_json'];
+        if (rawJson is Map) {
+          final remote =
+              WrappedSummary.fromJson(Map<String, dynamic>.from(rawJson));
+          await cacheReport(uid: uid, summary: remote);
+          return remote;
+        }
+      }
+
+      await client.from('user_wrapped_reports').upsert(
+        {
+          'user_id': uid,
+          'year': year,
+          'summary_json': localSummary.toJson(),
+          'is_finalized': localSummary.isFinalized,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        onConflict: 'user_id,year',
+      );
+      await cacheReport(uid: uid, summary: localSummary);
+      return localSummary;
+    } catch (e) {
+      debugPrint('[WrappedService] Remote report sync deferred: $e');
+      return null;
+    }
+  }
+
+  /// Fetches shared annual edition schedules from `wrapped_editions`.
+  static Future<List<WrappedEditionSchedule>> fetchRemoteEditions() async {
+    if (!SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized) {
+      return const [];
+    }
+    try {
+      final rows = await Supabase.instance.client
+          .from('wrapped_editions')
+          .select()
+          .order('year', ascending: true);
+      return (rows as List).map((raw) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final y = (r['year'] as num).toInt();
+        return WrappedEditionSchedule(
+          year: y,
+          periodStartUtc:
+              DateTime.tryParse(r['period_start']?.toString() ?? '')?.toUtc() ??
+                  DateTime.utc(y, 1, 1),
+          periodEndUtc:
+              DateTime.tryParse(r['period_end']?.toString() ?? '')?.toUtc() ??
+                  DateTime.utc(y + 1, 1, 1),
+          aggregationAtUtc:
+              DateTime.tryParse(r['aggregation_at']?.toString() ?? '')
+                      ?.toUtc() ??
+                  DateTime.utc(y, 12, 1),
+          releaseAtUtc:
+              DateTime.tryParse(r['release_at']?.toString() ?? '')?.toUtc() ??
+                  DateTime.utc(y, 12, 8),
+          status: (r['status'] ?? 'collecting').toString(),
+        );
+      }).toList();
+    } catch (e) {
+      debugPrint('[WrappedService] Fetch wrapped_editions fallback: $e');
+      return const [];
+    }
   }
 
   /// Computes the complete 10-slide Wrapped statistical breakdown from stored playback entries.
   static WrappedSummary computeSummary({
     List<PlaybackHistoryEntry>? customEntries,
+    String? uid,
+    bool filterByUid = true,
     bool forceSample = false,
-    String timeframe = 'year', // 'year', 'month', 'anniversary', 'all'
+    String timeframe = 'year', // 'year', 'month', 'all'
     int? targetYear,
     DateTime? startDate,
     DateTime? endDate,
+    bool isPreliminary = false,
+    bool isFinalized = false,
     int anniversaryYear = 1,
+    DateTime? referenceTimeUtc,
   }) {
     List<PlaybackHistoryEntry> rawList;
     if (customEntries != null) {
@@ -92,8 +167,8 @@ class WrappedService {
       }
     }
 
-    final now = DateTime.now();
-    final year = targetYear ?? now.year;
+    final nowUtc = (referenceTimeUtc ?? DateTime.now()).toUtc();
+    final year = targetYear ?? nowUtc.year;
 
     // 1. Explicit demo/test sample request
     if (forceSample) {
@@ -105,23 +180,31 @@ class WrappedService {
       );
     }
 
-    // 2. Filter entries according to timeframe with strict boundaries
+    // 2. Filter entries with strict account isolation & half-open UTC calendar boundaries
     final filtered = rawList.where((e) {
-      if (e.startTime.isAfter(now.add(const Duration(minutes: 5)))) {
+      if (filterByUid) {
+        if (uid != null && uid.isNotEmpty) {
+          if (e.userId != uid) return false;
+        } else {
+          if (e.userId != null) return false;
+        }
+      }
+      final tsUtc = e.startTime.toUtc();
+      if (tsUtc.isAfter(nowUtc.add(const Duration(minutes: 5)))) {
         // Discard future glitch timestamps
         return false;
       }
-      if (startDate != null && e.startTime.isBefore(startDate)) {
+      if (startDate != null && tsUtc.isBefore(startDate.toUtc())) {
         return false;
       }
-      if (endDate != null && e.startTime.isAfter(endDate)) {
+      if (endDate != null && !tsUtc.isBefore(endDate.toUtc())) {
         return false;
       }
       if (startDate == null && endDate == null) {
         if (timeframe == 'month') {
-          return e.startTime.isAfter(now.subtract(const Duration(days: 30)));
+          return tsUtc.isAfter(nowUtc.subtract(const Duration(days: 30)));
         } else if (timeframe == 'year') {
-          return e.startTime.year == year;
+          return tsUtc.year == year;
         }
       }
       return true;
@@ -132,6 +215,8 @@ class WrappedService {
       return _buildEmptySummary(
         year: year,
         timeframe: timeframe,
+        isPreliminary: isPreliminary,
+        isFinalized: isFinalized,
         anniversaryYear: anniversaryYear,
       );
     }
@@ -155,8 +240,14 @@ class WrappedService {
     for (final entry in filtered) {
       final track = entry.track;
       final durSec = _parseDurationSec(track.duration);
-      final entryListenedSec = (durSec * (entry.completionPercent > 0 ? entry.completionPercent : 1.0)).round();
-      final effectiveSec = entryListenedSec > 0 ? entryListenedSec : 180;
+      final int effectiveSec;
+      if (entry.listenedSec != null && entry.listenedSec! > 0) {
+        effectiveSec = entry.listenedSec!;
+      } else if (durSec > 0 && entry.completionPercent > 0) {
+        effectiveSec = (durSec * entry.completionPercent).round();
+      } else {
+        effectiveSec = 0;
+      }
       totalSec += effectiveSec;
 
       final trackKey = track.id.isNotEmpty ? track.id : track.title;
@@ -207,9 +298,11 @@ class WrappedService {
         }
       }
 
-      // Album Aggregation: only if genuine album folder name or tag exists
-      String? albumName;
-      if (track.filePath != null && track.filePath!.isNotEmpty) {
+      // Album Aggregation: prefer genuine stored albumName, else local folder heuristic
+      String? albumName = (entry.albumName != null && entry.albumName!.trim().isNotEmpty)
+          ? entry.albumName!.trim()
+          : null;
+      if (albumName == null && track.filePath != null && track.filePath!.isNotEmpty) {
         final normalized = track.filePath!.replaceAll('\\', '/');
         final segments = normalized.split('/').where((s) => s.isNotEmpty).toList();
         if (segments.length >= 2) {
@@ -427,7 +520,7 @@ class WrappedService {
     return WrappedSummary(
       year: year,
       timeframeLabel: timeframeLabel,
-      totalMinutes: totalMin > 0 ? totalMin : 1,
+      totalMinutes: totalSec > 0 ? (totalMin > 0 ? totalMin : 1) : 0,
       totalHours: totalHours,
       totalTracks: trackAggMap.length,
       totalArtists: artistAggMap.length,
@@ -448,6 +541,8 @@ class WrappedService {
       topDayTrackCount: topDayCount,
       isSampleData: false,
       hasSufficientHistory: filtered.length >= 3,
+      isPreliminary: isPreliminary,
+      isFinalized: isFinalized,
       anniversaryYear: anniversaryYear,
     );
   }
@@ -455,11 +550,13 @@ class WrappedService {
   static WrappedSummary _buildEmptySummary({
     required int year,
     required String timeframe,
+    bool isPreliminary = false,
+    bool isFinalized = false,
     int anniversaryYear = 1,
   }) {
     final timeframeLabel = timeframe == 'month'
         ? 'Past 30 Days'
-        : (timeframe == 'all' ? 'All-Time' : (timeframe == 'anniversary' ? 'Year $anniversaryYear Milestone' : '$year'));
+        : (timeframe == 'all' ? 'All-Time' : '$year');
 
     final newcomerArchetype = ListeningArchetype.allArchetypes.firstWhere(
       (a) => a.id == 'newcomer',
@@ -490,6 +587,8 @@ class WrappedService {
       topDayTrackCount: 0,
       isSampleData: false,
       hasSufficientHistory: false,
+      isPreliminary: isPreliminary,
+      isFinalized: isFinalized,
       anniversaryYear: anniversaryYear,
     );
   }

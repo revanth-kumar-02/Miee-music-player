@@ -79,7 +79,7 @@ class WrappedHomeBanner extends ConsumerWidget {
                     Row(
                       children: [
                         Text(
-                          'MIEE WRAPPED • YEAR ${eligibility.activeYear}',
+                          'MIEE WRAPPED • ${eligibility.activeYear}',
                           style: GoogleFonts.geist(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -87,6 +87,24 @@ class WrappedHomeBanner extends ConsumerWidget {
                             color: AppColors.dustyRose,
                           ),
                         ),
+                        if (summary.isPreliminary) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: AppColors.dustyRose.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'PRELIMINARY',
+                              style: GoogleFonts.inter(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.dustyRose,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (summary.isSampleData) ...[
                           const SizedBox(width: 6),
                           Container(

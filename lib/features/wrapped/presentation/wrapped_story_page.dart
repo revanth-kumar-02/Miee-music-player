@@ -351,7 +351,9 @@ class _WrappedStoryPageState extends ConsumerState<WrappedStoryPage>
                                   ),
                                 ),
                                 Text(
-                                  'Year ${eligibility.activeYear} • ${summary.year}',
+                                  summary.isPreliminary
+                                      ? 'MIEE WRAPPED • ${summary.year} (Preliminary)'
+                                      : 'MIEE WRAPPED • ${summary.year}',
                                   style: GoogleFonts.inter(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
@@ -364,14 +366,14 @@ class _WrappedStoryPageState extends ConsumerState<WrappedStoryPage>
                               const SizedBox(width: 8),
                               PopupMenuButton<int>(
                                 initialValue: eligibility.activeYear,
-                                tooltip: 'Select Milestone Year',
+                                tooltip: 'Select Wrapped Edition',
                                 onSelected: (int selectedYear) {
-                                  ref.read(wrappedSelectedAnniversaryYearProvider.notifier).state = selectedYear;
+                                  ref.read(wrappedSelectedEditionYearProvider.notifier).state = selectedYear;
                                 },
                                 itemBuilder: (context) => eligibility.availableYears.map((yr) {
                                   return PopupMenuItem<int>(
                                     value: yr,
-                                    child: Text('Year $yr Recap', style: GoogleFonts.inter(fontSize: 13)),
+                                    child: Text('Miee Wrapped $yr', style: GoogleFonts.inter(fontSize: 13)),
                                   );
                                 }).toList(),
                                 child: Container(
@@ -384,7 +386,7 @@ class _WrappedStoryPageState extends ConsumerState<WrappedStoryPage>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        'Yr ${eligibility.activeYear}',
+                                        '${eligibility.activeYear}',
                                         style: GoogleFonts.inter(
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.bold,
@@ -542,9 +544,7 @@ class _WrappedStoryPageState extends ConsumerState<WrappedStoryPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                summary.anniversaryYear > 1
-                    ? 'YEAR ${summary.anniversaryYear},\nIN MUSIC.'
-                    : 'YOUR YEAR,\nIN MUSIC.',
+                'YOUR ${summary.year},\nIN MUSIC.',
                 style: GoogleFonts.playfairDisplay(
                   fontSize: 38,
                   fontWeight: FontWeight.w800,
