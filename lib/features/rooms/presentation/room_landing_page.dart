@@ -397,22 +397,24 @@ class RoomLandingPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildFeatureRow({
+  Widget _buildFeatureRow(
+    BuildContext context, {
     required IconData icon,
     required String title,
     required String description,
   }) {
+    final c = context.colors;
     return Container(
-      padding: EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.7),
+        color: c.surfaceCard.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.colors.textPrimary.withOpacity(0.05)),
+        border: Border.all(color: c.borderSubtle),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: context.colors.accentTint),
+          Icon(icon, size: 20, color: c.accentTint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -423,15 +425,15 @@ class RoomLandingPage extends ConsumerWidget {
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: context.colors.textPrimary,
+                    color: c.textPrimary,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   description,
                   style: GoogleFonts.geist(
                     fontSize: 11,
-                    color: context.colors.textPrimary.withOpacity(0.65),
+                    color: c.textSecondary,
                     height: 1.35,
                   ),
                 ),

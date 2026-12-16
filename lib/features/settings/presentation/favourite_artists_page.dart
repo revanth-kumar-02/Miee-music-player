@@ -335,7 +335,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                   _buildBottomDock(
                     cardBg: cardBg,
                     borderColor: borderColor,
-                    isDark: isDark,
+                    isDark: context.isDarkMode,
                   ),
                 ],
               ),

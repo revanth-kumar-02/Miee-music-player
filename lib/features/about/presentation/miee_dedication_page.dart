@@ -22,6 +22,15 @@ class MieeDedicationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
+    final bgColor = isDark ? context.colors.backgroundWarm : AppColors.vanillaCream;
+    final charcoal = isDark ? context.colors.textPrimary : _kCharcoal;
+    final bodyColor = isDark ? const Color(0xFFD1D5DB) : _kBodyText;
+    final mutedColor = isDark ? context.colors.textSecondary : _kMutedText;
+    final paperCard = isDark ? context.colors.surfaceCard : _kPaperCard;
+    final cardBorder = isDark
+        ? context.colors.borderSubtle
+        : AppColors.oatBeige.withValues(alpha: 0.9);
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 840;
@@ -46,15 +55,15 @@ class MieeDedicationPage extends StatelessWidget {
         navigateBack();
       },
       child: Scaffold(
-        backgroundColor: AppColors.vanillaCream,
+        backgroundColor: bgColor,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.arrow_back_rounded,
-              color: _kCharcoal,
+              color: charcoal,
               size: 22,
             ),
             tooltip: 'Back',
@@ -105,6 +114,7 @@ class MieeDedicationPage extends StatelessWidget {
                   // Paragraph 1
                   _buildParagraph(
                     'Miee carries the name of someone who will always have a special place in my heart. It is a name connected to moments, memories and a person I could never consider ordinary.',
+                    bodyColor,
                   ),
 
                   const SizedBox(height: 28.0),
@@ -112,6 +122,7 @@ class MieeDedicationPage extends StatelessWidget {
                   // Paragraph 2
                   _buildParagraph(
                     'Things may not always remain the way they once were, and life can take people in different directions. Still, the memories we share and the meaning someone brings into our lives don\'t simply disappear. Some feelings remain special, even as everything around them changes.',
+                    bodyColor,
                   ),
 
                   const SizedBox(height: 28.0),
@@ -119,6 +130,7 @@ class MieeDedicationPage extends StatelessWidget {
                   // Paragraph 3
                   _buildParagraph(
                     'And that\'s what makes this name so special to me. I wanted it to become part of something beyond my own story. Miee is now a space for everyone, but its beginning will always remain personal.',
+                    bodyColor,
                   ),
 
                   const SizedBox(height: 44.0),
@@ -131,10 +143,10 @@ class MieeDedicationPage extends StatelessWidget {
                       vertical: 22.0,
                     ),
                     decoration: BoxDecoration(
-                      color: _kPaperCard,
+                      color: paperCard,
                       borderRadius: BorderRadius.circular(14.0),
                       border: Border.all(
-                        color: AppColors.oatBeige.withValues(alpha: 0.9),
+                        color: cardBorder,
                         width: 1.0,
                       ),
                     ),
@@ -193,7 +205,7 @@ class MieeDedicationPage extends StatelessWidget {
                             fontSize: 13.5,
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w400,
-                            color: _kMutedText,
+                            color: mutedColor,
                             height: 1.5,
                           ),
                         ),
@@ -212,14 +224,14 @@ class MieeDedicationPage extends StatelessWidget {
   );
 }
 
-  Widget _buildParagraph(String text) {
+  Widget _buildParagraph(String text, Color bodyColor) {
     return Text(
       text,
       style: GoogleFonts.geist(
         fontSize: 16.0,
         height: 1.82,
         fontWeight: FontWeight.w400,
-        color: _kBodyText,
+        color: bodyColor,
         letterSpacing: 0.1,
       ),
     );

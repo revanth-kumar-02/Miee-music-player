@@ -82,7 +82,7 @@ abstract class MieeAuthTheme {
   static const Color errorContainer = Color(0xFFFEE2E2);
 }
 
-'s Stitch Editorial aesthetic (retained for backward compatibility).
+/// Centralized design tokens for Miee's Stitch Editorial aesthetic (retained for backward compatibility).
 abstract class AuthPalette {
   /// Base paper substrate canvas: `#FAF8F5`
   static const Color background = Color(0xFFFAF8F5);
@@ -465,14 +465,14 @@ class MieeOrDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Divider(
             color: MieeAuthTheme.guestStroke(context),
             thickness: 1,
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Text(
             'or',
             style: GoogleFonts.plusJakartaSans(
@@ -482,7 +482,7 @@ class MieeOrDivider extends StatelessWidget {
             ),
           ),
         ),
-        const Expanded(
+        Expanded(
           child: Divider(
             color: MieeAuthTheme.guestStroke(context),
             thickness: 1,
@@ -603,7 +603,7 @@ class AuthDesktopFooter extends StatelessWidget {
     );
   }
 
-  Widget _footerLink(String label, {double fontSize = 12}) {
+  Widget _footerLink(BuildContext context, String label, {double fontSize = 12}) {
     return Text(
       label,
       style: GoogleFonts.plusJakartaSans(
@@ -614,9 +614,9 @@ class AuthDesktopFooter extends StatelessWidget {
     );
   }
 
-  Widget _dot() {
+  Widget _dot(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8.0),
+      padding: const EdgeInsets.symmetric(horizontal: 8.0),
       child: Text(
         '•',
         style: TextStyle(

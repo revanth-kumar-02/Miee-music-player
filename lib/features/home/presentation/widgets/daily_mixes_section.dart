@@ -198,7 +198,7 @@ class _DailyMixCard extends StatelessWidget {
   }
 
   Widget _buildVinylArtwork() {
-    // Curated Nordic Cobalt colors for the 3 mix slots:
+    // Note: _buildVinylArtwork doesn't receive BuildContext, so check caller or pass context.
     // Mix 1: Obsidian Charcoal
     // Mix 2: Electric Cobalt Blue
     // Mix 3: Steel Slate Grey

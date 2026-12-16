@@ -858,14 +858,14 @@ class PlayerPage extends ConsumerWidget {
                                       isCompactHeight ? 16 : 20),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const context.colors.textPrimary
+                                      color: context.colors.textPrimary
                                           .withValues(alpha: 0.12),
                                       blurRadius: isCompactHeight ? 28 : 42,
                                       offset:
                                           Offset(0, isCompactHeight ? 12 : 18),
                                     ),
                                     BoxShadow(
-                                      color: const context.colors.textPrimary
+                                      color: context.colors.textPrimary
                                           .withValues(alpha: 0.06),
                                       blurRadius: 10,
                                       offset: const Offset(0, 3),
