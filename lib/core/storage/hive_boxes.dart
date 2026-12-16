@@ -62,4 +62,5 @@ abstract class PreferenceKeys {
   static const String backgroundPlaybackEnabled = 'background_playback_enabled';
   static const String lockScreenControlsEnabled = 'lock_screen_controls_enabled';
   static const String lastSyncTimestamp = 'last_sync_timestamp';
+  static const String hasSeenWelcome = 'has_seen_welcome';
 }

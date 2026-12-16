@@ -9,6 +9,7 @@ import '../../features/auth/providers/auth_providers.dart';
 import '../../features/onboarding/presentation/artist_selection_page.dart';
 import '../../features/profile/providers/profile_providers.dart';
 import '../../features/splash/presentation/splash_page.dart';
+import '../../features/welcome/presentation/welcome_page.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/search/presentation/search_page.dart';
 import '../../features/recommendations/domain/discover_category.dart';
@@ -68,6 +69,7 @@ class AppRouterNotifier extends ChangeNotifier {
   String? redirect(BuildContext context, GoRouterState state) {
     final location = state.matchedLocation;
     final isGoingToSplash = location == '/';
+    final isGoingToWelcome = location == '/welcome';
     final isGoingToLogin = location == '/login';
     final isGoingToRegister = location == '/register';
     final isGoingToOnboarding = location == '/onboarding';
@@ -87,8 +89,12 @@ class AppRouterNotifier extends ChangeNotifier {
     // If Supabase is not configured, allow guest access to all music features
     if (authUser == null) {
       if (!SupabaseConfig.hasActiveSupabase) return null;
-      if (isGoingToLogin || isGoingToRegister || isGoingToOnboarding)
+      if (isGoingToWelcome ||
+          isGoingToLogin ||
+          isGoingToRegister ||
+          isGoingToOnboarding) {
         return null;
+      }
       return '/login';
     }
 
@@ -110,7 +116,10 @@ class AppRouterNotifier extends ChangeNotifier {
     }
 
     // Completed onboarding: prevent navigating back to login, register, onboarding, or splash
-    if (isGoingToLogin || isGoingToRegister || isGoingToOnboarding) {
+    if (isGoingToWelcome ||
+        isGoingToLogin ||
+        isGoingToRegister ||
+        isGoingToOnboarding) {
       return '/home';
     }
 
@@ -141,6 +150,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/',
         builder: (context, state) => const SplashPage(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/welcome',
+        builder: (context, state) => const WelcomePage(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

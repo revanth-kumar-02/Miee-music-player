@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../auth/providers/auth_providers.dart';
+import '../../welcome/presentation/welcome_page.dart';
 
 
 /// Splash screen that handles branding visualization and triggers background cloud sync.
@@ -26,17 +28,29 @@ class _SplashPageState extends ConsumerState<SplashPage> {
       // ref.read(syncManagerProvider).triggerSync();
     });
 
-    // Simulate auto-navigation to Home screen after 2.5 seconds
+    // Navigate after splash delay based on session and welcome status.
     Future.delayed(const Duration(milliseconds: 2500), () {
-      if (mounted) {
-        debugPrint("STARTUP: SplashPage navigating to '/home'");
-        try {
-          context.go('/home');
-        } catch (e) {
-          debugPrint('STARTUP: SplashPage navigation failed (no GoRouter in context): $e');
-        }
+      if (!mounted) return;
+      final nextRoute = _resolveNextRoute();
+      debugPrint("STARTUP: SplashPage navigating to '$nextRoute'");
+      try {
+        context.go(nextRoute);
+      } catch (e) {
+        debugPrint(
+          'STARTUP: SplashPage navigation failed (no GoRouter in context): $e',
+        );
       }
     });
+  }
+
+  String _resolveNextRoute() {
+    final isAuthenticated = ref.read(currentAuthUserProvider) != null;
+    final isGuest = ref.read(guestModeProvider);
+    final hasSeenWelcome = ref.read(hasSeenWelcomeProvider);
+    if (isAuthenticated || isGuest || hasSeenWelcome) {
+      return '/home';
+    }
+    return '/welcome';
   }
 
   @override
