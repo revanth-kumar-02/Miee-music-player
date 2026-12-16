@@ -18,6 +18,19 @@ enum RepeatMode {
   all,
 }
 
+/// Returns the next repeat state in the canonical YouTube Music / Spotify cycle:
+/// `RepeatMode.off -> RepeatMode.one -> RepeatMode.all -> RepeatMode.off`.
+RepeatMode nextRepeatMode(RepeatMode current) {
+  switch (current) {
+    case RepeatMode.off:
+      return RepeatMode.one;
+    case RepeatMode.one:
+      return RepeatMode.all;
+    case RepeatMode.all:
+      return RepeatMode.off;
+  }
+}
+
 /// Lifecycle state for automatic upcoming-queue recommendation generation.
 enum QueueGenerationStatus {
   idle,

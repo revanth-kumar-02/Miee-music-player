@@ -805,7 +805,8 @@ void main() {
       await pumpEventQueue(times: 10);
       expect(container.read(playerControllerProvider).status,
           PlaybackStatus.playing);
-      await ctrl.toggleRepeatMode(); // off -> all
+      await ctrl.toggleRepeatMode(); // off -> one
+      await ctrl.toggleRepeatMode(); // one -> all
       player.emitPosition(const Duration(minutes: 3, seconds: 50));
       await pumpEventQueue(times: 4);
       await ctrl.next();

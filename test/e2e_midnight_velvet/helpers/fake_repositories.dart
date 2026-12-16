@@ -624,12 +624,7 @@ class FakePlayerController extends StateNotifier<PlaybackState>
 
   @override
   Future<void> toggleRepeatMode() async {
-    final nextMode = switch (state.repeatMode) {
-      RepeatMode.off => RepeatMode.all,
-      RepeatMode.all => RepeatMode.one,
-      RepeatMode.one => RepeatMode.off,
-    };
-    state = state.copyWith(repeatMode: nextMode);
+    state = state.copyWith(repeatMode: nextRepeatMode(state.repeatMode));
   }
 
   @override

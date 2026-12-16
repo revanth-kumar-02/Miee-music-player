@@ -41,6 +41,19 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   final List<MusicItem> _queue = [];
   int _currentIndex = -1;
 
+  /// Canonical queue loop mode managed by the audio handler.
+  ///
+  /// Because [_player] holds one active media source at a time while [MieeAudioHandler]
+  /// orchestrates queue progression, native [AudioPlayer.setLoopMode] only uses
+  /// [LoopMode.one] (for seamless single-track repeat) or [LoopMode.off] (so
+  /// ExoPlayer emits [ProcessingState.completed] for queue advance and [Repeat All]
+  /// wrap-around across multi-track and single-track queues).
+  LoopMode _loopMode = LoopMode.off;
+  int _repeatSyncToken = 0;
+
+  @visibleForTesting
+  LoopMode get loopMode => _loopMode;
+
   /// Stable track ID of the audio source that is verified and currently loaded in [_player].
   /// Null if loading, in-flight, failed, or stopped.
   String? _loadedAudioTrackId;
@@ -273,6 +286,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     cancelSleepTimer();
 
     _sleepStopAfterCurrentTrack = true;
+    unawaited(_syncEngineLoopMode());
     _updateSleepTimerState(const SleepTimerState.endOfTrack());
     debugPrint('[SleepTimer] Stop after current track armed');
   }
@@ -284,7 +298,11 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     _sleepTicker = null;
     _sleepTargetEndTime = null;
     _sleepTotalDuration = null;
+    final hadEndOfTrack = _sleepStopAfterCurrentTrack;
     _sleepStopAfterCurrentTrack = false;
+    if (hadEndOfTrack) {
+      unawaited(_syncEngineLoopMode());
+    }
 
     if (_sleepTimerState.isActive) {
       _updateSleepTimerState(const SleepTimerState.cancelled());
@@ -300,6 +318,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     _sleepTargetEndTime = null;
     _sleepTotalDuration = null;
     _sleepStopAfterCurrentTrack = false;
+    unawaited(_syncEngineLoopMode());
 
     _updateSleepTimerState(const SleepTimerState.expired());
     debugPrint(
@@ -737,7 +756,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         _pushPlaybackState(playerState: playerState);
         return;
       }
-      if (_player.loopMode == LoopMode.one) {
+      if (_loopMode == LoopMode.one) {
         _logDiagnosticTransition(
           'LOOP_ONE_REPEAT',
           playerState: playerState,
@@ -832,7 +851,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       _preloader.syncWindow(
         queue: _queue,
         currentIndex: _currentIndex,
-        loopMode: _player.loopMode,
+        loopMode: _loopMode,
       ),
     );
   }
@@ -942,7 +961,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
 
     final isShuffle = _player.shuffleModeEnabled;
     AudioServiceRepeatMode repeatMode;
-    switch (_player.loopMode) {
+    switch (_loopMode) {
       case LoopMode.one:
         repeatMode = AudioServiceRepeatMode.one;
         break;
@@ -2311,12 +2330,12 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
             : AudioServiceShuffleMode.all);
         break;
       case 'cycleRepeat':
-        final current = _player.loopMode;
+        final current = _loopMode;
         AudioServiceRepeatMode nextMode;
         if (current == LoopMode.off) {
-          nextMode = AudioServiceRepeatMode.all;
-        } else if (current == LoopMode.all) {
           nextMode = AudioServiceRepeatMode.one;
+        } else if (current == LoopMode.one) {
+          nextMode = AudioServiceRepeatMode.all;
         } else {
           nextMode = AudioServiceRepeatMode.none;
         }
@@ -2519,9 +2538,13 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         await fadeOutAndPause(duration: const Duration(milliseconds: 140));
       }
 
-      // If approaching the end of the queue, notify queue expansion listener in background
-      if (!_isRoomListener && _currentIndex >= _queue.length - 3) {
-        unawaited(onQueueApproachingEnd?.call());
+      // If approaching the end of the queue and dynamic expansion is enabled,
+      // notify the queue expansion listener in background.
+      final canExpandQueue = !_isRoomListener &&
+          _loopMode == LoopMode.off &&
+          onQueueApproachingEnd != null;
+      if (canExpandQueue && _currentIndex >= _queue.length - 3) {
+        unawaited(onQueueApproachingEnd!());
       }
 
       final indexBefore = _currentIndex;
@@ -2538,7 +2561,21 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
           () => _loadAndPlayCurrentTrack(
               fromCompletion ? 'completion_skipToNext' : 'manual_skipToNext'),
         );
-      } else if (!_isRoomListener && onQueueApproachingEnd != null) {
+      } else if (_loopMode == LoopMode.all && _queue.isNotEmpty) {
+        _currentIndex = 0;
+        final nextTrack = _queue[_currentIndex];
+        _logDiagnosticTransition(
+          'SKIP_TO_NEXT',
+          extra:
+              'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=0,nextTrackId=${nextTrack.id},wrap=true',
+        );
+        debugPrint('[Queue] skipToNext: LoopMode.all wrap-around → index 0');
+        await _preloader.prioritizeImmediatePlayback(
+          () => _loadAndPlayCurrentTrack(fromCompletion
+              ? 'completion_skipToNext_wrap'
+              : 'manual_skipToNext_wrap'),
+        );
+      } else if (canExpandQueue) {
         // At the end of queue: await dynamic expansion before giving up
         debugPrint(
             '[Queue] skipToNext: at last track, awaiting dynamic queue replenishment...');
@@ -2565,47 +2602,16 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
           return;
         }
 
-        // If repeat all is on, wrap around; otherwise stop
-        if (_player.loopMode == LoopMode.all && _queue.isNotEmpty) {
-          _currentIndex = 0;
-          final nextTrack = _queue[_currentIndex];
-          _logDiagnosticTransition(
-            'SKIP_TO_NEXT',
-            extra:
-                'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=0,nextTrackId=${nextTrack.id},wrap=true',
-          );
-          debugPrint('[Queue] skipToNext: LoopMode.all wrap-around → index 0');
-          await _preloader.prioritizeImmediatePlayback(
-            () => _loadAndPlayCurrentTrack(fromCompletion
-                ? 'completion_skipToNext_wrap'
-                : 'manual_skipToNext_wrap'),
-          );
-        } else {
-          _logDiagnosticTransition(
-            'SKIP_TO_NEXT_QUEUE_END',
-            extra:
-                'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=$_currentIndex,nextTrackId=none',
-          );
-          debugPrint(
-              '[Queue] skipToNext: no further tracks available, stopping');
-          _loadedAudioTrackId = null;
-          _lastValidPosition = Duration.zero;
-          await _player.stop();
-        }
-      } else if (_player.loopMode == LoopMode.all && _queue.isNotEmpty) {
-        _currentIndex = 0;
-        final nextTrack = _queue[_currentIndex];
         _logDiagnosticTransition(
-          'SKIP_TO_NEXT',
+          'SKIP_TO_NEXT_QUEUE_END',
           extra:
-              'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=0,nextTrackId=${nextTrack.id},wrap=true',
+              'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=$_currentIndex,nextTrackId=none',
         );
-        debugPrint('[Queue] skipToNext: LoopMode.all wrap-around → index 0');
-        await _preloader.prioritizeImmediatePlayback(
-          () => _loadAndPlayCurrentTrack(fromCompletion
-              ? 'completion_skipToNext_wrap'
-              : 'manual_skipToNext_wrap'),
-        );
+        debugPrint(
+            '[Queue] skipToNext: no further tracks available, stopping');
+        _loadedAudioTrackId = null;
+        _lastValidPosition = Duration.zero;
+        await _player.stop();
       } else {
         _logDiagnosticTransition(
           'SKIP_TO_NEXT_QUEUE_END',
@@ -2644,7 +2650,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       await _preloader.prioritizeImmediatePlayback(
         () => _loadAndPlayCurrentTrack('skipToPrevious'),
       );
-    } else if (_player.loopMode == LoopMode.all && _queue.isNotEmpty) {
+    } else if (_loopMode == LoopMode.all && _queue.isNotEmpty) {
       _currentIndex = _queue.length - 1;
       debugPrint(
           '[Queue] skipToPrevious: LoopMode.all wrap-around → index $_currentIndex');
@@ -2684,24 +2690,48 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     await _player.seek(pos);
   }
 
+  Future<void> _syncEngineLoopMode() async {
+    final targetEngineMode =
+        (_loopMode == LoopMode.one && !_sleepStopAfterCurrentTrack)
+            ? LoopMode.one
+            : LoopMode.off;
+    if (_player.loopMode != targetEngineMode) {
+      await _player.setLoopMode(targetEngineMode);
+    }
+  }
+
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
-    LoopMode loopMode;
+    final LoopMode loopMode;
+    final AudioServiceRepeatMode canonicalServiceMode;
     switch (repeatMode) {
       case AudioServiceRepeatMode.none:
         loopMode = LoopMode.off;
+        canonicalServiceMode = AudioServiceRepeatMode.none;
         break;
       case AudioServiceRepeatMode.one:
         loopMode = LoopMode.one;
+        canonicalServiceMode = AudioServiceRepeatMode.one;
         break;
       case AudioServiceRepeatMode.all:
       case AudioServiceRepeatMode.group:
         loopMode = LoopMode.all;
+        canonicalServiceMode = AudioServiceRepeatMode.all;
         break;
     }
-    await _player.setLoopMode(loopMode);
-    playbackState.add(playbackState.value.copyWith(repeatMode: repeatMode));
-    debugPrint('[Playback] Repeat mode set to $repeatMode');
+    _loopMode = loopMode;
+    final syncToken = ++_repeatSyncToken;
+    await _syncEngineLoopMode();
+    if (syncToken != _repeatSyncToken) {
+      return;
+    }
+    _pushPlaybackState();
+    if (playbackState.value.repeatMode != canonicalServiceMode) {
+      playbackState.add(
+        playbackState.value.copyWith(repeatMode: canonicalServiceMode),
+      );
+    }
+    debugPrint('[Playback] Repeat mode set to $canonicalServiceMode');
     _syncRollingPreload();
   }
 

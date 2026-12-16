@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' hide PlaybackState;
+import 'package:audio_service/audio_service.dart' as audio_service
+    show PlaybackState;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -96,6 +98,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
   StreamSubscription<PlayerState>? _playerStateSub;
   StreamSubscription<MediaItem?>? _mediaItemSub;
   StreamSubscription<String>? _errorSub;
+  StreamSubscription<audio_service.PlaybackState>? _playbackStateSub;
+  Future<void> _repeatSyncChain = Future.value();
+  int _repeatPendingCount = 0;
 
   PlayerController(
     this._handler,
@@ -134,12 +139,8 @@ class PlayerController extends StateNotifier<PlaybackState> {
           repeatMode: repeat,
           position: Duration(milliseconds: snapshot.positionMs),
         );
-        final serviceRepeat = repeat == RepeatMode.one
-            ? AudioServiceRepeatMode.one
-            : (repeat == RepeatMode.all
-                ? AudioServiceRepeatMode.all
-                : AudioServiceRepeatMode.none);
-        unawaited(_handler.setRepeatMode(serviceRepeat));
+        final serviceRepeat = _toServiceRepeatMode(repeat);
+        unawaited(_enqueueHandlerRepeatMode(serviceRepeat));
       } else {
         _queueManager.setQueue([]);
         state = PlaybackState.initial();
@@ -326,6 +327,20 @@ class PlayerController extends StateNotifier<PlaybackState> {
         clearLoadingTrackId: true,
       );
     });
+
+    // ── Handler PlaybackState stream (repeat sync from notification / OS) ─────
+    try {
+      _playbackStateSub = _handler.playbackState.listen((pbState) {
+        if (_repeatPendingCount > 0) return;
+        final handlerRepeat = _fromServiceRepeatMode(pbState.repeatMode);
+        if (state.repeatMode != handlerRepeat) {
+          state = state.copyWith(repeatMode: handlerRepeat);
+          _persistQueueSnapshot();
+        }
+      });
+    } catch (_) {
+      // Lightweight test fakes may omit audio_service's playbackState stream.
+    }
 
     // ── MediaItem stream (track metadata sync) ────────────────────────────────
     _mediaItemSub = _handler.mediaItem.listen((mediaItem) {
@@ -682,7 +697,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
   }
 
   void _maybeTriggerProactiveQueueExpansion(MusicItem track) {
-    if (_handler.isRoomListener || state.repeatMode == RepeatMode.one) return;
+    if (_handler.isRoomListener || state.repeatMode != RepeatMode.off) return;
     if (_queueManager.queue.length > 2) return;
     final key = '$_queueGenerationToken|${_normalizeTrackId(track.id)}';
     if (_lastExpandedQueueKey == key) return;
@@ -696,7 +711,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
   /// - Suppressed for listeners; the room Host alone controls automatic queue replenishment.
   /// - The host's expansion is broadcast to listeners via room state synchronization.
   Future<void> expandQueueIfNeeded() async {
-    if (_handler.isRoomListener || state.repeatMode == RepeatMode.one) {
+    if (_handler.isRoomListener || state.repeatMode != RepeatMode.off) {
       return;
     }
     // If an expansion is already in flight, await it to prevent duplicate network calls
@@ -1556,8 +1571,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
   // ── Navigation ─────────────────────────────────────────────────────────────
 
   Future<void> next() async {
-    // If approaching the end of the queue, begin expansion in background
-    if (_queueManager.currentIndex >= _queueManager.queue.length - 3) {
+    // If approaching the end of the queue and repeat is disabled, begin expansion in background
+    if (state.repeatMode == RepeatMode.off &&
+        _queueManager.currentIndex >= _queueManager.queue.length - 3) {
       unawaited(expandQueueIfNeeded());
     }
 
@@ -1646,28 +1662,51 @@ class PlayerController extends StateNotifier<PlaybackState> {
     debugLog('[Playback] Shuffle toggled: $isShuffle');
   }
 
-  Future<void> toggleRepeatMode() async {
-    RepeatMode nextMode;
-    AudioServiceRepeatMode serviceMode;
-
-    switch (state.repeatMode) {
+  AudioServiceRepeatMode _toServiceRepeatMode(RepeatMode mode) {
+    switch (mode) {
       case RepeatMode.off:
-        nextMode = RepeatMode.all;
-        serviceMode = AudioServiceRepeatMode.all;
-        break;
-      case RepeatMode.all:
-        nextMode = RepeatMode.one;
-        serviceMode = AudioServiceRepeatMode.one;
-        break;
+        return AudioServiceRepeatMode.none;
       case RepeatMode.one:
-        nextMode = RepeatMode.off;
-        serviceMode = AudioServiceRepeatMode.none;
-        break;
+        return AudioServiceRepeatMode.one;
+      case RepeatMode.all:
+        return AudioServiceRepeatMode.all;
     }
+  }
+
+  RepeatMode _fromServiceRepeatMode(AudioServiceRepeatMode mode) {
+    switch (mode) {
+      case AudioServiceRepeatMode.one:
+        return RepeatMode.one;
+      case AudioServiceRepeatMode.all:
+      case AudioServiceRepeatMode.group:
+        return RepeatMode.all;
+      case AudioServiceRepeatMode.none:
+        return RepeatMode.off;
+    }
+  }
+
+  Future<void> _enqueueHandlerRepeatMode(AudioServiceRepeatMode serviceMode) {
+    _repeatPendingCount++;
+    final chained = _repeatSyncChain.catchError((_) {}).then((_) async {
+      try {
+        await _handler.setRepeatMode(serviceMode);
+      } finally {
+        if (_repeatPendingCount > 0) {
+          _repeatPendingCount--;
+        }
+      }
+    });
+    _repeatSyncChain = chained;
+    return chained;
+  }
+
+  Future<void> toggleRepeatMode() async {
+    final nextMode = nextRepeatMode(state.repeatMode);
+    final serviceMode = _toServiceRepeatMode(nextMode);
 
     state = state.copyWith(repeatMode: nextMode);
-    await _handler.setRepeatMode(serviceMode);
     _persistQueueSnapshot();
+    await _enqueueHandlerRepeatMode(serviceMode);
     debugLog('[Playback] Repeat mode toggled: $nextMode');
   }
 
@@ -1920,6 +1959,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
     _playerStateSub?.cancel();
     _mediaItemSub?.cancel();
     _errorSub?.cancel();
+    _playbackStateSub?.cancel();
     super.dispose();
   }
 }

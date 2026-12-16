@@ -526,13 +526,13 @@ void main() {
       final controller = container.read(playerControllerProvider.notifier);
       final seed = _makeTrack(id: 'youtube_seed1111111', title: 'Seed', artist: 'Artist');
 
-      await controller.toggleRepeatMode(); // off -> all
-      await controller.toggleRepeatMode(); // all -> one
+      await controller.toggleRepeatMode(); // off -> one
       controller.selectTrack(seed, [seed]);
       await Future<void>.delayed(Duration.zero);
       expect(recService.calls, 0);
 
-      await controller.toggleRepeatMode(); // one -> off
+      await controller.toggleRepeatMode(); // one -> all
+      await controller.toggleRepeatMode(); // all -> off
       container.read(settingsProvider.notifier).setAutoPlayNext(false);
       controller.selectTrack(seed, [seed]);
       await Future<void>.delayed(Duration.zero);

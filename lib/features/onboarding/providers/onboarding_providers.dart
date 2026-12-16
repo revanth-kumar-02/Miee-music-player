@@ -66,8 +66,7 @@ class OnboardingState {
       if (!selectedLanguages.contains(lang)) continue;
 
       final artistsForLang = discoveredArtists.where((artist) {
-        final matchesLang = artist.languages.contains(lang);
-        if (!matchesLang) return false;
+        if (!artist.matchesLanguage(lang)) return false;
         if (query.isEmpty) return true;
         return artist.name.toLowerCase().contains(query);
       }).toList();

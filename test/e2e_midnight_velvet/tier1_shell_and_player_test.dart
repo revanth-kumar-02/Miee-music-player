@@ -344,7 +344,7 @@ void main() {
         isTrue,
       );
 
-      // 4. Repeat cycle: off -> all -> one -> off
+      // 4. Repeat cycle: off -> one -> all -> off
       final repeatBtn = find.descendant(
         of: bar,
         matching: find.byWidgetPredicate(
@@ -359,13 +359,13 @@ void main() {
       await tester.pump();
       expect(
         harness.container.read(playerControllerProvider).repeatMode,
-        RepeatMode.all,
+        RepeatMode.one,
       );
       await tester.tap(repeatBtn);
       await tester.pump();
       expect(
         harness.container.read(playerControllerProvider).repeatMode,
-        RepeatMode.one,
+        RepeatMode.all,
       );
       await tester.tap(repeatBtn);
       await tester.pump();

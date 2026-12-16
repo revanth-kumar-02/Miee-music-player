@@ -469,11 +469,20 @@ class PlayerPage extends ConsumerWidget {
                             onPressed: () => controller.next(),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.repeat_rounded),
+                            icon: Icon(
+                              repeatMode == RepeatMode.one
+                                  ? Icons.repeat_one_rounded
+                                  : Icons.repeat_rounded,
+                            ),
                             iconSize: 22,
                             color: repeatMode != RepeatMode.off
-                                ? AppColors.electricCobalt
+                                ? const Color(0xFF214ED6)
                                 : AppColors.industrialSteel,
+                            tooltip: switch (repeatMode) {
+                              RepeatMode.off => 'Repeat Off',
+                              RepeatMode.one => 'Repeat One',
+                              RepeatMode.all => 'Repeat All',
+                            },
                             onPressed: () => controller.toggleRepeatMode(),
                           ),
                         ],

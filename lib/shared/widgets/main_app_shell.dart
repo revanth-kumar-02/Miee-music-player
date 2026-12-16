@@ -1190,7 +1190,11 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         ),
                         const SizedBox(width: 8),
                         IconButton(
-                          icon: const Icon(Icons.repeat_rounded),
+                          icon: Icon(
+                            playback.repeatMode == pb.RepeatMode.one
+                                ? Icons.repeat_one_rounded
+                                : Icons.repeat_rounded,
+                          ),
                           iconSize: 18,
                           color: playback.repeatMode != pb.RepeatMode.off
                               ? MieeWebColors.primaryContainer
@@ -1835,7 +1839,11 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                           ref.read(playerControllerProvider.notifier).next(),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.repeat_rounded),
+                      icon: Icon(
+                        playback.repeatMode == pb.RepeatMode.one
+                            ? Icons.repeat_one_rounded
+                            : Icons.repeat_rounded,
+                      ),
                       iconSize: 20,
                       color: playback.repeatMode != pb.RepeatMode.off
                           ? MieeWebColors.primaryContainer

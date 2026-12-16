@@ -42,17 +42,20 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   String _selectedLanguage = 'All';
   String _searchQuery = '';
   bool _hasInitializedSelection = false;
+  int _requestToken = 0;
 
-  static const List<String> _supportedLanguages = [
-    'All',
-    'Tamil',
-    'Hindi',
-    'English',
-    'Telugu',
-    'Malayalam',
-    'Kannada',
-    'Punjabi',
-  ];
+  List<String> get _languageOptions {
+    final repoLangs = ref.read(artistRepositoryProvider).getSupportedLanguages();
+    final seen = <String>{'all'};
+    final options = <String>['All'];
+    for (final lang in repoLangs) {
+      final norm = ArtistModel.normalizeLanguage(lang);
+      if (norm.isNotEmpty && seen.add(norm)) {
+        options.add(lang.trim());
+      }
+    }
+    return options;
+  }
 
   @override
   void initState() {
@@ -82,18 +85,19 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   }
 
   Future<void> _loadInitialArtists() async {
+    final requestToken = ++_requestToken;
     setState(() => _isLoading = true);
     try {
       final repo = ref.read(artistRepositoryProvider);
       final artists = await repo.getPopularArtists();
-      if (mounted) {
+      if (mounted && requestToken == _requestToken) {
         setState(() {
           _discoveredArtists = artists;
           _isLoading = false;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && requestToken == _requestToken) {
         setState(() => _isLoading = false);
       }
     }
@@ -108,20 +112,21 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
       return;
     }
 
+    final scheduledToken = ++_requestToken;
     _debounceTimer = Timer(const Duration(milliseconds: 350), () async {
-      if (!mounted) return;
+      if (!mounted || scheduledToken != _requestToken) return;
       setState(() => _isLoading = true);
       try {
         final repo = ref.read(artistRepositoryProvider);
         final results = await repo.searchArtists(query.trim());
-        if (mounted) {
+        if (mounted && scheduledToken == _requestToken) {
           setState(() {
             _discoveredArtists = results;
             _isLoading = false;
           });
         }
       } catch (_) {
-        if (mounted) {
+        if (mounted && scheduledToken == _requestToken) {
           setState(() => _isLoading = false);
         }
       }
@@ -209,6 +214,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
       }
 
       if (mounted) {
+        setState(() => _isSaving = false);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(
             content: Text('Favourite artists updated'),
@@ -232,10 +238,19 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   }
 
   List<ArtistModel> get _filteredArtists {
-    if (_selectedLanguage == 'All') return _discoveredArtists;
-    return _discoveredArtists
-        .where((a) => a.matchesLanguage(_selectedLanguage))
-        .toList();
+    final query = _searchQuery.trim().toLowerCase();
+    final isAll =
+        ArtistModel.normalizeLanguage(_selectedLanguage) == 'all';
+    return _discoveredArtists.where((artist) {
+      if (!isAll && !artist.matchesLanguage(_selectedLanguage)) {
+        return false;
+      }
+      if (query.isNotEmpty &&
+          !artist.name.toLowerCase().contains(query)) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   @override
@@ -370,12 +385,12 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: _selectedArtists.isNotEmpty
-                      ? AppColors.primary.withOpacity(0.12)
+                      ? AppColors.primary.withValues(alpha: 0.12)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: _selectedArtists.isNotEmpty
-                        ? AppColors.primary.withOpacity(0.4)
+                        ? AppColors.primary.withValues(alpha: 0.4)
                         : borderColor,
                   ),
                 ),
@@ -488,10 +503,10 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
             height: 36,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _supportedLanguages.length,
+              itemCount: _languageOptions.length,
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (context, index) {
-                final lang = _supportedLanguages[index];
+                final lang = _languageOptions[index];
                 final isSelected = _selectedLanguage == lang;
                 return ChoiceChip(
                   label: Text(lang),
@@ -511,6 +526,9 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                   onSelected: (selected) {
                     if (selected) {
                       setState(() => _selectedLanguage = lang);
+                      if (_gridScrollController.hasClients) {
+                        _gridScrollController.jumpTo(0);
+                      }
                     }
                   },
                 );
@@ -567,7 +585,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
         crossAxisCount: isDesktop ? 5 : 3,
         mainAxisSpacing: 16,
         crossAxisSpacing: 12,
-        mainAxisExtent: isDesktop ? 162 : 154,
+        mainAxisExtent: isDesktop ? 174 : 168,
       ),
       itemCount: artists.length,
       itemBuilder: (context, index) {
@@ -651,9 +669,9 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                   const SizedBox(height: 2),
                   Text(
                     artist.languages.isNotEmpty
-                        ? artist.languages.take(2).join(' · ')
+                        ? artist.languages.join(' · ')
                         : 'Artist',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: GoogleFonts.geist(

@@ -141,9 +141,18 @@ class ArtistModel {
 
   String get shortDisplayName => ArtistSummary.getShortDisplayName(name);
 
+  /// Normalizes a single language label for exact case-insensitive matching.
+  static String normalizeLanguage(String language) =>
+      language.trim().toLowerCase();
+
   bool matchesLanguage(String language) {
-    if (language.toLowerCase() == 'all') return true;
-    return languages.any((l) => l.toLowerCase() == language.toLowerCase());
+    final target = normalizeLanguage(language);
+    if (target.isEmpty) return false;
+    if (target == 'all') return true;
+    return languages.any((l) {
+      final norm = normalizeLanguage(l);
+      return norm.isNotEmpty && norm == target;
+    });
   }
 
   bool get hasValidImage {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -102,14 +103,36 @@ class WaveformWidget extends StatefulWidget {
 
 class _WaveformWidgetState extends State<WaveformWidget>
     with SingleTickerProviderStateMixin {
+  /// Restrained oscillation cycle matching mobile Now Playing expectation.
+  static const Duration _kWavePeriod = Duration(milliseconds: 2400);
+
+  /// Validated against `just_audio`'s `createPositionStream(maxPeriod: 200ms)`
+  /// plus frame-dispatch headroom so interpolation bridges normal ticks at
+  /// 60fps without drifting ahead on stalls or buffering.
+  static const int _kMaxInterpolationMs = 240;
+
+  /// Smooths minor backward jitter from audio-pipeline latency without masking
+  /// genuine backward seeks or track/loop restarts to 0:00.
+  static const int _kJitterBackwardToleranceMs = 280;
+
+  /// Failsafe hold window for tap/drag seek progress before falling back to
+  /// engine position if a seek is clamped or rejected.
+  static const Duration _kPendingSeekTimeout = Duration(milliseconds: 650);
+
   late final AnimationController _animationController;
   late final ValueNotifier<double> _progressNotifier;
   late final Listenable _repaintListenable;
-  final Stopwatch _stopwatch = Stopwatch();
+  Duration? _interpolationAnchorElapsed;
   double? _dragFraction;
+  double? _pendingSeekFraction;
+  Timer? _pendingSeekTimer;
+  double? _lastInterpolatedMs;
 
   @visibleForTesting
   AnimationController get animationController => _animationController;
+
+  @visibleForTesting
+  ValueNotifier<double> get progressNotifier => _progressNotifier;
 
   // Curated deterministic 48-bar amplitude curve matching the Nordic Cobalt Now Playing reference
   static const List<double> _defaultHeights = [
@@ -121,24 +144,89 @@ class _WaveformWidgetState extends State<WaveformWidget>
     18.0, 14.0, 20.0, 16.0, 12.0, 10.0, 8.0, 6.0,
   ];
 
+  bool get _hasValidDuration =>
+      widget.duration == null || widget.duration! > Duration.zero;
+
   bool get _shouldAnimate =>
       widget.isPlaying &&
       !widget.isBuffering &&
+      _hasValidDuration &&
       _dragFraction == null;
 
   bool get _shouldInterpolateProgress =>
-      _shouldAnimate && (widget.duration?.inMilliseconds ?? 0) > 0;
+      _shouldAnimate &&
+      _pendingSeekFraction == null &&
+      (widget.duration?.inMilliseconds ?? 0) > 0 &&
+      widget.position != null;
+
+  void _clearPendingSeek() {
+    _pendingSeekTimer?.cancel();
+    _pendingSeekTimer = null;
+    _pendingSeekFraction = null;
+  }
+
+  void _resetInterpolationAnchor() {
+    _interpolationAnchorElapsed = _shouldInterpolateProgress
+        ? (_animationController.lastElapsedDuration ?? Duration.zero)
+        : null;
+  }
+
+  int _currentInterpolatedElapsedMs() {
+    final current = _animationController.lastElapsedDuration;
+    if (!_shouldInterpolateProgress || current == null) {
+      return 0;
+    }
+    final anchor = _interpolationAnchorElapsed ?? Duration.zero;
+    if (current < anchor) {
+      _interpolationAnchorElapsed = Duration.zero;
+      return current.inMilliseconds.clamp(0, _kMaxInterpolationMs);
+    }
+    return (current - anchor).inMilliseconds.clamp(0, _kMaxInterpolationMs);
+  }
+
+  void _armPendingSeek(double fraction) {
+    _pendingSeekFraction = fraction.clamp(0.0, 1.0);
+    _pendingSeekTimer?.cancel();
+    _pendingSeekTimer = Timer(_kPendingSeekTimeout, () {
+      if (!mounted) return;
+      _pendingSeekFraction = null;
+      _pendingSeekTimer = null;
+      _lastInterpolatedMs = null;
+      _resetInterpolationAnchor();
+      _syncTicker();
+    });
+  }
 
   double _computeAnchoredProgress() {
     if (_dragFraction != null) {
       return _dragFraction!.clamp(0.0, 1.0);
     }
-    final durationMs = widget.duration?.inMilliseconds ?? 0;
-    final pos = widget.position;
-    if (durationMs > 0 && pos != null) {
-      final elapsedMs =
-          _shouldInterpolateProgress ? _stopwatch.elapsedMilliseconds : 0;
-      return ((pos.inMilliseconds + elapsedMs) / durationMs).clamp(0.0, 1.0);
+    if (_pendingSeekFraction != null) {
+      return _pendingSeekFraction!.clamp(0.0, 1.0);
+    }
+    final duration = widget.duration;
+    if (duration != null) {
+      final durationMs = duration.inMilliseconds;
+      if (durationMs <= 0) {
+        return 0.0;
+      }
+      final pos = widget.position;
+      if (pos != null) {
+        final double baseMs = pos.inMilliseconds.toDouble();
+        if (_shouldInterpolateProgress) {
+          final int elapsedMs = _currentInterpolatedElapsedMs();
+          double targetMs = baseMs + elapsedMs;
+          if (_lastInterpolatedMs != null &&
+              targetMs < _lastInterpolatedMs! &&
+              (_lastInterpolatedMs! - targetMs) <= _kJitterBackwardToleranceMs) {
+            targetMs = _lastInterpolatedMs!;
+          }
+          final clampedMs = targetMs.clamp(0.0, durationMs.toDouble());
+          _lastInterpolatedMs = clampedMs;
+          return (clampedMs / durationMs).clamp(0.0, 1.0);
+        }
+        return (baseMs / durationMs).clamp(0.0, 1.0);
+      }
     }
     return widget.activeProgress.clamp(0.0, 1.0);
   }
@@ -148,24 +236,17 @@ class _WaveformWidgetState extends State<WaveformWidget>
   }
 
   void _syncTicker() {
-    if (_shouldInterpolateProgress) {
-      if (!_stopwatch.isRunning) {
-        _stopwatch.start();
-      }
-    } else {
-      if (_stopwatch.isRunning) {
-        _stopwatch.stop();
-      }
-    }
-
     if (_shouldAnimate) {
       if (!_animationController.isAnimating) {
+        _interpolationAnchorElapsed =
+            _shouldInterpolateProgress ? Duration.zero : null;
         _animationController.repeat();
       }
     } else {
       if (_animationController.isAnimating) {
         _animationController.stop();
       }
+      _interpolationAnchorElapsed = null;
     }
     _progressNotifier.value = _computeAnchoredProgress();
   }
@@ -175,7 +256,7 @@ class _WaveformWidgetState extends State<WaveformWidget>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: _kWavePeriod,
     )..addListener(_onTick);
     _progressNotifier = ValueNotifier<double>(_computeAnchoredProgress());
     _repaintListenable =
@@ -188,17 +269,47 @@ class _WaveformWidgetState extends State<WaveformWidget>
     super.didUpdateWidget(oldWidget);
     if (widget.trackKey != oldWidget.trackKey) {
       _dragFraction = null;
-      _stopwatch.reset();
+      _clearPendingSeek();
+      _lastInterpolatedMs = null;
+      _interpolationAnchorElapsed = null;
     } else if (widget.position != oldWidget.position ||
         widget.duration != oldWidget.duration) {
-      _stopwatch.reset();
+      _resetInterpolationAnchor();
+
+      final durMs = widget.duration?.inMilliseconds ?? 0;
+      final pos = widget.position;
+      if (_pendingSeekFraction != null && durMs > 0 && pos != null) {
+        final actualFraction = (pos.inMilliseconds / durMs).clamp(0.0, 1.0);
+        final targetMs = _pendingSeekFraction! * durMs;
+        if ((actualFraction - _pendingSeekFraction!).abs() <= 0.05 ||
+            (pos.inMilliseconds - targetMs).abs() <= 1500) {
+          _clearPendingSeek();
+          _lastInterpolatedMs = null;
+        }
+      } else if (pos != null && oldWidget.position != null) {
+        final newMs = pos.inMilliseconds;
+        final oldMs = oldWidget.position!.inMilliseconds;
+        if (newMs == 0 ||
+            newMs < oldMs - _kJitterBackwardToleranceMs ||
+            (newMs - oldMs).abs() > 1000) {
+          _lastInterpolatedMs = null;
+        }
+      }
     }
+
+    if (!_shouldInterpolateProgress) {
+      _interpolationAnchorElapsed = null;
+      if (!widget.isPlaying || widget.isBuffering || !_hasValidDuration) {
+        _lastInterpolatedMs = null;
+      }
+    }
+
     _syncTicker();
   }
 
   @override
   void dispose() {
-    _stopwatch.stop();
+    _pendingSeekTimer?.cancel();
     _animationController.removeListener(_onTick);
     _animationController.dispose();
     _progressNotifier.dispose();
@@ -246,15 +357,21 @@ class _WaveformWidgetState extends State<WaveformWidget>
   void _handleDrag(double width, double localX) {
     if (widget.onScrub == null || width <= 0) return;
     final fraction = (localX / width).clamp(0.0, 1.0);
+    _pendingSeekTimer?.cancel();
+    _pendingSeekFraction = null;
     _dragFraction = fraction;
+    _lastInterpolatedMs = null;
     _syncTicker();
     widget.onScrub!(fraction);
   }
 
   void _commitDrag() {
-    if (_dragFraction == null) return;
+    final releasedFraction = _dragFraction;
+    if (releasedFraction == null) return;
     _dragFraction = null;
-    _stopwatch.reset();
+    _lastInterpolatedMs = null;
+    _resetInterpolationAnchor();
+    _armPendingSeek(releasedFraction);
     _syncTicker();
   }
 
@@ -267,8 +384,10 @@ class _WaveformWidgetState extends State<WaveformWidget>
   void _handleTap(double width, double localX) {
     if (widget.onScrub == null || width <= 0) return;
     final fraction = (localX / width).clamp(0.0, 1.0);
-    _stopwatch.reset();
-    _progressNotifier.value = fraction;
+    _lastInterpolatedMs = null;
+    _armPendingSeek(fraction);
+    _resetInterpolationAnchor();
+    _syncTicker();
     widget.onScrub!(fraction);
   }
 }
@@ -328,10 +447,11 @@ class _WaveformPainter extends CustomPainter {
         final double distNorm =
             ((barCenter - progressX).abs() / math.max(1.0, effectiveWidth))
                 .clamp(0.0, 1.0);
-        final double playheadBoost = 1.0 + 0.55 * (1.0 - distNorm * 2.5).clamp(0.0, 1.0);
-        final double wave = 0.65 * math.sin(phaseAngle + i * 0.72) +
-            0.35 * math.cos(phaseAngle * 2.0 - i * 0.45);
-        rawBase *= 1.0 + wave * 0.16 * playheadBoost;
+        final double playheadAccent =
+            1.0 + 0.14 * (1.0 - distNorm * 2.5).clamp(0.0, 1.0);
+        final double wave = 0.75 * math.sin(phaseAngle + i * 0.55) +
+            0.25 * math.cos(phaseAngle - i * 0.35);
+        rawBase *= 1.0 + wave * 0.065 * playheadAccent;
       }
 
       final double height = (rawBase * scale).clamp(3.0, size.height);

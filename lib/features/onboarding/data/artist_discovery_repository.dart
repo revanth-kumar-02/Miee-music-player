@@ -107,10 +107,11 @@ class DeezerArtistRepository implements ArtistRepository {
     'All',
     'Tamil',
     'Hindi',
+    'English',
     'Telugu',
     'Malayalam',
     'Kannada',
-    'English',
+    'Punjabi',
   ];
 
   @override
@@ -136,8 +137,8 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Anirudh Ravichander',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9da0a547b39e99bc35c6a9724aef91bf/500x500-000000-80-0-0.jpg',
       fanCount: 53583,
-      languages: ['Tamil', 'Telugu', 'Hindi'],
-      bio: 'Leading Indian composer and viral music producer prominent across modern Tamil, Telugu, and Hindi blockbuster cinema.',
+      languages: ['Tamil', 'Telugu'],
+      bio: 'Leading Indian composer and viral music producer prominent across modern Tamil and Telugu blockbuster cinema.',
     ),
     ArtistModel(
       id: '101677',
@@ -231,7 +232,7 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Dhanush',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/876a47e9f312cd0111edb35dcdc477b4/500x500-000000-80-0-0.jpg',
       fanCount: 15180,
-      languages: ['Tamil', 'Telugu', 'Hindi'],
+      languages: ['Tamil', 'Telugu'],
     ),
     ArtistModel(
       id: '204414',
@@ -436,28 +437,28 @@ class DeezerArtistRepository implements ArtistRepository {
       name: 'Diljit Dosanjh',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/79b85e695e0ca6529e56bf3b628e92bd/500x500-000000-80-0-0.jpg',
       fanCount: 46484,
-      languages: ['Hindi'],
+      languages: ['Punjabi', 'Hindi'],
     ),
     ArtistModel(
       id: '6555107',
       name: 'Karan Aujla',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/a91a1d5ea91e85e4f0966569b50e8d6a/500x500-000000-80-0-0.jpg',
       fanCount: 33316,
-      languages: ['Hindi'],
+      languages: ['Punjabi', 'Hindi'],
     ),
     ArtistModel(
       id: '76708242',
       name: 'AP Dhillon',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/52594ac9fa763dc163ed13d21cb130ec/500x500-000000-80-0-0.jpg',
       fanCount: 28764,
-      languages: ['Hindi'],
+      languages: ['Punjabi', 'Hindi'],
     ),
     ArtistModel(
       id: '12423322',
       name: 'Sidhu Moosewala',
       imageUrl: 'https://cdn-images.dzcdn.net/images/artist/f559ebe3851db26a6a47a76b1d95748f/500x500-000000-80-0-0.jpg',
       fanCount: 37470,
-      languages: ['Hindi'],
+      languages: ['Punjabi', 'Hindi'],
     ),
     ArtistModel(
       id: '5208987',
@@ -1047,6 +1048,7 @@ class DeezerArtistRepository implements ArtistRepository {
       final combined = <ArtistModel>[];
 
       for (final a in [...localMatches, ...remoteArtists]) {
+        if (hasLangFilter && !a.matchesLanguage(lang)) continue;
         if (seenIds.add(a.id)) {
           combined.add(a);
         }
