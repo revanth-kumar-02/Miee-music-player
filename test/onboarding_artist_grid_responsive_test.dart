@@ -320,9 +320,9 @@ void main() {
     });
   });
 
-  group('Onboarding Selection Indicators, Preservation & Scrolling', () {
+  group('Onboarding Selection Indicators, 5-9 Limits, Compact Filter & Scrolling', () {
     testWidgets(
-        'renders #214ED6 selection ring and checkmark without shrinking portrait or shifting layout, and preserves filter/search behavior',
+        'renders Spotify-inspired Miee layout, #214ED6 selection ring/checkmark, 5-9 limits, compact language filter sheet, and preserves search/selection',
         (tester) async {
       final errors = await _pumpOnboardingPage(
         tester,
@@ -330,6 +330,12 @@ void main() {
         dpr: 2.5,
       );
       expect(errors, isEmpty);
+
+      // Verify clean Spotify-inspired headline & absence of old form chrome
+      expect(find.text('Choose 5 or more artists you like.'), findsOneWidget);
+      expect(find.text('AUDIO SETUP'), findsNothing);
+      expect(find.text('Step 2 of 3'), findsNothing);
+      expect(find.textContaining('listeners'), findsNothing);
 
       final avatarFinder = find.byType(ArtistAvatar).first;
       final beforeAvatar = tester.widget<ArtistAvatar>(avatarFinder);
@@ -343,7 +349,13 @@ void main() {
       final afterBox = tester.getSize(avatarFinder);
       expect(afterAvatar.radius, equals(beforeAvatar.radius));
       expect(afterBox, equals(beforeBox));
-      expect(find.text('1 of 5 selected'), findsOneWidget);
+      expect(find.text('1 of 9 selected'), findsOneWidget);
+      expect(find.text('Select 4 more artists to continue.'), findsOneWidget);
+
+      // Continue CTA must remain disabled below 5
+      ElevatedButton continueBtn() =>
+          tester.widget<ElevatedButton>(find.byType(ElevatedButton).last);
+      expect(continueBtn().onPressed, isNull);
 
       // Verify exact #214ED6 cobalt ring and checkmark icon exist
       final ringContainers = tester
@@ -379,12 +391,11 @@ void main() {
       });
       expect(hasCobaltBadge, isTrue);
 
-      // Select 4 more artists to hit 5-artist limit, confirm 6th tap stays at 5, then deselect
+      // Select artists 2-4 (still disabled), then 5th enables Continue
       for (final name in const [
         'Anirudh Ravichander',
         'Ilaiyaraaja',
         'Sid Sriram',
-        'Santhosh Narayanan',
       ]) {
         final target = find.text(name).first;
         await tester.ensureVisible(target);
@@ -392,31 +403,79 @@ void main() {
         await tester.tap(target);
         await tester.pumpAndSettle();
       }
-      expect(find.text('5 of 5 selected'), findsOneWidget);
+      expect(find.text('4 of 9 selected'), findsOneWidget);
+      expect(continueBtn().onPressed, isNull);
 
-      final yuvan = find.text('Yuvan Shankar Raja').first;
-      await tester.ensureVisible(yuvan);
+      final santhosh = find.text('Santhosh Narayanan').first;
+      await tester.ensureVisible(santhosh);
       await tester.pumpAndSettle();
-      await tester.tap(yuvan);
+      await tester.tap(santhosh);
       await tester.pumpAndSettle();
-      expect(find.text('5 of 5 selected'), findsOneWidget);
+      expect(find.text('5 of 9 selected'), findsOneWidget);
+      expect(find.text('You can select up to 4 more artists.'), findsOneWidget);
+      expect(continueBtn().onPressed, isNotNull);
 
+      // Select artists 6-9, confirm 10th tap stays at 9, then deselect and replace
+      for (final name in const [
+        'Yuvan Shankar Raja',
+        'Harris Jayaraj',
+        'Hiphop Tamizha',
+        'Vijay Antony',
+      ]) {
+        final target = find.text(name).first;
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('9 of 9 selected'), findsOneWidget);
+      expect(
+        find.text("You've selected the maximum number of artists."),
+        findsOneWidget,
+      );
+
+      final tenth = find.text('G. V. Prakash Kumar').first;
+      await tester.ensureVisible(tenth);
+      await tester.pumpAndSettle();
+      await tester.tap(tenth);
+      await tester.pumpAndSettle();
+      expect(find.text('9 of 9 selected'), findsOneWidget);
+
+      // Deselect A. R. Rahman at 9 -> drops to 8, then select G. V. Prakash Kumar -> back to 9
       final arr = find.text('A. R. Rahman').first;
       await tester.ensureVisible(arr);
       await tester.pumpAndSettle();
       await tester.tap(arr);
       await tester.pumpAndSettle();
-      expect(find.text('4 of 5 selected'), findsOneWidget);
+      expect(find.text('8 of 9 selected'), findsOneWidget);
+      expect(find.text('You can select up to 1 more artist.'), findsOneWidget);
 
-      // Switch language chip off and ensure selection remains intact
-      final englishChip = find.text('English').first;
-      await tester.ensureVisible(englishChip);
+      await tester.ensureVisible(tenth);
       await tester.pumpAndSettle();
-      await tester.tap(englishChip);
+      await tester.tap(tenth);
       await tester.pumpAndSettle();
-      expect(find.text('4 of 5 selected'), findsOneWidget);
+      expect(find.text('9 of 9 selected'), findsOneWidget);
 
-      // Search inside remaining selected languages and scroll smoothly
+      // Open compact language filter sheet, select Hindi, verify preservation & immediate grid update
+      final filterBtn = find.byKey(const Key('language_filter_button'));
+      await tester.ensureVisible(filterBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(filterBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Filter by language'), findsOneWidget);
+      await tester.tap(find.text('Hindi').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('9 of 9 selected'), findsOneWidget);
+      expect(find.text('Arijit Singh'), findsWidgets);
+
+      // Clear filter back to All
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('9 of 9 selected'), findsOneWidget);
+
+      // Search inside catalogue and scroll smoothly
       await tester.enterText(find.byType(TextField), 'Rahman');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();

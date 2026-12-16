@@ -283,18 +283,18 @@ void main() {
       // Uses open GridView and ArtistAvatar instead of old horizontal ListView cards
       expect(find.byType(GridView), findsWidgets);
       expect(find.byType(ArtistAvatar), findsWidgets);
-      expect(find.text('0 of 5 selected'), findsOneWidget);
+      expect(find.text('0 of 9 selected'), findsOneWidget);
 
       // Select A. R. Rahman
       await tester.tap(find.text('A. R. Rahman').first);
       await tester.pumpAndSettle();
-      expect(find.text('1 of 5 selected'), findsOneWidget);
-      expect(find.text('Select 2 more to continue'), findsOneWidget);
+      expect(find.text('1 of 9 selected'), findsOneWidget);
+      expect(find.text('Select 4 more artists to continue.'), findsOneWidget);
 
       // Toggle off 'English' language filter chip and verify selection is preserved
       await tester.tap(find.text('English').first);
       await tester.pumpAndSettle();
-      expect(find.text('1 of 5 selected'), findsOneWidget);
+      expect(find.text('1 of 9 selected'), findsOneWidget);
       expect(find.text('A. R. Rahman'), findsWidgets);
     });
   });

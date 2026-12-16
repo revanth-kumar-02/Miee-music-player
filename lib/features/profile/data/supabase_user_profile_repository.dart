@@ -118,8 +118,8 @@ class SupabaseUserProfileRepository implements UserProfileRepository {
     String? displayName,
     String? email,
   }) async {
-    if (artists.length < 3 || artists.length > 5) {
-      throw ArgumentError('You must select between 3 and 5 favorite artists.');
+    if (artists.length < 5 || artists.length > 9) {
+      throw ArgumentError('You must select between 5 and 9 favorite artists.');
     }
 
     // Fetch existing profile or create base

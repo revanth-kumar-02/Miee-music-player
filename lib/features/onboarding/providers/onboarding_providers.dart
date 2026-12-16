@@ -12,6 +12,9 @@ final artistRepositoryProvider = Provider<ArtistRepository>((ref) {
 });
 
 class OnboardingState {
+  static const int minSelectedArtists = 5;
+  static const int maxSelectedArtists = 9;
+
   final List<ArtistSummary> selectedArtists;
   final List<ArtistModel> discoveredArtists;
   final bool isLoading;
@@ -30,7 +33,17 @@ class OnboardingState {
     this.errorMessage,
     this.searchQuery = '',
     this.selectedLanguage = 'All',
-    this.selectedLanguages = const {'Tamil', 'Hindi', 'English'},
+    this.selectedLanguages = const {
+      'Tamil',
+      'Hindi',
+      'English',
+      'Telugu',
+      'Malayalam',
+      'Kannada',
+      'Punjabi',
+      'Bengali',
+      'Marathi',
+    },
     this.supportedLanguages = const [
       'Tamil',
       'Hindi',
@@ -44,17 +57,48 @@ class OnboardingState {
     ],
   });
 
-  bool get canContinue =>
-      selectedArtists.length >= 3 && selectedArtists.length <= 5 && !isSaving;
+  bool get isAllLanguagesSelected =>
+      selectedLanguages.length >= supportedLanguages.length;
 
-  String get counterText => '${selectedArtists.length} of 5 selected';
+  bool get canContinue =>
+      selectedArtists.length >= minSelectedArtists &&
+      selectedArtists.length <= maxSelectedArtists &&
+      !isSaving;
+
+  String get counterText =>
+      '${selectedArtists.length} of $maxSelectedArtists selected';
 
   String get helperText {
-    if (selectedArtists.length < 3) {
-      final remaining = 3 - selectedArtists.length;
-      return 'Select $remaining more to continue';
+    final count = selectedArtists.length;
+    if (count < minSelectedArtists) {
+      final remaining = minSelectedArtists - count;
+      return 'Select $remaining more ${remaining == 1 ? 'artist' : 'artists'} to continue.';
     }
-    return 'Ready to continue';
+    if (count < maxSelectedArtists) {
+      final remaining = maxSelectedArtists - count;
+      return 'You can select up to $remaining more ${remaining == 1 ? 'artist' : 'artists'}.';
+    }
+    return "You've selected the maximum number of artists.";
+  }
+
+  /// Deduplicated list of artists matching active language filters and search query.
+  List<ArtistModel> get filteredArtists {
+    final query = searchQuery.trim().toLowerCase();
+    final seenIds = <String>{};
+    final result = <ArtistModel>[];
+
+    for (final artist in discoveredArtists) {
+      if (!seenIds.add(artist.id)) continue;
+      if (!isAllLanguagesSelected &&
+          !selectedLanguages.any(artist.matchesLanguage)) {
+        continue;
+      }
+      if (query.isNotEmpty && !artist.name.toLowerCase().contains(query)) {
+        continue;
+      }
+      result.add(artist);
+    }
+    return result;
   }
 
   /// Groups artists by language according to the currently active languages
@@ -139,8 +183,16 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
     } else {
       current.add(language);
     }
-    state = state.copyWith(selectedLanguages: current);
+    final nextSelectedLanguage = current.length >= state.supportedLanguages.length
+        ? 'All'
+        : (current.length == 1 ? current.first : 'Filtered');
+    state = state.copyWith(
+      selectedLanguages: current,
+      selectedLanguage: nextSelectedLanguage,
+    );
   }
+
+  void clearLanguageFilters() => setLanguage('All');
 
   void setLanguage(String language) {
     if (language == 'All') {
@@ -194,9 +246,10 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       current.removeAt(existingIndex);
       state = state.copyWith(selectedArtists: current, clearError: true);
     } else {
-      if (current.length >= 5) {
+      if (current.length >= OnboardingState.maxSelectedArtists) {
         state = state.copyWith(
-          errorMessage: 'Maximum 5 artists selected. Deselect one to add another.',
+          errorMessage:
+              'Maximum ${OnboardingState.maxSelectedArtists} artists selected. Deselect one to add another.',
         );
         return;
       }
@@ -206,15 +259,17 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   }
 
   Future<UserProfile?> completeOnboarding() async {
-    if (state.selectedArtists.length < 3) {
+    if (state.selectedArtists.length < OnboardingState.minSelectedArtists) {
       state = state.copyWith(
-        errorMessage: 'Please select at least 3 favorite artists to continue.',
+        errorMessage:
+            'Please select at least ${OnboardingState.minSelectedArtists} favorite artists to continue.',
       );
       return null;
     }
-    if (state.selectedArtists.length > 5) {
+    if (state.selectedArtists.length > OnboardingState.maxSelectedArtists) {
       state = state.copyWith(
-        errorMessage: 'Maximum of 5 favorite artists allowed.',
+        errorMessage:
+            'Maximum of ${OnboardingState.maxSelectedArtists} favorite artists allowed.',
       );
       return null;
     }

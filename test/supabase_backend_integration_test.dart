@@ -118,27 +118,27 @@ void main() {
   });
 
   group('Supabase Profile & Onboarding Tests', () {
-    test('Onboarding requires between 3 and 5 favorite artists', () {
+    test('Onboarding requires between 5 and 9 favorite artists', () {
       final repo = SupabaseUserProfileRepository();
 
-      // Less than 3 artists
-      expect(
-        () => repo.completeOnboarding(
-          uid: 'user_1',
-          artists: [
-            const ArtistSummary(id: '1', name: 'Queen', imageUrl: ''),
-            const ArtistSummary(id: '2', name: 'ABBA', imageUrl: ''),
-          ],
-        ),
-        throwsArgumentError,
-      );
-
-      // More than 5 artists
+      // Less than 5 artists
       expect(
         () => repo.completeOnboarding(
           uid: 'user_1',
           artists: List.generate(
-            6,
+            4,
+            (i) => ArtistSummary(id: '$i', name: 'Artist $i', imageUrl: ''),
+          ),
+        ),
+        throwsArgumentError,
+      );
+
+      // More than 9 artists
+      expect(
+        () => repo.completeOnboarding(
+          uid: 'user_1',
+          artists: List.generate(
+            10,
             (i) => ArtistSummary(id: '$i', name: 'Artist $i', imageUrl: ''),
           ),
         ),

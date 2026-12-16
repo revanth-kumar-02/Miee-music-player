@@ -148,64 +148,60 @@ void main() {
       expect(container.read(onboardingNotifierProvider).selectedLanguage, equals('All'));
       expect(container.read(onboardingNotifierProvider).selectedArtists, isEmpty);
 
-      // Select 2 Tamil artists
+      // Select 4 artists (still below minimum 5)
       const arr = ArtistModel(id: '491', name: 'A. R. Rahman', imageUrl: '');
       const anirudh = ArtistModel(id: '1516162', name: 'Anirudh Ravichander', imageUrl: '');
+      const ilaiyaraaja = ArtistModel(id: '1456', name: 'Ilaiyaraaja', imageUrl: '');
+      const sid = ArtistModel(id: '459321', name: 'Sid Sriram', imageUrl: '');
       notifier.toggleArtist(arr);
       notifier.toggleArtist(anirudh);
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(2));
-      expect(container.read(onboardingNotifierProvider).canContinue, isFalse); // Need at least 3
+      notifier.toggleArtist(ilaiyaraaja);
+      notifier.toggleArtist(sid);
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(4));
+      expect(container.read(onboardingNotifierProvider).canContinue, isFalse); // Need at least 5
 
       // Switch language to Hindi
       notifier.setLanguage('Hindi');
       expect(container.read(onboardingNotifierProvider).selectedLanguage, equals('Hindi'));
       // Selections MUST NOT be lost!
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(2));
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(4));
       expect(container.read(onboardingNotifierProvider).selectedArtists.any((a) => a.name == 'A. R. Rahman'), isTrue);
 
       // Select 1 Hindi artist (e.g. Arijit Singh)
       const arijit = ArtistModel(id: '3830821', name: 'Arijit Singh', imageUrl: '');
       notifier.toggleArtist(arijit);
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(3));
-      // Now meets minimum 3 selection requirement
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(5));
+      // Now meets minimum 5 selection requirement
       expect(container.read(onboardingNotifierProvider).canContinue, isTrue);
-      expect(container.read(onboardingNotifierProvider).counterText, equals('3 of 5 selected'));
+      expect(container.read(onboardingNotifierProvider).counterText, equals('5 of 9 selected'));
 
       // Switch language to Telugu
       notifier.setLanguage('Telugu');
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(3));
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(5));
 
       // Deselecting works across language tabs
       notifier.toggleArtist(anirudh);
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(2));
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(4));
       expect(container.read(onboardingNotifierProvider).canContinue, isFalse);
     });
 
-    test('Enforces maximum 5 artists regardless of language switching', () {
+    test('Enforces maximum 9 artists regardless of language switching', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
       final notifier = container.read(onboardingNotifierProvider.notifier);
-      const a1 = ArtistModel(id: '1', name: 'Artist 1', imageUrl: '');
-      const a2 = ArtistModel(id: '2', name: 'Artist 2', imageUrl: '');
-      const a3 = ArtistModel(id: '3', name: 'Artist 3', imageUrl: '');
-      const a4 = ArtistModel(id: '4', name: 'Artist 4', imageUrl: '');
-      const a5 = ArtistModel(id: '5', name: 'Artist 5', imageUrl: '');
-      const a6 = ArtistModel(id: '6', name: 'Artist 6', imageUrl: '');
+      for (var i = 1; i <= 9; i++) {
+        if (i == 4) notifier.setLanguage('Tamil');
+        if (i == 7) notifier.setLanguage('Telugu');
+        notifier.toggleArtist(ArtistModel(id: '$i', name: 'Artist $i', imageUrl: ''));
+      }
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(9));
+      expect(container.read(onboardingNotifierProvider).counterText, equals('9 of 9 selected'));
 
-      notifier.toggleArtist(a1);
-      notifier.toggleArtist(a2);
-      notifier.setLanguage('Tamil');
-      notifier.toggleArtist(a3);
-      notifier.toggleArtist(a4);
-      notifier.setLanguage('Telugu');
-      notifier.toggleArtist(a5);
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(5));
-
-      // Attempting 6th artist should be ignored
-      notifier.toggleArtist(a6);
-      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(5));
-      expect(container.read(onboardingNotifierProvider).selectedArtists.any((a) => a.id == '6'), isFalse);
+      // Attempting 10th artist should be ignored
+      notifier.toggleArtist(const ArtistModel(id: '10', name: 'Artist 10', imageUrl: ''));
+      expect(container.read(onboardingNotifierProvider).selectedArtists, hasLength(9));
+      expect(container.read(onboardingNotifierProvider).selectedArtists.any((a) => a.id == '10'), isFalse);
     });
   });
 
