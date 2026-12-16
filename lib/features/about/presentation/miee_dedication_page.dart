@@ -138,31 +138,36 @@ class MieeDedicationPage extends StatelessWidget {
                         width: 1.0,
                       ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 3.0,
-                          height: 48.0,
-                          margin: const EdgeInsets.only(right: 16.0, top: 2.0),
-                          decoration: BoxDecoration(
-                            color: _kTerracotta.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(2.0),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 18.0,
-                              fontWeight: FontWeight.w600,
-                              fontStyle: FontStyle.italic,
-                              color: _kCharcoal,
-                              height: 1.45,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            width: 3.0,
+                            margin: const EdgeInsets.only(
+                              right: 16.0,
+                              top: 2.0,
+                              bottom: 2.0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _kTerracotta.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(2.0),
                             ),
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            child: Text(
+                              'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 18.0,
+                                fontWeight: FontWeight.w600,
+                                fontStyle: FontStyle.italic,
+                                color: _kCharcoal,
+                                height: 1.45,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
 
