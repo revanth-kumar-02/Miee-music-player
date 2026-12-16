@@ -922,12 +922,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   decoration: BoxDecoration(
                     color: context.colors.accentTint,
                     borderRadius: BorderRadius.circular(14),
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
                         context.colors.accentTint,
-                        Color(0xFFC77987),
+                        const Color(0xFFC77987),
                       ],
                     ),
                   ),

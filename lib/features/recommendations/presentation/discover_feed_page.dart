@@ -157,8 +157,8 @@ class DiscoverFeedPage extends ConsumerWidget {
             if (!state.isLoadingMore) {
               Future.microtask(notifier.loadMore);
             }
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: SizedBox(
                   width: 22,

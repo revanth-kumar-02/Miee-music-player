@@ -202,7 +202,7 @@ class PlayerPage extends ConsumerWidget {
                               child: hasTrack
                                   ? _buildArtworkImage(currentTrack.imageUrl,
                                       currentTrack, BoxFit.cover)
-                                  : _buildFallbackArtwork(),
+                                  : _buildFallbackArtwork(context),
                             ),
                           ),
                         ),
@@ -883,7 +883,7 @@ class PlayerPage extends ConsumerWidget {
                                                 currentTrack.imageUrl,
                                                 currentTrack,
                                                 BoxFit.cover)
-                                            : _buildFallbackArtwork(),
+                                            : _buildFallbackArtwork(context),
                                       ),
                                     ),
                                     // Gradient sheen
@@ -1915,7 +1915,7 @@ class PlayerPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildFallbackArtwork() {
+  Widget _buildFallbackArtwork(BuildContext context) {
     return Container(
       color: context.colors.surfaceInput,
       alignment: Alignment.center,
@@ -1945,7 +1945,7 @@ class PlayerPage extends ConsumerWidget {
       explicitUrl: cleanUrl,
       fit: fit,
       borderRadius: BorderRadius.circular(28),
-      errorWidget: _buildFallbackArtwork(),
+      errorWidget: Builder(builder: (ctx) => _buildFallbackArtwork(ctx)),
     );
   }
 }

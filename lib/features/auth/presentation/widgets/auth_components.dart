@@ -589,11 +589,11 @@ class AuthDesktopFooter extends StatelessWidget {
               ),
               Row(
                 children: [
-                  _footerLink('Terms', fontSize: compact ? 11 : 12),
-                  _dot(),
-                  _footerLink('Privacy', fontSize: compact ? 11 : 12),
-                  _dot(),
-                  _footerLink('Help', fontSize: compact ? 11 : 12),
+                  _footerLink(context, 'Terms', fontSize: compact ? 11 : 12),
+                  _dot(context),
+                  _footerLink(context, 'Privacy', fontSize: compact ? 11 : 12),
+                  _dot(context),
+                  _footerLink(context, 'Help', fontSize: compact ? 11 : 12),
                 ],
               ),
             ],

@@ -306,18 +306,21 @@ class RoomLandingPage extends ConsumerWidget {
               const SizedBox(height: 14),
 
               _buildFeatureRow(
+                context,
                 icon: Icons.people_outline_rounded,
                 title: 'Locked Capacity (1 to 5)',
                 description: 'The host sets the maximum capacity at room creation. Server enforces seat limits atomically.',
               ),
               const SizedBox(height: 12),
               _buildFeatureRow(
+                context,
                 icon: Icons.tune_rounded,
                 title: 'Host Authority',
                 description: 'The host chooses the music, skips tracks, and scrubs time. Listeners stay perfectly in sync.',
               ),
               const SizedBox(height: 12),
               _buildFeatureRow(
+                context,
                 icon: Icons.speed_rounded,
                 title: 'Automatic Drift Correction',
                 description: 'Continuous timestamp checks correct playback drift quietly without audible jitter.',

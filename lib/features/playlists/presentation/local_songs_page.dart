@@ -194,17 +194,17 @@ class _LocalSongsPageState extends ConsumerState<LocalSongsPage> {
                         ),
                         onSelected: (opt) => setState(() => _sortOption = opt),
                         itemBuilder: (context) => [
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: _SortOption.title,
                             child: Text('Sort by Title',
                                 style: TextStyle(color: context.colors.textPrimary)),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: _SortOption.artist,
                             child: Text('Sort by Artist',
                                 style: TextStyle(color: context.colors.textPrimary)),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: _SortOption.duration,
                             child: Text('Sort by Duration',
                                 style: TextStyle(color: context.colors.textPrimary)),

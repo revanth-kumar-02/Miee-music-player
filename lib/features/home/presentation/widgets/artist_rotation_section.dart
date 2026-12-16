@@ -531,8 +531,8 @@ class _ArtistRotationSectionState extends ConsumerState<ArtistRotationSection>
 
   Widget _buildTrackList(List<MusicItem> tracks) {
     if (tracks.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
           child: SizedBox(
             width: 22,

@@ -147,7 +147,7 @@ class _DailyMixCard extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: _buildVinylArtwork(),
+                  child: _buildVinylArtwork(context),
                 ),
               ),
               const SizedBox(height: 8),
@@ -197,7 +197,7 @@ class _DailyMixCard extends StatelessWidget {
     );
   }
 
-  Widget _buildVinylArtwork() {
+  Widget _buildVinylArtwork(BuildContext context) {
     // Note: _buildVinylArtwork doesn't receive BuildContext, so check caller or pass context.
     // Mix 1: Obsidian Charcoal
     // Mix 2: Electric Cobalt Blue

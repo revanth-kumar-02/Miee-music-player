@@ -659,7 +659,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             style: TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: _isRefreshingMetadata
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18.0,
                                   height: 18.0,
                                   child: CircularProgressIndicator(

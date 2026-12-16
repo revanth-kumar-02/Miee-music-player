@@ -339,9 +339,9 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                         SizedBox(height: isDesktop ? 22 : 18),
                         if (onboardingState.isLoading &&
                             onboardingState.discoveredArtists.isEmpty)
-                          const Center(
+                          Center(
                             child: Padding(
-                              padding: EdgeInsets.all(40.0),
+                              padding: const EdgeInsets.all(40.0),
                               child: CircularProgressIndicator(
                                 color: _selectionCobalt,
                               ),
@@ -421,7 +421,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
                   fontWeight: FontWeight.w400,
                   color: _textMuted,
                 ),
-                prefixIcon: const Icon(
+                prefixIcon: Icon(
                   Icons.search_rounded,
                   color: _textPrimary,
                   size: 22,
@@ -580,7 +580,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline_rounded, color: _errorRed, size: 18),
+          Icon(Icons.info_outline_rounded, color: _errorRed, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -603,7 +603,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
         padding: const EdgeInsets.symmetric(vertical: 44),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.person_search_rounded,
               size: 44,
               color: _textMuted,
@@ -877,7 +877,7 @@ class _ArtistSelectionPageState extends ConsumerState<ArtistSelectionPage> {
     final isCompact = screenWidth < 360;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _surfaceColor,
         border: Border(
           top: BorderSide(color: _borderColor, width: 1.0),
