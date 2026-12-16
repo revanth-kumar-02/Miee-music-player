@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Design system color constants for Miee — Nordic Cobalt Identity.
-/// 
+///
 /// Strictly reproduces the locked Nordic Cobalt reference design:
 /// - Chalk White: `#F6F6F4`
 /// - Electric Cobalt: `#1D4ED8`
@@ -274,8 +274,10 @@ class MieeSemanticColors extends ThemeExtension<MieeSemanticColors> {
   ) {
     if (other is! MieeSemanticColors) return this;
     return MieeSemanticColors(
-      backgroundPrimary: Color.lerp(backgroundPrimary, other.backgroundPrimary, t)!,
-      backgroundSecondary: Color.lerp(backgroundSecondary, other.backgroundSecondary, t)!,
+      backgroundPrimary:
+          Color.lerp(backgroundPrimary, other.backgroundPrimary, t)!,
+      backgroundSecondary:
+          Color.lerp(backgroundSecondary, other.backgroundSecondary, t)!,
       backgroundWarm: Color.lerp(backgroundWarm, other.backgroundWarm, t)!,
       surfaceCard: Color.lerp(surfaceCard, other.surfaceCard, t)!,
       surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
@@ -294,7 +296,8 @@ class MieeSemanticColors extends ThemeExtension<MieeSemanticColors> {
       errorContainer: Color.lerp(errorContainer, other.errorContainer, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       inverseSurface: Color.lerp(inverseSurface, other.inverseSurface, t)!,
-      inverseOnSurface: Color.lerp(inverseOnSurface, other.inverseOnSurface, t)!,
+      inverseOnSurface:
+          Color.lerp(inverseOnSurface, other.inverseOnSurface, t)!,
     );
   }
 }

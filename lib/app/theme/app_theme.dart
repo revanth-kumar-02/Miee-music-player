@@ -45,9 +45,11 @@ abstract class AppTheme {
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: MaterialStateProperty.resolveWith((states) {
           if (states.contains(MaterialState.selected)) {
-            return AppTypography.labelSmall.copyWith(fontWeight: FontWeight.bold, color: AppColors.primary);
+            return AppTypography.labelSmall.copyWith(
+                fontWeight: FontWeight.bold, color: AppColors.primary);
           }
-          return AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant);
+          return AppTypography.labelSmall
+              .copyWith(color: AppColors.onSurfaceVariant);
         }),
       ),
       sliderTheme: const SliderThemeData(
@@ -159,13 +161,19 @@ abstract class AppTheme {
         thickness: 1,
       ),
       textTheme: TextTheme(
-        displayLarge: AppTypography.displayLarge.copyWith(color: dark.textPrimary),
-        headlineLarge: AppTypography.headlineLarge.copyWith(color: dark.textPrimary),
-        headlineMedium: AppTypography.headlineMedium.copyWith(color: dark.textPrimary),
+        displayLarge:
+            AppTypography.displayLarge.copyWith(color: dark.textPrimary),
+        headlineLarge:
+            AppTypography.headlineLarge.copyWith(color: dark.textPrimary),
+        headlineMedium:
+            AppTypography.headlineMedium.copyWith(color: dark.textPrimary),
         bodyLarge: AppTypography.bodyLarge.copyWith(color: dark.textPrimary),
-        bodyMedium: AppTypography.bodyMedium.copyWith(color: dark.textSecondary),
-        labelMedium: AppTypography.labelMedium.copyWith(color: dark.textPrimary),
-        labelSmall: AppTypography.labelSmall.copyWith(color: dark.textSecondary),
+        bodyMedium:
+            AppTypography.bodyMedium.copyWith(color: dark.textSecondary),
+        labelMedium:
+            AppTypography.labelMedium.copyWith(color: dark.textPrimary),
+        labelSmall:
+            AppTypography.labelSmall.copyWith(color: dark.textSecondary),
       ),
       extensions: const [
         MieeSemanticColors.dark,

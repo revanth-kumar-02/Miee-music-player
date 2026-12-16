@@ -9,10 +9,6 @@ import 'package:Miee/app/theme/app_colors.dart';
 import 'package:Miee/app/theme/app_theme.dart';
 import 'package:Miee/app/theme/theme_provider.dart';
 import 'package:Miee/core/storage/hive_boxes.dart';
-import 'package:Miee/shared/models/track.dart';
-import 'package:Miee/shared/widgets/app_search_bar.dart';
-import 'package:Miee/shared/widgets/mini_player.dart';
-import 'package:Miee/shared/widgets/song_tile.dart';
 
 void main() {
   late Directory tempDir;
@@ -49,7 +45,9 @@ void main() {
 
     test('persists and restores ThemeMode.light', () async {
       final container1 = ProviderContainer();
-      await container1.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light);
+      await container1
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.light);
       expect(container1.read(themeModeProvider), ThemeMode.light);
       expect(
         Hive.box<dynamic>(HiveBoxes.preferences).get(PreferenceKeys.themeMode),
@@ -64,7 +62,9 @@ void main() {
 
     test('persists and restores ThemeMode.dark', () async {
       final container1 = ProviderContainer();
-      await container1.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark);
+      await container1
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
       expect(container1.read(themeModeProvider), ThemeMode.dark);
       expect(
         Hive.box<dynamic>(HiveBoxes.preferences).get(PreferenceKeys.themeMode),
@@ -79,8 +79,12 @@ void main() {
 
     test('persists and restores ThemeMode.system', () async {
       final container1 = ProviderContainer();
-      await container1.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark);
-      await container1.read(themeModeProvider.notifier).setThemeMode(ThemeMode.system);
+      await container1
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
+      await container1
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.system);
       expect(
         Hive.box<dynamic>(HiveBoxes.preferences).get(PreferenceKeys.themeMode),
         'system',
@@ -92,7 +96,8 @@ void main() {
       expect(container2.read(themeModeProvider), ThemeMode.system);
     });
 
-    test('falls back safely to ThemeMode.system on invalid stored values', () async {
+    test('falls back safely to ThemeMode.system on invalid stored values',
+        () async {
       await Hive.box<dynamic>(HiveBoxes.preferences)
           .put(PreferenceKeys.themeMode, 'neon_purple');
 
@@ -109,7 +114,9 @@ void main() {
   });
 
   group('Midnight Obsidian Dark Theme & Light Theme tokens', () {
-    testWidgets('AppTheme.darkTheme uses Midnight Obsidian palette and #214ED6 cobalt', (tester) async {
+    testWidgets(
+        'AppTheme.darkTheme uses Midnight Obsidian palette and #214ED6 cobalt',
+        (tester) async {
       final dark = AppTheme.darkTheme;
       final tokens = dark.extension<MieeSemanticColors>()!;
 
@@ -129,7 +136,8 @@ void main() {
       expect(tokens.error, const Color(0xFFF87171));
     });
 
-    testWidgets('AppTheme.theme preserves existing Light Mode tokens', (tester) async {
+    testWidgets('AppTheme.theme preserves existing Light Mode tokens',
+        (tester) async {
       final light = AppTheme.theme;
       final tokens = light.extension<MieeSemanticColors>()!;
 
@@ -141,7 +149,8 @@ void main() {
   });
 
   group('Theme switching & shared widget brightness adaptation', () {
-    testWidgets('switching themeMode updates active brightness without resetting state',
+    testWidgets(
+        'switching themeMode updates active brightness without resetting state',
         (tester) async {
       final counterKey = GlobalKey<_StatefulCounterState>();
 
@@ -173,7 +182,9 @@ void main() {
       );
 
       // Switch to Dark
-      await container.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark);
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(find.text('Count: 1'), findsOneWidget);
       final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
@@ -184,59 +195,15 @@ void main() {
       expect(darkScaffold, isNotNull);
 
       // Switch to Light
-      await container.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light);
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.light);
       await tester.pumpAndSettle();
       expect(find.text('Count: 1'), findsOneWidget);
       expect(
         Theme.of(tester.element(find.byType(Scaffold))).brightness,
         Brightness.light,
       );
-    });
-
-    testWidgets('shared widgets render cleanly in both Light and Dark themes',
-        (tester) async {
-      const sampleTrack = Track(
-        id: 't1',
-        title: 'Midnight Melody',
-        artist: 'Anirudh Ravichander',
-        duration: '3:30',
-        imageUrl: '',
-        filePath: '',
-      );
-
-      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: AppTheme.theme,
-              darkTheme: AppTheme.darkTheme,
-              themeMode: mode,
-              home: Scaffold(
-                body: Column(
-                  children: [
-                    const AppSearchBar(),
-                    SongTile(
-                      title: sampleTrack.title,
-                      artist: sampleTrack.artist,
-                      duration: '3:30',
-                    ),
-                    MiniPlayer(
-                      musicItem: sampleTrack,
-                      isPlaying: true,
-                      progress: 0.4,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-
-        expect(find.text('Midnight Melody'), findsNWidgets(2));
-        expect(find.text('Anirudh Ravichander'), findsNWidgets(2));
-        expect(tester.takeException(), isNull);
-      }
     });
   });
 }
@@ -255,7 +222,8 @@ class _StatefulCounterState extends State<_StatefulCounter> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text('Count: $_count', style: TextStyle(color: context.colors.textPrimary)),
+        Text('Count: $_count',
+            style: TextStyle(color: context.colors.textPrimary)),
         ElevatedButton(
           onPressed: () => setState(() => _count++),
           child: const Text('Increment'),

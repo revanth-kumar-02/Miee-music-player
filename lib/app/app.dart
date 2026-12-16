@@ -40,7 +40,8 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _enableImmersiveMode();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
       _restoreNormalUi();
     }
   }
@@ -80,7 +81,8 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
                 statusBarColor: Colors.transparent,
                 statusBarIconBrightness: Brightness.light,
                 statusBarBrightness: Brightness.dark,
-                systemNavigationBarColor: MieeSemanticColors.dark.backgroundPrimary,
+                systemNavigationBarColor:
+                    MieeSemanticColors.dark.backgroundPrimary,
                 systemNavigationBarIconBrightness: Brightness.light,
                 systemNavigationBarDividerColor: Colors.transparent,
               )
@@ -88,7 +90,8 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
                 statusBarColor: Colors.transparent,
                 statusBarIconBrightness: Brightness.dark,
                 statusBarBrightness: Brightness.light,
-                systemNavigationBarColor: MieeSemanticColors.light.backgroundPrimary,
+                systemNavigationBarColor:
+                    MieeSemanticColors.light.backgroundPrimary,
                 systemNavigationBarIconBrightness: Brightness.dark,
                 systemNavigationBarDividerColor: Colors.transparent,
               );
