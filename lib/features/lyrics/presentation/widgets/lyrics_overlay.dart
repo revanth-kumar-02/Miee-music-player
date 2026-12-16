@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/app_typography.dart';
+import '../../../../core/audio/playback_state.dart';
 import '../../../../core/audio/providers.dart';
 import '../../../../shared/models/music_item.dart';
+import '../../domain/lyrics_model.dart';
 import '../../providers/lyrics_providers.dart';
 
 class LyricsOverlay extends ConsumerStatefulWidget {
@@ -23,21 +26,66 @@ class LyricsOverlay extends ConsumerStatefulWidget {
   ConsumerState<LyricsOverlay> createState() => _LyricsOverlayState();
 }
 
-class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
+class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _lineKeys = {};
   int _currentLineIndex = -1;
   String? _lastTrackId;
-  int _syncOffsetMs = 0;
+
+  // Bounded interpolation state (never acts as source of truth; synced to PlayerController)
+  late final Ticker _interpTicker;
+  final ValueNotifier<Duration> _interpolatedPos = ValueNotifier(Duration.zero);
+  Duration _lastEnginePos = Duration.zero;
+  DateTime _lastEnginePosAt = DateTime.now();
+  bool _isActivelyPlaying = false;
+  DateTime? _lastUserScrollAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _interpTicker = createTicker(_onTick);
+  }
+
+  void _onTick(Duration _) {
+    if (!_isActivelyPlaying) return;
+    final elapsedMs =
+        DateTime.now().difference(_lastEnginePosAt).inMilliseconds;
+    // Bound interpolation strictly to <= 250ms ahead of last real audio engine update
+    final boundedMs = elapsedMs.clamp(0, 250);
+    _interpolatedPos.value = _lastEnginePos + Duration(milliseconds: boundedMs);
+  }
+
+  void _syncEnginePosition(Duration enginePos, bool isActivelyPlaying) {
+    if (enginePos != _lastEnginePos) {
+      _lastEnginePos = enginePos;
+      _lastEnginePosAt = DateTime.now();
+      _interpolatedPos.value = enginePos;
+    }
+    _isActivelyPlaying = isActivelyPlaying;
+    if (isActivelyPlaying && !_interpTicker.isActive) {
+      _interpTicker.start();
+    } else if (!isActivelyPlaying && _interpTicker.isActive) {
+      _interpTicker.stop();
+      _interpolatedPos.value = _lastEnginePos;
+    }
+  }
 
   @override
   void dispose() {
+    _interpTicker.dispose();
+    _interpolatedPos.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _scrollToActiveLine(int index) {
     if (!_scrollController.hasClients || index < 0) return;
+    if (_lastUserScrollAt != null &&
+        DateTime.now().difference(_lastUserScrollAt!) <
+            const Duration(seconds: 3)) {
+      return;
+    }
 
     final key = _lineKeys[index];
     if (key?.currentContext != null) {
@@ -72,46 +120,65 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
   @override
   Widget build(BuildContext context) {
     final activeTrack =
-        ref.watch(playerControllerProvider.select((s) => s.currentTrack)) ?? widget.track;
+        ref.watch(playerControllerProvider.select((s) => s.currentTrack)) ??
+            widget.track;
 
     // Reset line tracking if the song changed so stale state is never retained
     if (_lastTrackId != activeTrack.id) {
       _lastTrackId = activeTrack.id;
       _currentLineIndex = -1;
-      _syncOffsetMs = 0;
       _lineKeys.clear();
+      _lastUserScrollAt = null;
+      _lastEnginePos = Duration.zero;
+      _lastEnginePosAt = DateTime.now();
+      _interpolatedPos.value = Duration.zero;
     }
 
     final lyricsAsync = ref.watch(lyricsProvider(activeTrack));
-    final currentPosition = ref.watch(playerControllerProvider.select((s) => s.position));
+    final currentPosition =
+        ref.watch(playerControllerProvider.select((s) => s.position));
+    final playbackStatus =
+        ref.watch(playerControllerProvider.select((s) => s.status));
+    final isBuffering = playbackStatus == PlaybackStatus.buffering ||
+        playbackStatus == PlaybackStatus.loading;
+    final isActivelyPlaying =
+        playbackStatus == PlaybackStatus.playing && !isBuffering;
 
     return lyricsAsync.when(
       data: (lyricsData) {
         if (lyricsData.isEmpty) {
+          _syncEnginePosition(currentPosition, false);
           return _buildEmptyState('No lyrics available for this song.');
         }
 
         final isSynced = lyricsData.isSynced;
-        final adjustedPosition =
-            currentPosition + Duration(milliseconds: _syncOffsetMs);
+        final timeline = lyricsData.buildTimeline();
         int activeIndex = -1;
 
-        if (isSynced) {
-          for (int i = 0; i < lyricsData.length; i++) {
-            if (adjustedPosition >= lyricsData[i].time) {
-              activeIndex = i;
-            } else {
-              break;
-            }
-          }
+        if (isSynced && timeline.isNotEmpty) {
+          activeIndex = LyricsData.findActiveTimelineIndex(
+            timeline,
+            currentPosition,
+          );
 
           if (activeIndex != _currentLineIndex) {
             _currentLineIndex = activeIndex;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _scrollToActiveLine(activeIndex);
-            });
+            if (activeIndex >= 0) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _scrollToActiveLine(activeIndex);
+              });
+            }
           }
         }
+
+        final needsHighFreqInterp = isSynced &&
+            isActivelyPlaying &&
+            activeIndex >= 0 &&
+            activeIndex < timeline.length &&
+            ((timeline[activeIndex].isLine &&
+                    timeline[activeIndex].line!.hasWordTimestamps) ||
+                timeline[activeIndex].isSegment);
+        _syncEnginePosition(currentPosition, needsHighFreqInterp);
 
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28.0)),
@@ -149,65 +216,6 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                           color: context.colors.textSecondary,
                         ),
                       ),
-                      if (isSynced)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            InkWell(
-                              onTap: () => setState(() => _syncOffsetMs -= 500),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 3),
-                                child: Text(
-                                  '-0.5s',
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: context.colors.textPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: _syncOffsetMs != 0
-                                  ? () => setState(() => _syncOffsetMs = 0)
-                                  : null,
-                              child: Padding(
-                                padding:
-                                    EdgeInsets.symmetric(horizontal: 4),
-                                child: Text(
-                                  _syncOffsetMs == 0
-                                      ? 'Sync'
-                                      : '${_syncOffsetMs > 0 ? '+' : ''}${(_syncOffsetMs / 1000).toStringAsFixed(1)}s',
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: _syncOffsetMs == 0
-                                        ? context.colors.textSecondary
-                                        : const Color(0xFF214ED6),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => setState(() => _syncOffsetMs += 500),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 3),
-                                child: Text(
-                                  '+0.5s',
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: context.colors.textPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
                       IconButton(
                         icon: Icon(Icons.close),
                         color: context.colors.textPrimary,
@@ -223,9 +231,11 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                   Padding(
                     padding: EdgeInsets.only(bottom: AppSpacing.xs),
                     child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: context.colors.textPrimary.withValues(alpha: 0.08),
+                        color:
+                            context.colors.textPrimary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -249,70 +259,111 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                     ),
                   ),
 
-                // Lyrics List View
+                // Lyrics & Instrumental Timeline List View
                 Expanded(
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    cacheExtent: 4000.0,
-                    padding: EdgeInsets.only(
-                      top: 16.0,
-                      bottom: MediaQuery.of(context).padding.bottom + 80.0,
-                    ),
-                    itemCount: lyricsData.length,
-                    itemBuilder: (context, index) {
-                      final line = lyricsData[index];
-                      final isActive = isSynced && index == activeIndex;
-                      final itemKey = _lineKeys.putIfAbsent(index, () => GlobalKey());
-
-                      return GestureDetector(
-                        key: itemKey,
-                        behavior: HitTestBehavior.opaque,
-                        onTap: isSynced
-                            ? () {
-                                HapticFeedback.lightImpact();
-                                ref.read(playerControllerProvider.notifier).seek(line.time);
-                              }
-                            : null,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 52.0),
-                          alignment: Alignment.center,
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 20.0,
-                            vertical: 3.0,
-                          ),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16.0,
-                            vertical: isActive ? 14.0 : 10.0,
-                          ),
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 300),
-                            style: isSynced
-                                ? (isActive
-                                    ? AppTypography.headlineMedium.copyWith(
-                                        color: context.colors.accentCobalt,
-                                        fontWeight: FontWeight.bold,
-                                        height: 1.45,
-                                      )
-                                    : AppTypography.bodyLarge.copyWith(
-                                        color: context.colors.textPrimary.withValues(alpha: 0.40),
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.4,
-                                      ))
-                                : AppTypography.bodyLarge.copyWith(
-                                    color: context.colors.textPrimary.withValues(alpha: 0.85),
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.4,
-                                  ),
-                            textAlign: TextAlign.center,
-                            child: Text(
-                              line.text,
-                              textAlign: TextAlign.center,
-                              softWrap: true,
-                            ),
-                          ),
-                        ),
-                      );
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.direction.name != 'idle') {
+                        _lastUserScrollAt = DateTime.now();
+                      }
+                      return false;
                     },
+                    child: ListView.builder(
+                      controller: _scrollController,
+                      cacheExtent: 4000.0,
+                      padding: EdgeInsets.only(
+                        top: 16.0,
+                        bottom: MediaQuery.of(context).padding.bottom + 80.0,
+                      ),
+                      itemCount: timeline.length,
+                      itemBuilder: (context, index) {
+                        final entry = timeline[index];
+                        final isActive = isSynced && index == activeIndex;
+                        final itemKey =
+                            _lineKeys.putIfAbsent(index, () => GlobalKey());
+
+                        if (entry.isSegment) {
+                          return _buildInstrumentalItem(
+                            context,
+                            key: itemKey,
+                            segment: entry.segment!,
+                            isActive: isActive,
+                            isSynced: isSynced,
+                          );
+                        }
+
+                        final line = entry.line!;
+                        return GestureDetector(
+                          key: itemKey,
+                          behavior: HitTestBehavior.opaque,
+                          onTap: isSynced
+                              ? () {
+                                  HapticFeedback.lightImpact();
+                                  _lastUserScrollAt = null;
+                                  ref
+                                      .read(playerControllerProvider.notifier)
+                                      .seek(line.time);
+                                }
+                              : null,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 52.0),
+                            alignment: Alignment.center,
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 20.0,
+                              vertical: 3.0,
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: isActive ? 14.0 : 10.0,
+                            ),
+                            child: isActive &&
+                                    isSynced &&
+                                    line.hasWordTimestamps
+                                ? ValueListenableBuilder<Duration>(
+                                    valueListenable: _interpolatedPos,
+                                    builder: (context, pos, _) {
+                                      return _buildWordHighlightedLine(
+                                        context,
+                                        line: line,
+                                        position: pos,
+                                      );
+                                    },
+                                  )
+                                : AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 220),
+                                    style: isSynced
+                                        ? (isActive
+                                            ? AppTypography.headlineMedium
+                                                .copyWith(
+                                                color:
+                                                    context.colors.accentCobalt,
+                                                fontWeight: FontWeight.bold,
+                                                height: 1.45,
+                                              )
+                                            : AppTypography.bodyLarge.copyWith(
+                                                color: context
+                                                    .colors.textPrimary
+                                                    .withValues(alpha: 0.40),
+                                                fontWeight: FontWeight.w500,
+                                                height: 1.4,
+                                              ))
+                                        : AppTypography.bodyLarge.copyWith(
+                                            color: context.colors.textPrimary
+                                                .withValues(alpha: 0.85),
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.4,
+                                          ),
+                                    textAlign: TextAlign.center,
+                                    child: Text(
+                                      line.text,
+                                      textAlign: TextAlign.center,
+                                      softWrap: true,
+                                    ),
+                                  ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -341,7 +392,8 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                 ),
               ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 28.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24.0, vertical: 28.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -350,7 +402,8 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                   height: 32,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFE5C396)),
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(Color(0xFFE5C396)),
                   ),
                 ),
                 const SizedBox(height: 18.0),
@@ -529,7 +582,9 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
                   ),
                 ),
                 child: Icon(
-                  isNetwork ? Icons.wifi_off_outlined : Icons.cloud_off_outlined,
+                  isNetwork
+                      ? Icons.wifi_off_outlined
+                      : Icons.cloud_off_outlined,
                   size: 28.0,
                   color: const Color(0xFFE5C396),
                 ),
@@ -624,6 +679,121 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWordHighlightedLine(
+    BuildContext context, {
+    required LyricLine line,
+    required Duration position,
+  }) {
+    final c = context.colors;
+    final activeStyle = AppTypography.headlineMedium.copyWith(
+      color: c.accentCobalt,
+      fontWeight: FontWeight.bold,
+      height: 1.45,
+    );
+    final upcomingStyle = AppTypography.headlineMedium.copyWith(
+      color: c.textPrimary.withValues(alpha: 0.45),
+      fontWeight: FontWeight.w600,
+      height: 1.45,
+    );
+
+    final spans = <TextSpan>[];
+    for (int i = 0; i < line.words.length; i++) {
+      final w = line.words[i];
+      final isSung = position >= w.startTime;
+      spans.add(
+        TextSpan(
+          text: i == 0 ? w.text : ' ${w.text}',
+          style: isSung ? activeStyle : upcomingStyle,
+        ),
+      );
+    }
+
+    return RichText(
+      textAlign: TextAlign.center,
+      text: TextSpan(children: spans),
+    );
+  }
+
+  Widget _buildInstrumentalItem(
+    BuildContext context, {
+    required GlobalKey key,
+    required InstrumentalSegment segment,
+    required bool isActive,
+    required bool isSynced,
+  }) {
+    final c = context.colors;
+    final isLowConf = segment.confidence == SyncConfidence.low;
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: isSynced
+          ? () {
+              HapticFeedback.lightImpact();
+              _lastUserScrollAt = null;
+              ref
+                  .read(playerControllerProvider.notifier)
+                  .seek(segment.startTime);
+            }
+          : null,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 8.0),
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
+        decoration: BoxDecoration(
+          color: isActive
+              ? c.accentSubtleBg
+              : c.surfaceInput.withValues(alpha: isLowConf ? 0.35 : 0.6),
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(
+            color: isActive
+                ? c.accentCobalt.withValues(alpha: 0.45)
+                : c.borderSubtle,
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              segment.displayLabel,
+              textAlign: TextAlign.center,
+              style: AppTypography.labelMedium.copyWith(
+                color: isActive
+                    ? c.accentTint
+                    : c.textSecondary.withValues(alpha: isLowConf ? 0.7 : 0.9),
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: 0.6,
+              ),
+            ),
+            if (isActive && segment.duration > Duration.zero) ...[
+              const SizedBox(height: 6.0),
+              ValueListenableBuilder<Duration>(
+                valueListenable: _interpolatedPos,
+                builder: (context, pos, _) {
+                  final rawRatio = (pos - segment.startTime).inMilliseconds /
+                      segment.duration.inMilliseconds;
+                  final progress = rawRatio.clamp(0.0, 1.0);
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(2.0),
+                    child: SizedBox(
+                      width: 120.0,
+                      height: 3.0,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        backgroundColor: c.borderSubtle,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(c.accentCobalt),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
         ),
       ),
     );

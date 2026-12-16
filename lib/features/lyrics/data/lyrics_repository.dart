@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yte;
+import '../../../core/storage/hive_boxes.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/models/track.dart';
 import '../../media/domain/models.dart';
@@ -153,6 +156,13 @@ class LrclibLyricsRepository implements LyricsRepository {
       _cache.remove(key);
     }
 
+    // 1b. Check persistent Hive cache (if open) for non-empty resolved lyrics
+    final persisted = _readPersistentCache(key);
+    if (persisted != null) {
+      _cache[key] = _CachedLyricsEntry(persisted, DateTime.now());
+      return persisted;
+    }
+
     // 2. Prevent duplicate in-flight requests for the same track
     if (_inFlightRequests.containsKey(key)) {
       return await _inFlightRequests[key]!;
@@ -165,12 +175,62 @@ class LrclibLyricsRepository implements LyricsRepository {
       final result = await future;
       // Cache result with timestamp (including negative result with TTL)
       _cache[key] = _CachedLyricsEntry(result, DateTime.now());
+      if (result.isNotEmpty) {
+        _writePersistentCache(key, result);
+      }
       return result;
     } catch (e) {
       // Do NOT cache transient network errors permanently so user can retry
       rethrow;
     } finally {
       _inFlightRequests.remove(key); // ignore: unawaited_futures
+    }
+  }
+
+  static const String _persistentCachePrefKey = 'lyrics_cache_v1';
+  static const int _maxPersistentCacheEntries = 25;
+
+  LyricsData? _readPersistentCache(String key) {
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return null;
+      final raw =
+          Hive.box<dynamic>(HiveBoxes.preferences).get(_persistentCachePrefKey);
+      if (raw is! String || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final entryRaw = decoded[key];
+      if (entryRaw is! Map) return null;
+      return LyricsData.fromJson(Map<String, dynamic>.from(entryRaw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _writePersistentCache(String key, LyricsData data) {
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return;
+      final box = Hive.box<dynamic>(HiveBoxes.preferences);
+      final raw = box.get(_persistentCachePrefKey);
+      final Map<String, dynamic> map = {};
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (k is String && v is Map) {
+              map[k] = Map<String, dynamic>.from(v);
+            }
+          });
+        }
+      }
+      map.remove(key);
+      map[key] = data.toJson();
+      while (map.length > _maxPersistentCacheEntries) {
+        map.remove(map.keys.first);
+      }
+      box.put(_persistentCachePrefKey,
+          jsonEncode(map)); // ignore: unawaited_futures
+    } catch (_) {
+      // Ignore persistent cache errors silently
     }
   }
 
@@ -186,10 +246,13 @@ class LrclibLyricsRepository implements LyricsRepository {
             final lrcFile = File('$baseName.lrc');
             if (await lrcFile.exists()) {
               final content = await lrcFile.readAsString();
-              final list = LyricParser.parse(content);
-              if (list.isNotEmpty) {
-                return LyricsData(
-                    lines: list, isSynced: true, source: 'local_lrc');
+              final parsed = LyricParser.parseDetailed(
+                content,
+                trackDuration: _parseDuration(track.duration),
+                source: 'local_lrc',
+              );
+              if (parsed.isNotEmpty) {
+                return parsed;
               }
             }
           }
@@ -261,6 +324,7 @@ class LrclibLyricsRepository implements LyricsRepository {
             if (matchResult.isValid) {
               final synced = data['syncedLyrics'] as String?;
               final plain = data['plainLyrics'] as String?;
+              final isInstrumentalFlag = data['instrumental'] == true;
               final sampleText = synced ?? plain ?? '';
               if (expectedLangCode != null &&
                   sampleText.isNotEmpty &&
@@ -275,9 +339,9 @@ class LrclibLyricsRepository implements LyricsRepository {
                     ? (trackDuration.inSeconds - itemDuration.inSeconds).abs()
                     : 0;
                 if (synced != null && synced.trim().isNotEmpty) {
-                  final parsed = LyricParser.parse(synced);
-                  if (parsed.isNotEmpty) {
-                    if (durationDiff > 15) {
+                  if (durationDiff > 15) {
+                    final parsed = LyricParser.parse(synced);
+                    if (parsed.isNotEmpty) {
                       return LyricsData(
                         lines: parsed
                             .map((l) =>
@@ -287,10 +351,25 @@ class LrclibLyricsRepository implements LyricsRepository {
                         source: 'lrclib_get_unsynced_duration_mismatch',
                       );
                     }
-                    return LyricsData(
-                        lines: parsed,
-                        isSynced: true,
-                        source: 'lrclib_get_synced');
+                  } else {
+                    final detailed = LyricParser.parseDetailed(
+                      synced,
+                      trackDuration: itemDuration ?? trackDuration,
+                      source: 'lrclib_get_synced',
+                      isInstrumentalTrack: isInstrumentalFlag,
+                    );
+                    if (detailed.isNotEmpty) return detailed;
+                  }
+                } else if (isInstrumentalFlag &&
+                    (plain == null || plain.trim().isEmpty)) {
+                  final dur = itemDuration ?? trackDuration;
+                  if (dur != null && dur > const Duration(seconds: 5)) {
+                    return LyricParser.parseDetailed(
+                      '',
+                      trackDuration: dur,
+                      source: 'lrclib_get_instrumental',
+                      isInstrumentalTrack: true,
+                    );
                   }
                 }
                 if (plain != null && plain.trim().isNotEmpty) {
@@ -388,9 +467,10 @@ class LrclibLyricsRepository implements LyricsRepository {
               if (synced != null &&
                   synced.trim().isNotEmpty &&
                   matchResult.confidence >= 0.90) {
-                final parsed = LyricParser.parse(synced);
-                if (parsed.isNotEmpty) {
-                  if (durationDiff > 15) {
+                final isInst = item['instrumental'] == true;
+                if (durationDiff > 15) {
+                  final parsed = LyricParser.parse(synced);
+                  if (parsed.isNotEmpty) {
                     return LyricsData(
                       lines: parsed
                           .map((l) =>
@@ -400,10 +480,14 @@ class LrclibLyricsRepository implements LyricsRepository {
                       source: 'lrclib_search_unsynced_duration_mismatch',
                     );
                   }
-                  return LyricsData(
-                      lines: parsed,
-                      isSynced: true,
-                      source: 'lrclib_search_synced');
+                } else {
+                  final detailed = LyricParser.parseDetailed(
+                    synced,
+                    trackDuration: itemDuration ?? trackDuration,
+                    source: 'lrclib_search_synced',
+                    isInstrumentalTrack: isInst,
+                  );
+                  if (detailed.isNotEmpty) return detailed;
                 }
               }
             }
@@ -427,9 +511,12 @@ class LrclibLyricsRepository implements LyricsRepository {
           ? (trackDuration.inSeconds - itemDurationSec).abs()
           : 0;
       if (synced != null && synced.trim().isNotEmpty) {
-        final parsed = LyricParser.parse(synced);
-        if (parsed.isNotEmpty) {
-          if (durationDiff > 15) {
+        final isInst = bestCandidateItem['instrumental'] == true;
+        final itemDur =
+            itemDurationSec != null ? Duration(seconds: itemDurationSec) : null;
+        if (durationDiff > 15) {
+          final parsed = LyricParser.parse(synced);
+          if (parsed.isNotEmpty) {
             return LyricsData(
               lines: parsed
                   .map((l) => LyricLine(time: Duration.zero, text: l.text))
@@ -438,8 +525,14 @@ class LrclibLyricsRepository implements LyricsRepository {
               source: 'lrclib_search_unsynced_duration_mismatch',
             );
           }
-          return LyricsData(
-              lines: parsed, isSynced: true, source: 'lrclib_search_synced');
+        } else {
+          final detailed = LyricParser.parseDetailed(
+            synced,
+            trackDuration: itemDur ?? trackDuration,
+            source: 'lrclib_search_synced',
+            isInstrumentalTrack: isInst,
+          );
+          if (detailed.isNotEmpty) return detailed;
         }
       }
       final plain = bestCandidateItem['plainLyrics'] as String?;
@@ -506,6 +599,7 @@ class LrclibLyricsRepository implements LyricsRepository {
       if (captionTrack.captions.isEmpty) return null;
 
       final lyricLines = <LyricLine>[];
+      final captionSegments = <InstrumentalSegment>[];
       for (final caption in captionTrack.captions) {
         var text = caption.text.replaceAll('\n', ' ').trim();
         text = text
@@ -515,22 +609,43 @@ class LrclibLyricsRepository implements LyricsRepository {
                   caseSensitive: false),
               '',
             )
-            .replaceAll(
-              RegExp(r'\[(இசை|music|instrumental)\]', caseSensitive: false),
-              '♪',
-            )
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         if (text.isEmpty) continue;
+
+        final captionEnd = caption.duration > Duration.zero
+            ? caption.offset + caption.duration
+            : null;
+        final cueType = LyricParser.classifyInstrumentalCue(text);
+        if (cueType != null) {
+          final segEnd =
+              captionEnd ?? (caption.offset + const Duration(seconds: 6));
+          if (segEnd > caption.offset) {
+            captionSegments.add(
+              InstrumentalSegment(
+                startTime: caption.offset,
+                endTime: segEnd,
+                type: cueType,
+                source: InstrumentalDetectionSource.captionMarker,
+                confidence: SyncConfidence.medium,
+              ),
+            );
+          }
+          continue;
+        }
+
         lyricLines.add(LyricLine(
           time: caption.offset,
+          endTime: captionEnd,
           text: text,
+          source: LyricsTimingSource.youtubeCaption,
+          confidence: SyncConfidence.medium,
         ));
       }
 
-      if (lyricLines.isNotEmpty) {
+      if (lyricLines.isNotEmpty || captionSegments.isNotEmpty) {
         // Enforce script compatibility: if track is Tamil, lyrics must NOT contain Kannada, Telugu, etc.
-        if (langCode != null) {
+        if (langCode != null && lyricLines.isNotEmpty) {
           final sample = lyricLines.take(15).map((l) => l.text).join(' ');
           if (!_isScriptCompatible(sample, langCode)) {
             debugPrint(
@@ -539,12 +654,21 @@ class LrclibLyricsRepository implements LyricsRepository {
           }
         }
 
+        final mergedSegments = LyricParser.mergeAndInferSegments(
+          vocalLines: lyricLines,
+          explicitSegments: captionSegments,
+          trackDuration: _parseDuration(track.duration),
+          isSynced: true,
+        );
+
         debugPrint(
-            '[Lyrics] Resolved ${lyricLines.length} timed lines from YouTube Closed Captions (${selectedTrack.language.name})');
+            '[Lyrics] Resolved ${lyricLines.length} timed lines and ${mergedSegments.length} segments from YouTube Closed Captions (${selectedTrack.language.name})');
         return LyricsData(
           lines: lyricLines,
+          segments: mergedSegments,
           isSynced: true,
           source: 'youtube_timed_captions_${selectedTrack.language.code}',
+          captionLanguage: selectedTrack.language.code,
         );
       }
     } catch (e) {
