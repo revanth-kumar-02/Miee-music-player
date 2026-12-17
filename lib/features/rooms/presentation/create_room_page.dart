@@ -161,7 +161,7 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                 decoration: InputDecoration(
                   hintText: 'e.g. Late Night Vibes',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: context.colors.surfaceCard,
                   contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -227,7 +227,7 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
                           duration: const Duration(milliseconds: 150),
                           padding: EdgeInsets.symmetric(vertical: 14),
                           decoration: BoxDecoration(
-                            color: isSelected ? context.colors.textPrimary : Colors.white,
+                            color: isSelected ? context.colors.textPrimary : context.colors.surfaceCard,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isSelected
@@ -316,10 +316,10 @@ class _CreateRoomPageState extends ConsumerState<CreateRoomPage> {
               SizedBox(height: 10),
 
               Material(
-                color: Colors.white,
+                color: context.colors.surfaceCard,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: context.colors.textPrimary.withOpacity(0.1)),
+                  side: BorderSide(color: context.colors.borderSubtle),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: SwitchListTile.adaptive(

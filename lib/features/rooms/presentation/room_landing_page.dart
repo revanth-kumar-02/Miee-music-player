@@ -58,16 +58,17 @@ class RoomLandingPage extends ConsumerWidget {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      context.colors.textPrimary,
-                      context.colors.textPrimary.withOpacity(0.92),
+                      context.colors.surfaceElevated,
+                      context.colors.surfaceCard,
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(AppRadius.xl),
+                  border: Border.all(color: context.colors.borderSubtle),
                   boxShadow: [
                     BoxShadow(
-                      color: context.colors.textPrimary.withOpacity(0.2),
+                      color: context.colors.textPrimary.withOpacity(0.06),
                       blurRadius: 16,
                       offset: const Offset(0, 8),
                     ),
@@ -103,7 +104,7 @@ class RoomLandingPage extends ConsumerWidget {
                     Text(
                       'Stream music with your friends in real-time.',
                       style: GoogleFonts.playfairDisplay(
-                        color: context.colors.backgroundPrimary,
+                        color: context.colors.textPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         height: 1.25,
@@ -113,7 +114,7 @@ class RoomLandingPage extends ConsumerWidget {
                     Text(
                       'Host a private room for up to 5 listeners. Playback, seeking, and queue changes synchronize across devices instantly.',
                       style: GoogleFonts.geist(
-                        color: context.colors.backgroundPrimary.withOpacity(0.8),
+                        color: context.colors.textSecondary,
                         fontSize: 13,
                         height: 1.45,
                       ),
@@ -284,7 +285,7 @@ class RoomLandingPage extends ConsumerWidget {
                       title: 'Join Room',
                       subtitle: 'Enter a 6-digit room code to listen in sync',
                       icon: Icons.login_rounded,
-                      accentColor: context.colors.surfaceInput,
+                      accentColor: context.colors.textPrimary,
                       onTap: () => context.push('/rooms/join'),
                     ),
                   ),
@@ -347,9 +348,9 @@ class RoomLandingPage extends ConsumerWidget {
         height: 175,
         padding: EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surfaceCard,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
+          border: Border.all(color: context.colors.borderSubtle),
           boxShadow: [
             BoxShadow(
               color: context.colors.textPrimary.withOpacity(0.04),

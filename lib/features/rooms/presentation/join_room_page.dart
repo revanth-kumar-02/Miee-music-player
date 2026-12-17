@@ -111,8 +111,9 @@ class _JoinRoomPageState extends ConsumerState<JoinRoomPage> {
               // Monospace 6-character input
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surfaceCard,
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: context.colors.borderSubtle),
                   boxShadow: [
                     BoxShadow(
                       color: context.colors.textPrimary.withOpacity(0.04),
