@@ -24,8 +24,6 @@ import '../../playlists/providers/playlist_providers.dart';
 import '../../playlists/presentation/widgets/create_playlist_dialog.dart';
 import '../../library/providers/library_providers.dart';
 import '../../rooms/providers/room_providers.dart';
-import '../../wrapped/presentation/widgets/wrapped_home_banner.dart';
-import '../../wrapped/providers/wrapped_providers.dart';
 import 'widgets/artist_rotation_section.dart';
 import 'widgets/daily_mixes_section.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
@@ -136,12 +134,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
             // ── 4.5 Listen Together Banner ──────────────────────────────────
             _buildListenTogetherBanner(context),
-
-            // ── 4.8 Miee Wrapped Banner (Hidden until user's account is >= 1 year old) ──
-            if (ref.watch(wrappedEligibilityProvider).isEligible) ...[
-              const SizedBox(height: 16),
-              const WrappedHomeBanner(),
-            ],
 
             const SizedBox(height: 32),
 
@@ -275,9 +267,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surfaceCard,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.colors.textPrimary.withOpacity(0.08)),
+          border: Border.all(color: context.colors.borderSubtle),
           boxShadow: [
             BoxShadow(
               color: context.colors.textPrimary.withOpacity(0.04),
@@ -315,7 +307,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     'Host or join private rooms with up to 5 friends',
                     style: GoogleFonts.geist(
                       fontSize: 11,
-                      color: context.colors.textPrimary.withOpacity(0.65),
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],

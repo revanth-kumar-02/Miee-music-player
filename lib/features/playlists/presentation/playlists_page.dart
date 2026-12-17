@@ -19,7 +19,6 @@ import 'widgets/create_playlist_dialog.dart';
 import 'widgets/join_playlist_dialog.dart';
 import 'widgets/playlist_collaboration_sheet.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../../wrapped/providers/wrapped_providers.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
 
 /// Recreated "Your Library" screen matching the reference design:
@@ -290,11 +289,7 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
     final localSongs = ref.watch(songsProvider);
     final localArtists = ref.watch(artistsProvider);
     final localAlbums = ref.watch(albumsProvider);
-    final isWrappedEligible = ref.watch(wrappedEligibilityProvider).isEligible;
-    final activeFilters = [
-      ..._baseFilters,
-      if (isWrappedEligible) '✨ Wrapped',
-    ];
+    final activeFilters = _baseFilters;
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 960;
@@ -506,15 +501,10 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   final f = activeFilters[index];
-                  final isWrappedPill = f.contains('Wrapped');
                   final isSelected = _selectedFilter == f;
 
                   return InkWell(
                     onTap: () {
-                      if (isWrappedPill) {
-                        context.push('/wrapped');
-                        return;
-                      }
                       setState(() => _selectedFilter = f);
                     },
                     borderRadius: BorderRadius.circular(17),
@@ -525,14 +515,14 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: isWrappedPill
-                            ? context.colors.textPrimary
-                            : (isSelected ? context.colors.accentTint : context.colors.surfaceCard),
+                        color: isSelected
+                            ? context.colors.accentTint
+                            : context.colors.surfaceCard,
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
-                          color: isWrappedPill
+                          color: isSelected
                               ? context.colors.accentTint
-                              : (isSelected ? context.colors.accentTint : context.colors.borderSubtle),
+                              : context.colors.borderSubtle,
                           width: 1.0,
                         ),
                       ),
@@ -541,8 +531,8 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
                         style: GoogleFonts.geist(
                           fontSize: 13,
                           fontWeight:
-                              (isSelected || isWrappedPill) ? FontWeight.w700 : FontWeight.w500,
-                          color: (isSelected || isWrappedPill)
+                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                          color: isSelected
                               ? context.colors.surfaceCard
                               : context.colors.textPrimary,
                         ),
