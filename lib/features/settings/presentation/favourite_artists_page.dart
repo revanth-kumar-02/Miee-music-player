@@ -45,7 +45,8 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   int _requestToken = 0;
 
   List<String> get _languageOptions {
-    final repoLangs = ref.read(artistRepositoryProvider).getSupportedLanguages();
+    final repoLangs =
+        ref.read(artistRepositoryProvider).getSupportedLanguages();
     final seen = <String>{'all'};
     final options = <String>['All'];
     for (final lang in repoLangs) {
@@ -134,8 +135,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
   }
 
   void _toggleArtist(ArtistModel artist) {
-    final existingIndex =
-        _selectedArtists.indexWhere((a) => a.id == artist.id);
+    final existingIndex = _selectedArtists.indexWhere((a) => a.id == artist.id);
 
     setState(() {
       if (existingIndex >= 0) {
@@ -192,11 +192,17 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
         onboardingCompleted: true,
       );
 
-      final repo = ref.read(userProfileRepositoryProvider);
-      await repo.saveUserProfile(updatedProfile);
-      ref
-          .read(userProfileNotifierProvider.notifier)
-          .updateProfileLocally(updatedProfile);
+      if (user == null) {
+        await ref
+            .read(userProfileNotifierProvider.notifier)
+            .saveGuestProfileLocally(updatedProfile);
+      } else {
+        final repo = ref.read(userProfileRepositoryProvider);
+        await repo.saveUserProfile(updatedProfile);
+        ref
+            .read(userProfileNotifierProvider.notifier)
+            .updateProfileLocally(updatedProfile);
+      }
 
       // Keep local ProfileController synced
       final effectiveName = updatedProfile.displayName.trim();
@@ -239,14 +245,12 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
 
   List<ArtistModel> get _filteredArtists {
     final query = _searchQuery.trim().toLowerCase();
-    final isAll =
-        ArtistModel.normalizeLanguage(_selectedLanguage) == 'all';
+    final isAll = ArtistModel.normalizeLanguage(_selectedLanguage) == 'all';
     return _discoveredArtists.where((artist) {
       if (!isAll && !artist.matchesLanguage(_selectedLanguage)) {
         return false;
       }
-      if (query.isNotEmpty &&
-          !artist.name.toLowerCase().contains(query)) {
+      if (query.isNotEmpty && !artist.name.toLowerCase().contains(query)) {
         return false;
       }
       return true;
@@ -265,7 +269,8 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
     }
 
     final c = context.colors;
-    final bgColor = context.isDarkMode ? c.backgroundPrimary : AppColors.vanillaCream;
+    final bgColor =
+        context.isDarkMode ? c.backgroundPrimary : AppColors.vanillaCream;
     final cardBg = context.isDarkMode ? c.surfaceCard : AppColors.white;
     final primaryText = c.textPrimary;
     final secondaryText = c.textSecondary;
@@ -380,8 +385,7 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: _selectedArtists.isNotEmpty
                       ? AppColors.primary.withValues(alpha: 0.12)
@@ -434,8 +438,8 @@ class _FavouriteArtistsPageState extends ConsumerState<FavouriteArtistsPage> {
                       color: primaryText,
                     ),
                   ),
-                  deleteIcon: Icon(Icons.close_rounded,
-                      size: 14, color: secondaryText),
+                  deleteIcon:
+                      Icon(Icons.close_rounded, size: 14, color: secondaryText),
                   onDeleted: () => _removeSelectedArtist(artist),
                   backgroundColor: AppColors.primary.withValues(alpha: 0.08),
                   side: BorderSide(

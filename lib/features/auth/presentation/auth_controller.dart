@@ -66,18 +66,25 @@ class AuthController extends StateNotifier<AuthState> {
       Box<dynamic>? prefsBox;
       if (Hive.isBoxOpen(HiveBoxes.preferences)) {
         prefsBox = Hive.box<dynamic>(HiveBoxes.preferences);
-        previousUserId = prefsBox.get(PreferenceKeys.lastSignedInUserId) as String?;
+        previousUserId =
+            prefsBox.get(PreferenceKeys.lastSignedInUserId) as String?;
       }
 
       if (previousUserId != null && previousUserId != userId) {
         await HiveService.clearUserDataBoxes();
+        await prefsBox?.delete(PreferenceKeys.lastSyncTimestamp);
         _invalidateUserProviders();
       } else if (previousUserId == null) {
-        await _ref.container.read(syncManagerProvider).migrateGuestPlaylists(userId);
+        await _ref.container.read(syncManagerProvider).migrateGuestData(userId);
       }
 
       if (prefsBox != null) {
         await prefsBox.put(PreferenceKeys.lastSignedInUserId, userId);
+      }
+
+      if (previousUserId == null || previousUserId != userId) {
+        unawaited(
+            _ref.container.read(syncManagerProvider).downloadAllRemoteData());
       }
     } catch (e) {
       debugPrint('[AuthController] Account transition handling error: $e');
@@ -107,7 +114,8 @@ class AuthController extends StateNotifier<AuthState> {
         _authStateSub = client.auth.onAuthStateChange.listen((data) {
           if (!mounted) return;
           if (data.event == AuthChangeEvent.signedOut) {
-            state = const AuthState(user: null, isLoading: false, isOfflineMock: false);
+            state = const AuthState(
+                user: null, isLoading: false, isOfflineMock: false);
           } else {
             final u = data.session?.user;
             state = state.copyWith(user: u, isLoading: false);
@@ -158,7 +166,8 @@ class AuthController extends StateNotifier<AuthState> {
         return true;
       }
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _cleanErrorMessage(e));
+      state =
+          state.copyWith(isLoading: false, errorMessage: _cleanErrorMessage(e));
       return false;
     }
   }
@@ -187,7 +196,8 @@ class AuthController extends StateNotifier<AuthState> {
         return true;
       }
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _cleanErrorMessage(e));
+      state =
+          state.copyWith(isLoading: false, errorMessage: _cleanErrorMessage(e));
       return false;
     }
   }
@@ -203,7 +213,8 @@ class AuthController extends StateNotifier<AuthState> {
         str.contains('clientexception')) {
       return 'Unable to reach the server. Please check your internet connection or Private DNS settings, or tap "Continue as Guest".';
     }
-    if (str.contains('invalid login credentials') || str.contains('invalid credentials')) {
+    if (str.contains('invalid login credentials') ||
+        str.contains('invalid credentials')) {
       return 'Incorrect email or password. Please try again.';
     }
     return e.toString().replaceFirst('Exception: ', '');
@@ -226,7 +237,9 @@ class AuthController extends StateNotifier<AuthState> {
       // 3. Best-effort flush of pending offline sync operations before clearing local user data
       if (SupabaseConfig.hasActiveSupabase) {
         try {
-          await _ref.container.read(syncManagerProvider).triggerSync(force: true);
+          await _ref.container
+              .read(syncManagerProvider)
+              .triggerSync(force: true);
         } catch (e) {
           debugPrint('[AuthController] Best-effort pre-signOut sync note: $e');
         }
@@ -237,15 +250,17 @@ class AuthController extends StateNotifier<AuthState> {
       try {
         await HiveService.clearUserDataBoxes();
         if (Hive.isBoxOpen(HiveBoxes.preferences)) {
-          await Hive.box<dynamic>(HiveBoxes.preferences)
-              .delete(PreferenceKeys.lastSignedInUserId);
+          final prefsBox = Hive.box<dynamic>(HiveBoxes.preferences);
+          await prefsBox.delete(PreferenceKeys.lastSignedInUserId);
+          await prefsBox.delete(PreferenceKeys.lastSyncTimestamp);
         }
       } catch (e) {
         debugPrint('[AuthController] Note: Hive cleanup during signOut: $e');
       }
 
       // 5. Update auth state to fully signed out
-      state = const AuthState(user: null, isLoading: false, isOfflineMock: false);
+      state =
+          const AuthState(user: null, isLoading: false, isOfflineMock: false);
 
       // 6. Invalidate user-scoped providers so stale caches do not linger
       _invalidateUserProviders();

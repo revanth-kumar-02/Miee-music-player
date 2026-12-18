@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive/hive.dart';
+import '../../../core/storage/hive_boxes.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../data/supabase_user_profile_repository.dart';
 import '../domain/user_profile.dart';
@@ -44,7 +46,7 @@ class UserProfileNotifier extends StateNotifier<UserProfileState> {
   void _listenToAuth() {
     _ref.listen(currentAuthUserProvider, (previous, next) {
       if (next == null) {
-        state = const UserProfileState(profile: null, isLoading: false);
+        _loadGuestProfile();
       } else if (previous?.uid != next.uid) {
         loadProfile(next.uid);
       }
@@ -54,8 +56,36 @@ class UserProfileNotifier extends StateNotifier<UserProfileState> {
     if (currentUser != null) {
       loadProfile(currentUser.uid);
     } else {
-      state = const UserProfileState(profile: null, isLoading: false);
+      _loadGuestProfile();
     }
+  }
+
+  void _loadGuestProfile() {
+    UserProfile? guestProfile;
+    if (Hive.isBoxOpen(HiveBoxes.profile)) {
+      final raw =
+          Hive.box<dynamic>(HiveBoxes.profile).get('user_profile_guest');
+      if (raw is Map) {
+        try {
+          guestProfile =
+              UserProfile.fromMap('guest', Map<String, dynamic>.from(raw));
+        } catch (_) {}
+      }
+    }
+    state = UserProfileState(profile: guestProfile, isLoading: false);
+  }
+
+  Future<void> saveGuestProfileLocally(UserProfile profile) async {
+    if (Hive.isBoxOpen(HiveBoxes.profile)) {
+      await Hive.box<dynamic>(HiveBoxes.profile)
+          .put('user_profile_guest', profile.toMap());
+    }
+    if (!mounted) return;
+    state = state.copyWith(
+      profile: profile,
+      isLoading: false,
+      errorMessage: null,
+    );
   }
 
   Future<void> loadProfile(String uid) async {

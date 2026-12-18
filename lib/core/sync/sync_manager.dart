@@ -8,8 +8,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/profile/data/profile_image_service.dart';
+import '../../features/onboarding/domain/artist_model.dart';
 import '../../features/profile/domain/profile_model.dart';
+import '../../features/profile/domain/user_profile.dart';
 import '../../features/profile/presentation/profile_controller.dart';
+import '../../features/profile/providers/profile_providers.dart';
 import '../../core/storage/hive_boxes.dart';
 import '../../core/storage/adapters/track_hive_model.dart';
 import '../../core/storage/adapters/playlist_hive_model.dart';
@@ -50,7 +53,8 @@ class SyncManager with WidgetsBindingObserver {
   SyncManager(
     this._ref, {
     this.reconnectDebounceDuration = const Duration(milliseconds: 750),
-  })  : _operationQueue = OfflineOperationQueue(Hive.box<dynamic>(HiveBoxes.offlineQueue)),
+  })  : _operationQueue =
+            OfflineOperationQueue(Hive.box<dynamic>(HiveBoxes.offlineQueue)),
         _networkMonitor = _ref.read(networkMonitorProvider) {
     try {
       WidgetsBinding.instance.addObserver(this);
@@ -64,7 +68,8 @@ class SyncManager with WidgetsBindingObserver {
           _syncGeneration++;
           _followUpNeeded = false;
           _debounceTimer?.cancel();
-          debugPrint('[SyncManager] Auth changed (${previous?.user?.id} -> ${next.user?.id}). Sync generation bumped to $_syncGeneration');
+          debugPrint(
+              '[SyncManager] Auth changed (${previous?.user?.id} -> ${next.user?.id}). Sync generation bumped to $_syncGeneration');
         }
       },
     );
@@ -75,7 +80,8 @@ class SyncManager with WidgetsBindingObserver {
     });
 
     // Automatically trigger debounced sync on genuine offline-to-online transitions
-    _networkSubscription = _networkMonitor.onConnectivityChanged.listen(_handleConnectivityChanged);
+    _networkSubscription = _networkMonitor.onConnectivityChanged
+        .listen(_handleConnectivityChanged);
   }
 
   void _handleConnectivityChanged(bool isOnline) {
@@ -96,10 +102,12 @@ class SyncManager with WidgetsBindingObserver {
         _wasOffline = false;
         final user = _ref.read(authControllerProvider).user;
         if (user != null) {
-          debugPrint('[SyncManager] Network restored (offline -> online). Triggering automatic sync.');
+          debugPrint(
+              '[SyncManager] Network restored (offline -> online). Triggering automatic sync.');
           unawaited(triggerSync());
         } else {
-          debugPrint('[SyncManager] Network restored but no user authenticated. Skipping automatic sync.');
+          debugPrint(
+              '[SyncManager] Network restored but no user authenticated. Skipping automatic sync.');
         }
       }
     });
@@ -115,7 +123,8 @@ class SyncManager with WidgetsBindingObserver {
   void _handleAppResume() {
     final user = _ref.read(authControllerProvider).user;
     if (user != null) {
-      debugPrint('[SyncManager] App resumed. Triggering non-forced sync (cooldown-guarded).');
+      debugPrint(
+          '[SyncManager] App resumed. Triggering non-forced sync (cooldown-guarded).');
       unawaited(triggerSync(force: false));
     }
   }
@@ -137,7 +146,8 @@ class SyncManager with WidgetsBindingObserver {
     _syncGeneration++;
     _followUpNeeded = false;
     _debounceTimer?.cancel();
-    debugPrint('[SyncManager] In-flight sync cancelled for auth change. Generation bumped to $_syncGeneration');
+    debugPrint(
+        '[SyncManager] In-flight sync cancelled for auth change. Generation bumped to $_syncGeneration');
   }
 
   OfflineOperationQueue get queue => _operationQueue;
@@ -213,7 +223,8 @@ class SyncManager with WidgetsBindingObserver {
       }
 
       // Expired JWT / token (401) is transient and recoverable via session refresh
-      if (error.code == '401' && (msg.contains('jwt expired') || msg.contains('token expired'))) {
+      if (error.code == '401' &&
+          (msg.contains('jwt expired') || msg.contains('token expired'))) {
         return true; // Transient expired token -> session refreshable
       }
       return false;
@@ -248,7 +259,10 @@ class SyncManager with WidgetsBindingObserver {
     final authState = _ref.read(authControllerProvider);
     final isOnline = await _networkMonitor.isConnected;
 
-    if (!isOnline || !SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized || authState.user == null) {
+    if (!isOnline ||
+        !SupabaseConfig.hasActiveSupabase ||
+        !SupabaseConfig.isInitialized ||
+        authState.user == null) {
       return;
     }
 
@@ -262,20 +276,25 @@ class SyncManager with WidgetsBindingObserver {
     for (final op in operations) {
       // In-flight account-switch & generation check: abort immediately if identity changed
       final currentAuth = _ref.read(authControllerProvider);
-      if (_syncGeneration != syncGen || currentAuth.user == null || currentAuth.user!.id != currentUserId) {
-        debugPrint('[SyncManager] Aborting in-flight queue replay: user changed or signed out ($currentUserId -> ${currentAuth.user?.id})');
+      if (_syncGeneration != syncGen ||
+          currentAuth.user == null ||
+          currentAuth.user!.id != currentUserId) {
+        debugPrint(
+            '[SyncManager] Aborting in-flight queue replay: user changed or signed out ($currentUserId -> ${currentAuth.user?.id})');
         return;
       }
 
       // 1. Account Isolation Validation
       if (op.userId != null && op.userId != currentUserId) {
-        debugPrint('[SyncManager] Skipping operation ${op.id} belonging to user ${op.userId} while authenticated as $currentUserId');
+        debugPrint(
+            '[SyncManager] Skipping operation ${op.id} belonging to user ${op.userId} while authenticated as $currentUserId');
         continue;
       }
 
       if (op.userId == null) {
         // Legacy or unassigned operation without known account identity
-        debugPrint('[SyncManager] Quarantining legacy operation ${op.id} without account identity');
+        debugPrint(
+            '[SyncManager] Quarantining legacy operation ${op.id} without account identity');
         await _operationQueue.quarantineOperation(
           op.id,
           reason: 'Unassigned/legacy operation without user ownership',
@@ -290,7 +309,8 @@ class SyncManager with WidgetsBindingObserver {
               op.type == 'playlist_tracks_reorder') &&
           parentPlaylistId != null &&
           failedPlaylistCreations.contains(parentPlaylistId)) {
-        debugPrint('[SyncManager] Quarantining dependent operation ${op.id} because parent playlist creation failed');
+        debugPrint(
+            '[SyncManager] Quarantining dependent operation ${op.id} because parent playlist creation failed');
         await _operationQueue.markDeadLetter(
           op.id,
           error: 'Parent playlist creation failed permanently',
@@ -330,7 +350,8 @@ class SyncManager with WidgetsBindingObserver {
               'user_id': userId,
               'name': payload['name'],
               if (payload['type'] != null) 'type': payload['type'],
-              if (payload['description'] != null) 'description': payload['description'],
+              if (payload['description'] != null)
+                'description': payload['description'],
               if (payload['version'] != null) 'version': payload['version'],
               if (payload['customCoverPath'] != null)
                 'custom_cover_path': payload['customCoverPath'],
@@ -343,8 +364,10 @@ class SyncManager with WidgetsBindingObserver {
             await client.from('playlists').update({
               if (payload['name'] != null) 'name': payload['name'],
               if (payload['type'] != null) 'type': payload['type'],
-              if (payload['description'] != null) 'description': payload['description'],
-              'last_modified': payload['lastModified'] ?? op.timestamp.toIso8601String(),
+              if (payload['description'] != null)
+                'description': payload['description'],
+              'last_modified':
+                  payload['lastModified'] ?? op.timestamp.toIso8601String(),
             }).eq('id', payload['id'] as Object);
             break;
 
@@ -380,7 +403,8 @@ class SyncManager with WidgetsBindingObserver {
               });
               rpcSucceeded = true;
             } catch (e) {
-              debugPrint('[SyncManager] RPC reorder_playlist_tracks fallback to sequential: $e');
+              debugPrint(
+                  '[SyncManager] RPC reorder_playlist_tracks fallback to sequential: $e');
             }
 
             if (!rpcSucceeded) {
@@ -459,8 +483,10 @@ class SyncManager with WidgetsBindingObserver {
           case 'history_add':
             // Generate deterministic UUID for idempotency
             final trackId = payload['id']?.toString() ?? '';
-            final playedAtStr = payload['playedAt']?.toString() ?? op.timestamp.toIso8601String();
-            final deterministicId = const Uuid().v5(Namespace.url.value, 'miee:history:$userId:$trackId:$playedAtStr');
+            final playedAtStr = payload['playedAt']?.toString() ??
+                op.timestamp.toIso8601String();
+            final deterministicId = const Uuid().v5(Namespace.url.value,
+                'miee:history:$userId:$trackId:$playedAtStr');
 
             try {
               await client.from('history').insert({
@@ -483,10 +509,12 @@ class SyncManager with WidgetsBindingObserver {
               final isPrimaryKeyConflict = message.contains('history_pkey') ||
                   details.contains('history_pkey') ||
                   details.contains('key (id)=') ||
-                  (message.contains('duplicate key') && (message.contains('id') || details.contains('(id)')));
+                  (message.contains('duplicate key') &&
+                      (message.contains('id') || details.contains('(id)')));
 
               if (pgEx.code == '23505' && isPrimaryKeyConflict) {
-                debugPrint('[SyncManager] Idempotent history insertion: primary key record $deterministicId already exists on Supabase');
+                debugPrint(
+                    '[SyncManager] Idempotent history insertion: primary key record $deterministicId already exists on Supabase');
               } else {
                 rethrow;
               }
@@ -521,15 +549,19 @@ class SyncManager with WidgetsBindingObserver {
 
         // Verify session validity before committing removal of replayed operation
         final commitAuth = _ref.read(authControllerProvider);
-        if (_syncGeneration != syncGen || commitAuth.user == null || commitAuth.user!.id != currentUserId) {
-          debugPrint('[SyncManager] In-flight replay aborted before commit: session invalidated.');
+        if (_syncGeneration != syncGen ||
+            commitAuth.user == null ||
+            commitAuth.user!.id != currentUserId) {
+          debugPrint(
+              '[SyncManager] In-flight replay aborted before commit: session invalidated.');
           return;
         }
 
         // Remove successfully replayed operation
         await _operationQueue.removeOperation(op.id);
       } catch (e) {
-        debugPrint('Failed to replay offline operation ${op.id} (${op.type}): $e');
+        debugPrint(
+            'Failed to replay offline operation ${op.id} (${op.type}): $e');
         final isTransient = _isTransientError(e);
         final newRetryCount = op.retryCount + 1;
 
@@ -538,15 +570,19 @@ class SyncManager with WidgetsBindingObserver {
         }
 
         // Attempt session refresh if token expired during replay
-        if (e is PostgrestException && (e.code == '401' || e.message.toLowerCase().contains('jwt expired'))) {
+        if (e is PostgrestException &&
+            (e.code == '401' ||
+                e.message.toLowerCase().contains('jwt expired'))) {
           try {
-            debugPrint('[SyncManager] Token expired during replay. Attempting session refresh...');
+            debugPrint(
+                '[SyncManager] Token expired during replay. Attempting session refresh...');
             final refresh = await client.auth.refreshSession();
             if (refresh.session != null) {
               debugPrint('[SyncManager] Session refreshed successfully.');
             }
           } catch (refreshErr) {
-            debugPrint('[SyncManager] Session refresh attempt failed: $refreshErr');
+            debugPrint(
+                '[SyncManager] Session refresh attempt failed: $refreshErr');
           }
         }
 
@@ -555,7 +591,8 @@ class SyncManager with WidgetsBindingObserver {
         // must NOT be quarantined into dead-letter simply because an outage lasted several retries.
         if (!isTransient) {
           // Permanent failure or schema/constraint violation -> move to dead-letter state so it does not block the queue
-          debugPrint('[SyncManager] Moving operation ${op.id} to dead-letter state: $e');
+          debugPrint(
+              '[SyncManager] Moving operation ${op.id} to dead-letter state: $e');
           await _operationQueue.markDeadLetter(
             op.id,
             error: e.toString(),
@@ -588,7 +625,9 @@ class SyncManager with WidgetsBindingObserver {
     }
 
     // 2. Cooldown / debouncing: Skip non-forced runs within minSyncInterval if queue is empty
-    if (!force && _lastSyncTime != null && DateTime.now().difference(_lastSyncTime!) < minSyncInterval) {
+    if (!force &&
+        _lastSyncTime != null &&
+        DateTime.now().difference(_lastSyncTime!) < minSyncInterval) {
       if (_operationQueue.getOperations().isEmpty) {
         return Future.value();
       }
@@ -596,12 +635,17 @@ class SyncManager with WidgetsBindingObserver {
 
     return _runExclusive(() async {
       final didRun = await _performSync(force: force);
-      if (didRun && _followUpNeeded && _operationQueue.getOperations().isNotEmpty) {
+      if (didRun &&
+          _followUpNeeded &&
+          _operationQueue.getOperations().isNotEmpty) {
         _followUpNeeded = false;
         unawaited(triggerSync());
       }
     });
   }
+
+  static String _lastSyncKey(String userId) =>
+      '${PreferenceKeys.lastSyncTimestamp}_$userId';
 
   Future<bool> _performSync({bool force = false}) async {
     final syncGen = _syncGeneration;
@@ -609,7 +653,10 @@ class SyncManager with WidgetsBindingObserver {
     final authState = _ref.read(authControllerProvider);
     final isOnline = await _networkMonitor.isConnected;
 
-    if (!isOnline || !SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized || authState.user == null) {
+    if (!isOnline ||
+        !SupabaseConfig.hasActiveSupabase ||
+        !SupabaseConfig.isInitialized ||
+        authState.user == null) {
       _lastSyncTime = DateTime.now();
       return false;
     }
@@ -618,7 +665,9 @@ class SyncManager with WidgetsBindingObserver {
 
     bool isSessionValid() {
       final currentAuth = _ref.read(authControllerProvider);
-      return _syncGeneration == syncGen && currentAuth.user != null && currentAuth.user!.id == userId;
+      return _syncGeneration == syncGen &&
+          currentAuth.user != null &&
+          currentAuth.user!.id == userId;
     }
 
     syncNotifier.setSyncing();
@@ -631,7 +680,7 @@ class SyncManager with WidgetsBindingObserver {
       Box<dynamic>? prefBox;
       if (Hive.isBoxOpen(HiveBoxes.preferences)) {
         prefBox = Hive.box<dynamic>(HiveBoxes.preferences);
-        final lastSyncStr = prefBox.get(PreferenceKeys.lastSyncTimestamp) as String?;
+        final lastSyncStr = prefBox.get(_lastSyncKey(userId)) as String?;
         if (lastSyncStr != null && !force) {
           lastSync = DateTime.tryParse(lastSyncStr);
         }
@@ -664,11 +713,20 @@ class SyncManager with WidgetsBindingObserver {
 
       // 2. Fetch Remote Updates from Cloud
       // A. Profile & Settings Table
-      final profileRes = await client.from('profiles').select().eq('id', userId).maybeSingle();
+      final profileRes =
+          await client.from('profiles').select().eq('id', userId).maybeSingle();
       if (profileRes != null) {
         final localProfile = _ref.read(profileProvider);
-        final remoteCreated = DateTime.tryParse(profileRes['created_at']?.toString() ?? profileRes['created_date']?.toString() ?? '') ?? localProfile.createdDate;
-        final remoteUpdated = DateTime.tryParse(profileRes['updated_at']?.toString() ?? profileRes['last_opened']?.toString() ?? '') ?? localProfile.lastOpened;
+        final remoteCreated = DateTime.tryParse(
+                profileRes['created_at']?.toString() ??
+                    profileRes['created_date']?.toString() ??
+                    '') ??
+            localProfile.createdDate;
+        final remoteUpdated = DateTime.tryParse(
+                profileRes['updated_at']?.toString() ??
+                    profileRes['last_opened']?.toString() ??
+                    '') ??
+            localProfile.lastOpened;
 
         final remoteAvatarUrl = (profileRes['avatar_url'] as String?)?.trim();
         final remotePicPath =
@@ -684,24 +742,31 @@ class SyncManager with WidgetsBindingObserver {
         );
 
         final remoteProfile = ProfileModel(
-          displayName: profileRes['display_name'] as String? ?? localProfile.displayName,
+          displayName:
+              profileRes['display_name'] as String? ?? localProfile.displayName,
           username: profileRes['username'] as String? ?? localProfile.username,
           profilePicturePath: resolvedRemotePic ??
-              (ProfileImageService.isLocalFilePath(localProfile.profilePicturePath)
+              (ProfileImageService.isLocalFilePath(
+                      localProfile.profilePicturePath)
                   ? null
                   : localProfile.profilePicturePath),
           favoriteGenre: profileRes['favorite_genre'] as String? ?? 'Acoustic',
-          favoriteArtist: profileRes['favorite_artist'] as String? ?? 'Unknown Artist',
+          favoriteArtist:
+              profileRes['favorite_artist'] as String? ?? 'Unknown Artist',
           createdDate: remoteCreated,
           lastOpened: remoteUpdated,
-          playbackSpeed: (profileRes['playback_speed'] as num? ?? 1.0).toDouble(),
-          preferredSource: profileRes['preferred_source'] as String? ?? 'preferLocal',
+          playbackSpeed:
+              (profileRes['playback_speed'] as num? ?? 1.0).toDouble(),
+          preferredSource:
+              profileRes['preferred_source'] as String? ?? 'preferLocal',
           defaultShuffle: profileRes['default_shuffle'] as bool? ?? false,
           defaultRepeat: profileRes['default_repeat'] as String? ?? 'off',
           resumePlayback: profileRes['resume_playback'] as bool? ?? true,
-          backgroundPlayback: profileRes['background_playback'] as bool? ?? true,
+          backgroundPlayback:
+              profileRes['background_playback'] as bool? ?? true,
           mediaNotification: profileRes['media_notification'] as bool? ?? true,
-          lockScreenControls: profileRes['lock_screen_controls'] as bool? ?? true,
+          lockScreenControls:
+              profileRes['lock_screen_controls'] as bool? ?? true,
           gaplessPlayback: profileRes['gapless_playback'] as bool? ?? true,
           crossfade: profileRes['crossfade'] as bool? ?? false,
           lastScanTime: profileRes['last_scan_time'] as String?,
@@ -786,16 +851,19 @@ class SyncManager with WidgetsBindingObserver {
             .eq('user_id', userId)
             .gt('liked_at', lastSync.toIso8601String());
 
-        final List<Track> deltaFavs = (deltaRes as List).map((f) {
-          return Track(
-            id: f['track_id'] as String,
-            title: f['title'] as String,
-            artist: f['artist'] as String,
-            imageUrl: f['image_url'] as String? ?? '',
-            duration: '3:00',
-            filePath: f['file_path'] as String?,
-          );
-        }).where((t) => !pendingDeletedFavIds.contains(t.id)).toList();
+        final List<Track> deltaFavs = (deltaRes as List)
+            .map((f) {
+              return Track(
+                id: f['track_id'] as String,
+                title: f['title'] as String,
+                artist: f['artist'] as String,
+                imageUrl: f['image_url'] as String? ?? '',
+                duration: '3:00',
+                filePath: f['file_path'] as String?,
+              );
+            })
+            .where((t) => !pendingDeletedFavIds.contains(t.id))
+            .toList();
 
         if (!isSessionValid()) return false;
         for (final track in deltaFavs) {
@@ -804,17 +872,21 @@ class SyncManager with WidgetsBindingObserver {
         }
       } else {
         // Full sync: download entire catalog and reconcile
-        final favsRes = await client.from('liked_songs').select().eq('user_id', userId);
-        final List<Track> remoteFavs = (favsRes as List).map((f) {
-          return Track(
-            id: f['track_id'] as String,
-            title: f['title'] as String,
-            artist: f['artist'] as String,
-            imageUrl: f['image_url'] as String? ?? '',
-            duration: '3:00',
-            filePath: f['file_path'] as String?,
-          );
-        }).where((t) => !pendingDeletedFavIds.contains(t.id)).toList();
+        final favsRes =
+            await client.from('liked_songs').select().eq('user_id', userId);
+        final List<Track> remoteFavs = (favsRes as List)
+            .map((f) {
+              return Track(
+                id: f['track_id'] as String,
+                title: f['title'] as String,
+                artist: f['artist'] as String,
+                imageUrl: f['image_url'] as String? ?? '',
+                duration: '3:00',
+                filePath: f['file_path'] as String?,
+              );
+            })
+            .where((t) => !pendingDeletedFavIds.contains(t.id))
+            .toList();
 
         final localFavs = favsBox.values.map((t) => t.toTrack()).toList();
 
@@ -846,7 +918,10 @@ class SyncManager with WidgetsBindingObserver {
       // Fetch member roles for collaborative playlists
       List<dynamic> membersRes = const [];
       try {
-        membersRes = await client.from('playlist_members').select().eq('user_id', userId);
+        membersRes = await client
+            .from('playlist_members')
+            .select()
+            .eq('user_id', userId);
       } catch (e) {
         debugPrint('[SyncManager] Note: playlist_members fetch in sync: $e');
       }
@@ -861,11 +936,15 @@ class SyncManager with WidgetsBindingObserver {
       final localPlaylists = playlistsBox.values.toList();
 
       final List<PlaylistHiveModel> remotePlaylists = (playlistsRes as List)
-          .where((p) => !pendingDeletedPlaylistIds.contains(p['id']?.toString() ?? ''))
+          .where((p) =>
+              !pendingDeletedPlaylistIds.contains(p['id']?.toString() ?? ''))
           .map((p) {
         final pId = p['id'] as String;
         final songs = (playlistTracksRes as List)
-            .where((s) => s['playlist_id'] == pId && !pendingRemovedPlaylistSongs.contains('${pId}_${s['track_id']}'))
+            .where((s) =>
+                s['playlist_id'] == pId &&
+                !pendingRemovedPlaylistSongs
+                    .contains('${pId}_${s['track_id']}'))
             .map((s) => TrackHiveModel(
                   id: s['track_id'] as String,
                   title: s['title'] as String,
@@ -877,12 +956,14 @@ class SyncManager with WidgetsBindingObserver {
             .toList();
 
         final now = DateTime.now();
-        final createdAt = DateTime.tryParse(p['created_at']?.toString() ?? '') ?? now;
-        final lastModified = DateTime.tryParse(p['last_modified']?.toString() ?? '') ?? createdAt;
+        final createdAt =
+            DateTime.tryParse(p['created_at']?.toString() ?? '') ?? now;
+        final lastModified =
+            DateTime.tryParse(p['last_modified']?.toString() ?? '') ??
+                createdAt;
         final pOwnerId = p['user_id'] as String?;
-        final role = pOwnerId == userId
-            ? 'owner'
-            : (rolesByPlaylist[pId] ?? 'viewer');
+        final role =
+            pOwnerId == userId ? 'owner' : (rolesByPlaylist[pId] ?? 'viewer');
 
         return PlaylistHiveModel(
           id: pId,
@@ -899,7 +980,8 @@ class SyncManager with WidgetsBindingObserver {
         );
       }).toList();
 
-      final mergedPlaylists = ConflictResolver.mergeLists<PlaylistHiveModel, String>(
+      final mergedPlaylists =
+          ConflictResolver.mergeLists<PlaylistHiveModel, String>(
         local: localPlaylists,
         remote: remotePlaylists,
         idSelector: (p) => p.id,
@@ -912,7 +994,8 @@ class SyncManager with WidgetsBindingObserver {
             remoteTime: remotePl.lastModified,
           );
           // Resolve playlist songs Conflict
-          final mergedSongs = ConflictResolver.mergeLists<TrackHiveModel, String>(
+          final mergedSongs =
+              ConflictResolver.mergeLists<TrackHiveModel, String>(
             local: localPl.tracks,
             remote: remotePl.tracks,
             idSelector: (s) => s.id,
@@ -955,7 +1038,12 @@ class SyncManager with WidgetsBindingObserver {
       }
 
       // D. Recently Played History
-      final historyRes = await client.from('history').select().eq('user_id', userId).order('played_at', ascending: false).limit(100);
+      final historyRes = await client
+          .from('history')
+          .select()
+          .eq('user_id', userId)
+          .order('played_at', ascending: false)
+          .limit(100);
       final historyBox = Hive.box<HistoryEntry>(HiveBoxes.recentlyPlayed);
       final localHistory = historyBox.values.toList();
 
@@ -969,7 +1057,9 @@ class SyncManager with WidgetsBindingObserver {
             duration: h['duration'] as String? ?? '3:00',
             filePath: h['file_path'] as String?,
           ),
-          playedAt: h['played_at'] != null ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now() : DateTime.now(),
+          playedAt: h['played_at'] != null
+              ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now()
+              : DateTime.now(),
         );
       }).toList();
 
@@ -991,7 +1081,8 @@ class SyncManager with WidgetsBindingObserver {
       }
 
       // E. Most Played counts
-      final mostPlayedRes = await client.from('most_played').select().eq('user_id', userId);
+      final mostPlayedRes =
+          await client.from('most_played').select().eq('user_id', userId);
       final mostPlayedBox = Hive.box<int>(HiveBoxes.mostPlayed);
       final localMostPlayed = mostPlayedBox.toMap();
 
@@ -1021,10 +1112,16 @@ class SyncManager with WidgetsBindingObserver {
       }
 
       // F. Search History
-      final searchRes = await client.from('search_history').select().eq('user_id', userId).order('timestamp', ascending: false).limit(20);
+      final searchRes = await client
+          .from('search_history')
+          .select()
+          .eq('user_id', userId)
+          .order('timestamp', ascending: false)
+          .limit(20);
       final searchBox = Hive.box<String>(HiveBoxes.searchHistory);
       final localSearch = searchBox.values.toList();
-      final List<String> remoteSearch = (searchRes as List).map((s) => s['query'] as String).toList();
+      final List<String> remoteSearch =
+          (searchRes as List).map((s) => s['query'] as String).toList();
 
       final Set<String> mergedSearchSet = {...localSearch, ...remoteSearch};
       if (!isSessionValid()) return false;
@@ -1036,7 +1133,7 @@ class SyncManager with WidgetsBindingObserver {
       final now = DateTime.now();
       _lastSyncTime = now;
       if (prefBox != null) {
-        await prefBox.put(PreferenceKeys.lastSyncTimestamp, now.toIso8601String());
+        await prefBox.put(_lastSyncKey(userId), now.toIso8601String());
       }
       syncNotifier.setSuccess(now);
 
@@ -1047,7 +1144,6 @@ class SyncManager with WidgetsBindingObserver {
       _ref.invalidate(recentlyPlayedProvider);
       _ref.invalidate(searchHistoryProvider);
       return true;
-
     } catch (e, st) {
       debugPrint('[SyncManager] Sync failed: $e\n$st');
       syncNotifier.setError(e.toString());
@@ -1068,7 +1164,10 @@ class SyncManager with WidgetsBindingObserver {
     final authState = _ref.read(authControllerProvider);
     final isOnline = await _networkMonitor.isConnected;
 
-    if (!isOnline || !SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized || authState.user == null) {
+    if (!isOnline ||
+        !SupabaseConfig.hasActiveSupabase ||
+        !SupabaseConfig.isInitialized ||
+        authState.user == null) {
       return;
     }
 
@@ -1077,7 +1176,9 @@ class SyncManager with WidgetsBindingObserver {
 
     bool isSessionValid() {
       final currentAuth = _ref.read(authControllerProvider);
-      return _syncGeneration == syncGen && currentAuth.user != null && currentAuth.user!.id == userId;
+      return _syncGeneration == syncGen &&
+          currentAuth.user != null &&
+          currentAuth.user!.id == userId;
     }
 
     // Collect pending and dead-letter local deletions so restoring remote data
@@ -1100,7 +1201,8 @@ class SyncManager with WidgetsBindingObserver {
         .toSet();
 
     // A. Profile
-    final profileRes = await client.from('profiles').select().eq('id', userId).maybeSingle();
+    final profileRes =
+        await client.from('profiles').select().eq('id', userId).maybeSingle();
     if (profileRes != null) {
       if (!isSessionValid()) return;
       final profileBox = Hive.box<dynamic>(HiveBoxes.profile);
@@ -1109,16 +1211,25 @@ class SyncManager with WidgetsBindingObserver {
         'username': profileRes['username'] as String?,
         'profilePicturePath': profileRes['profile_picture_path'] as String?,
         'favoriteGenre': profileRes['favorite_genre'] as String? ?? 'Acoustic',
-        'favoriteArtist': profileRes['favorite_artist'] as String? ?? 'Unknown Artist',
-        'createdDate': profileRes['created_at']?.toString() ?? profileRes['created_date']?.toString() ?? DateTime.now().toIso8601String(),
-        'lastOpened': profileRes['updated_at']?.toString() ?? profileRes['last_opened']?.toString() ?? DateTime.now().toIso8601String(),
-        'playbackSpeed': (profileRes['playback_speed'] as num? ?? 1.0).toDouble(),
-        'preferredSource': profileRes['preferred_source'] as String? ?? 'preferLocal',
+        'favoriteArtist':
+            profileRes['favorite_artist'] as String? ?? 'Unknown Artist',
+        'createdDate': profileRes['created_at']?.toString() ??
+            profileRes['created_date']?.toString() ??
+            DateTime.now().toIso8601String(),
+        'lastOpened': profileRes['updated_at']?.toString() ??
+            profileRes['last_opened']?.toString() ??
+            DateTime.now().toIso8601String(),
+        'playbackSpeed':
+            (profileRes['playback_speed'] as num? ?? 1.0).toDouble(),
+        'preferredSource':
+            profileRes['preferred_source'] as String? ?? 'preferLocal',
         'defaultShuffle': profileRes['default_shuffle'] as bool? ?? false,
         'defaultRepeat': profileRes['default_repeat'] as String? ?? 'off',
-        'backgroundPlayback': profileRes['background_playback'] as bool? ?? true,
+        'backgroundPlayback':
+            profileRes['background_playback'] as bool? ?? true,
         'mediaNotification': profileRes['media_notification'] as bool? ?? true,
-        'lockScreenControls': profileRes['lock_screen_controls'] as bool? ?? true,
+        'lockScreenControls':
+            profileRes['lock_screen_controls'] as bool? ?? true,
         'gaplessPlayback': profileRes['gapless_playback'] as bool? ?? true,
         'crossfade': profileRes['crossfade'] as bool? ?? false,
         'lastScanTime': profileRes['last_scan_time'] as String?,
@@ -1128,7 +1239,8 @@ class SyncManager with WidgetsBindingObserver {
     }
 
     // B. Favorites (liked_songs)
-    final favsRes = await client.from('liked_songs').select().eq('user_id', userId);
+    final favsRes =
+        await client.from('liked_songs').select().eq('user_id', userId);
     if (!isSessionValid()) return;
     final favsBox = Hive.box<TrackHiveModel>(HiveBoxes.favorites);
     for (final f in favsRes as List) {
@@ -1155,9 +1267,11 @@ class SyncManager with WidgetsBindingObserver {
 
     List<dynamic> membersRes = const [];
     try {
-      membersRes = await client.from('playlist_members').select().eq('user_id', userId);
+      membersRes =
+          await client.from('playlist_members').select().eq('user_id', userId);
     } catch (e) {
-      debugPrint('[SyncManager] Note: playlist_members fetch in downloadRemoteData: $e');
+      debugPrint(
+          '[SyncManager] Note: playlist_members fetch in downloadRemoteData: $e');
     }
     final rolesByPlaylist = <String, String>{};
     for (final m in membersRes) {
@@ -1174,7 +1288,9 @@ class SyncManager with WidgetsBindingObserver {
       final pId = p['id'] as String;
       if (pendingDeletedPlaylistIds.contains(pId)) continue;
       final songs = (playlistTracksRes as List)
-          .where((s) => s['playlist_id'] == pId && !pendingRemovedPlaylistSongs.contains('${pId}_${s['track_id']}'))
+          .where((s) =>
+              s['playlist_id'] == pId &&
+              !pendingRemovedPlaylistSongs.contains('${pId}_${s['track_id']}'))
           .map((s) => TrackHiveModel(
                 id: s['track_id'] as String,
                 title: s['title'] as String,
@@ -1186,17 +1302,19 @@ class SyncManager with WidgetsBindingObserver {
           .toList();
 
       final existingLocal = playlistsBox.get(pId);
-      final durableCoverPath = existingLocal?.customCoverPath?.isNotEmpty == true
-          ? existingLocal!.customCoverPath
-          : p['custom_cover_path'] as String?;
+      final durableCoverPath =
+          existingLocal?.customCoverPath?.isNotEmpty == true
+              ? existingLocal!.customCoverPath
+              : p['custom_cover_path'] as String?;
 
       final now = DateTime.now();
-      final createdAt = DateTime.tryParse(p['created_at']?.toString() ?? '') ?? now;
-      final lastModified = DateTime.tryParse(p['last_modified']?.toString() ?? '') ?? createdAt;
+      final createdAt =
+          DateTime.tryParse(p['created_at']?.toString() ?? '') ?? now;
+      final lastModified =
+          DateTime.tryParse(p['last_modified']?.toString() ?? '') ?? createdAt;
       final pOwnerId = p['user_id'] as String?;
-      final role = pOwnerId == userId
-          ? 'owner'
-          : (rolesByPlaylist[pId] ?? 'viewer');
+      final role =
+          pOwnerId == userId ? 'owner' : (rolesByPlaylist[pId] ?? 'viewer');
 
       final playlist = PlaylistHiveModel(
         id: pId,
@@ -1215,7 +1333,12 @@ class SyncManager with WidgetsBindingObserver {
     }
 
     // D. History
-    final historyRes = await client.from('history').select().eq('user_id', userId).order('played_at', ascending: false).limit(100);
+    final historyRes = await client
+        .from('history')
+        .select()
+        .eq('user_id', userId)
+        .order('played_at', ascending: false)
+        .limit(100);
     if (!isSessionValid()) return;
     final historyBox = Hive.box<HistoryEntry>(HiveBoxes.recentlyPlayed);
     await historyBox.clear();
@@ -1231,13 +1354,16 @@ class SyncManager with WidgetsBindingObserver {
           duration: h['duration'] as String? ?? '3:00',
           filePath: h['file_path'] as String?,
         ),
-        playedAt: h['played_at'] != null ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now() : DateTime.now(),
+        playedAt: h['played_at'] != null
+            ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now()
+            : DateTime.now(),
       );
       await historyBox.put(i, entry);
     }
 
     // E. Most Played
-    final mostPlayedRes = await client.from('most_played').select().eq('user_id', userId);
+    final mostPlayedRes =
+        await client.from('most_played').select().eq('user_id', userId);
     if (!isSessionValid()) return;
     final mostPlayedBox = Hive.box<int>(HiveBoxes.mostPlayed);
     await mostPlayedBox.clear();
@@ -1247,7 +1373,12 @@ class SyncManager with WidgetsBindingObserver {
     }
 
     // F. Search History
-    final searchRes = await client.from('search_history').select().eq('user_id', userId).order('timestamp', ascending: false).limit(20);
+    final searchRes = await client
+        .from('search_history')
+        .select()
+        .eq('user_id', userId)
+        .order('timestamp', ascending: false)
+        .limit(20);
     if (!isSessionValid()) return;
     final searchBox = Hive.box<String>(HiveBoxes.searchHistory);
     await searchBox.clear();
@@ -1261,7 +1392,8 @@ class SyncManager with WidgetsBindingObserver {
     final now = DateTime.now();
     _lastSyncTime = now;
     if (Hive.isBoxOpen(HiveBoxes.preferences)) {
-      await Hive.box<dynamic>(HiveBoxes.preferences).put(PreferenceKeys.lastSyncTimestamp, now.toIso8601String());
+      await Hive.box<dynamic>(HiveBoxes.preferences)
+          .put(_lastSyncKey(userId), now.toIso8601String());
     }
     _ref.read(syncStateProvider.notifier).setSuccess(now);
 
@@ -1270,6 +1402,78 @@ class SyncManager with WidgetsBindingObserver {
     _ref.invalidate(favoritesProvider);
     _ref.invalidate(recentlyPlayedProvider);
     _ref.invalidate(searchHistoryProvider);
+  }
+
+  /// Migrates all guest-owned local data and queued offline operations to [newUserId].
+  Future<void> migrateGuestData(String newUserId) async {
+    await migrateGuestPlaylists(newUserId);
+
+    // Claim guest-era offline operations (userId == null) without touching
+    // operations owned by any other authenticated user.
+    try {
+      final pendingOps = _operationQueue.getOperations();
+      for (final op in pendingOps) {
+        if (op.userId == null) {
+          await _operationQueue.addOperation(op.copyWith(userId: newUserId));
+        }
+      }
+    } catch (e) {
+      debugPrint('SyncManager: Failed to migrate guest offline operations: $e');
+    }
+
+    // Migrate guest favourite artists saved locally under 'user_profile_guest'.
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.profile)) {
+        final profileBox = Hive.box<dynamic>(HiveBoxes.profile);
+        final rawGuest = profileBox.get('user_profile_guest');
+        if (rawGuest is Map) {
+          final guestProfile =
+              UserProfile.fromMap('guest', Map<String, dynamic>.from(rawGuest));
+          if (guestProfile.selectedArtists.isNotEmpty ||
+              guestProfile.selectedArtistIds.isNotEmpty) {
+            final repo = _ref.read(userProfileRepositoryProvider);
+            final existing = await repo.getUserProfile(newUserId);
+            final mergedIds = <String>{
+              ...?existing?.selectedArtistIds,
+              ...guestProfile.selectedArtistIds,
+            }.toList();
+            final seenArtistNames = <String>{};
+            final mergedArtists = <ArtistSummary>[];
+            for (final a in [
+              ...?existing?.selectedArtists,
+              ...guestProfile.selectedArtists,
+            ]) {
+              if (seenArtistNames.add(a.name.toLowerCase())) {
+                mergedArtists.add(a);
+              }
+            }
+            final base = existing ??
+                UserProfile.initial(
+                  uid: newUserId,
+                  email: _ref.read(authControllerProvider).user?.email ?? '',
+                  displayName: _ref
+                          .read(authControllerProvider)
+                          .user
+                          ?.userMetadata?['display_name'] as String? ??
+                      'Miee Listener',
+                );
+            final updated = base.copyWith(
+              selectedArtistIds: mergedIds,
+              selectedArtists: mergedArtists,
+              onboardingCompleted: true,
+              updatedAt: DateTime.now(),
+            );
+            await repo.saveUserProfile(updated);
+            _ref
+                .read(userProfileNotifierProvider.notifier)
+                .updateProfileLocally(updated);
+          }
+          await profileBox.delete('user_profile_guest');
+        }
+      }
+    } catch (e) {
+      debugPrint('SyncManager: Failed to migrate guest favourite artists: $e');
+    }
   }
 
   /// Migrates local guest playlists to the authenticated user account and queues them for cloud sync.
@@ -1283,7 +1487,8 @@ class SyncManager with WidgetsBindingObserver {
       }).toList();
 
       if (guestPlaylists.isEmpty) return;
-      debugPrint('[SyncManager] Migrating ${guestPlaylists.length} guest playlists to user $newUserId');
+      debugPrint(
+          '[SyncManager] Migrating ${guestPlaylists.length} guest playlists to user $newUserId');
 
       for (final p in guestPlaylists) {
         p.ownerId = newUserId;
@@ -1322,7 +1527,8 @@ class SyncManager with WidgetsBindingObserver {
                 'imageUrl': t.imageUrl,
                 'duration': t.duration,
                 'filePath': t.filePath,
-                'isYoutube': t.filePath == null || t.filePath!.startsWith('http'),
+                'isYoutube':
+                    t.filePath == null || t.filePath!.startsWith('http'),
               },
             },
             timestamp: now,
@@ -1348,11 +1554,15 @@ class SyncManager with WidgetsBindingObserver {
     try {
       final client = Supabase.instance.client;
       final expiresAt = DateTime.now().add(expiry).toUtc().toIso8601String();
-      final res = await client.from('playlist_invitations').insert({
-        'playlist_id': playlistId,
-        'role': role,
-        'expires_at': expiresAt,
-      }).select('token').single();
+      final res = await client
+          .from('playlist_invitations')
+          .insert({
+            'playlist_id': playlistId,
+            'role': role,
+            'expires_at': expiresAt,
+          })
+          .select('token')
+          .single();
       return res['token'] as String?;
     } catch (e) {
       debugPrint('[SyncManager] createPlaylistInvitation error: $e');
@@ -1367,7 +1577,8 @@ class SyncManager with WidgetsBindingObserver {
     }
     try {
       final client = Supabase.instance.client;
-      final res = await client.rpc<dynamic>('accept_playlist_invitation', params: {
+      final res =
+          await client.rpc<dynamic>('accept_playlist_invitation', params: {
         'p_token': token.trim(),
       });
       // Force a sync pass to immediately pull down the joined playlist
@@ -1380,7 +1591,8 @@ class SyncManager with WidgetsBindingObserver {
   }
 
   /// Fetches members and their roles for [playlistId] from Supabase.
-  Future<List<Map<String, dynamic>>> fetchPlaylistMembers(String playlistId) async {
+  Future<List<Map<String, dynamic>>> fetchPlaylistMembers(
+      String playlistId) async {
     if (!SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized) {
       return const [];
     }
@@ -1388,7 +1600,8 @@ class SyncManager with WidgetsBindingObserver {
       final client = Supabase.instance.client;
       final res = await client
           .from('playlist_members')
-          .select('user_id, role, joined_at, profiles(display_name, username, profile_picture_path)')
+          .select(
+              'user_id, role, joined_at, profiles(display_name, username, profile_picture_path)')
           .eq('playlist_id', playlistId);
       return List<Map<String, dynamic>>.from(res as List);
     } catch (e) {

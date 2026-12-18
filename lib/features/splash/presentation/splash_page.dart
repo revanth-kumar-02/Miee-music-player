@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/sync/sync_manager.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../welcome/presentation/welcome_page.dart';
-
 
 /// Splash screen that handles branding visualization and triggers background cloud sync.
 class SplashPage extends ConsumerStatefulWidget {
@@ -21,11 +21,13 @@ class _SplashPageState extends ConsumerState<SplashPage> {
   void initState() {
     super.initState();
     debugPrint('STARTUP: SplashPage.initState() entered');
-    
+
     // Trigger offline-first background cloud synchronization
     WidgetsBinding.instance.addPostFrameCallback((_) {
       debugPrint('STARTUP: SplashPage post-frame callback fired');
-      // ref.read(syncManagerProvider).triggerSync();
+      if (ref.read(currentAuthUserProvider) != null) {
+        ref.read(syncManagerProvider).triggerSync();
+      }
     });
 
     // Navigate after splash delay based on session and welcome status.
@@ -94,4 +96,3 @@ class _SplashPageState extends ConsumerState<SplashPage> {
     );
   }
 }
-
