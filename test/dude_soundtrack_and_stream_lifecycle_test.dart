@@ -34,6 +34,12 @@ class _StubYouTubeRepo extends YouTubeRepository {
   List<OnlinePlaylist> playlistSearchResults = const [];
   Map<String, List<YouTubeVideo>> playlistVideos = {};
   int playlistFetchCalls = 0;
+  int playlistSearchCalls = 0;
+  CancelToken? lastPlaylistSearchCancelToken;
+  CancelToken? lastPlaylistVideosCancelToken;
+  Completer<List<OnlinePlaylist>>? pendingPlaylistSearch;
+  Completer<List<YouTubeVideo>>? pendingPlaylistVideos;
+  Completer<void>? playlistVideoStarted;
 
   @override
   Future<List<YouTubeVideo>> search(
@@ -50,14 +56,22 @@ class _StubYouTubeRepo extends YouTubeRepository {
 
   @override
   Future<List<OnlinePlaylist>> searchPlaylists(String query,
-      {int limit = 10}) async {
+      {int limit = 10, CancelToken? cancelToken}) async {
+    playlistSearchCalls++;
+    lastPlaylistSearchCancelToken = cancelToken;
+    if (pendingPlaylistSearch != null) return pendingPlaylistSearch!.future;
     return playlistSearchResults;
   }
 
   @override
   Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId,
-      {int limit = 50}) async {
+      {int limit = 50, CancelToken? cancelToken}) async {
     playlistFetchCalls++;
+    lastPlaylistVideosCancelToken = cancelToken;
+    if (playlistVideoStarted != null && !playlistVideoStarted!.isCompleted) {
+      playlistVideoStarted!.complete();
+    }
+    if (pendingPlaylistVideos != null) return pendingPlaylistVideos!.future;
     return playlistVideos[playlistId] ?? const [];
   }
 }
@@ -653,6 +667,117 @@ void main() {
       final results = await repo.searchYouTube('Dude Tamil songs');
       expect(results.length, equals(5));
       expect(ytRepo.playlistFetchCalls, equals(0));
+    });
+
+    test('keeps direct YouTube tracks first and omits playlist duplicates',
+        () async {
+      ytRepo.searchResponses['Dude title song'] = [
+        _cleanedYt(
+          id: 'direct_oorum',
+          rawTitle: 'Oorum Blood | Dude | Sai Abhyankkar',
+          rawChannel: 'Sai Abhyankkar',
+          duration: '4:29',
+          views: '287M views',
+        ),
+      ];
+      ytRepo.playlistSearchResults = const [
+        OnlinePlaylist(
+          id: 'PL_dude_theme',
+          title: 'Dude TAMIL OST',
+          author: 'Music Fan',
+          trackCount: 12,
+          thumbnailUrl: '',
+        ),
+      ];
+      ytRepo.playlistVideos['PL_dude_theme'] = [
+        _cleanedYt(
+          id: 'playlist_oorum_duplicate',
+          rawTitle: 'Oorum Blood | Dude | Sai Abhyankkar',
+          rawChannel: 'Sai Abhyankkar',
+          duration: '4:29',
+          views: '1M views',
+        ),
+        _cleanedYt(
+          id: 'playlist_other_track',
+          rawTitle: "Please don't forget me",
+          rawChannel: 'Sai Abhyankkar',
+          duration: '1:12',
+          views: '5.6M views',
+        ),
+      ];
+
+      final results = await repo.searchYouTube('Dude title song');
+
+      expect(results, isNotEmpty);
+      expect(results.first.id, 'direct_oorum');
+      expect(
+          results.map((video) => video.id), contains('playlist_other_track'));
+      expect(
+        results.map((video) => video.id),
+        isNot(contains('playlist_oorum_duplicate')),
+      );
+    });
+
+    test('forwards caller cancellation through playlist search and retrieval',
+        () async {
+      ytRepo.playlistSearchResults = const [
+        OnlinePlaylist(
+          id: 'PL_cancel_test',
+          title: 'Dude TAMIL OST',
+          author: 'Music Fan',
+          trackCount: 12,
+          thumbnailUrl: '',
+        ),
+      ];
+      ytRepo.playlistVideoStarted = Completer<void>();
+      ytRepo.pendingPlaylistVideos = Completer<List<YouTubeVideo>>();
+      final token = CancelToken();
+
+      final search = repo.searchYouTube(
+        'Dude title song',
+        cancelToken: token,
+      );
+      await ytRepo.playlistVideoStarted!.future;
+      expect(ytRepo.lastPlaylistSearchCancelToken, isNotNull);
+      expect(ytRepo.lastPlaylistVideosCancelToken, isNotNull);
+
+      token.cancel('superseded');
+      await Future<void>.delayed(Duration.zero);
+      expect(ytRepo.lastPlaylistSearchCancelToken!.isCancelled, isTrue);
+      expect(ytRepo.lastPlaylistVideosCancelToken!.isCancelled, isTrue);
+      ytRepo.pendingPlaylistVideos!.complete([
+        _cleanedYt(
+          id: 'late_playlist_result',
+          rawTitle: 'Oorum Blood | Dude | Sai Abhyankkar',
+          rawChannel: 'Sai Abhyankkar',
+          duration: '4:29',
+          views: '1M views',
+        ),
+      ]);
+
+      expect(await search, isEmpty);
+      expect(repo.isCached('Dude title song'), isFalse);
+    });
+
+    test('coalesces identical playlist searches and isolates waiter cancel',
+        () async {
+      ytRepo.pendingPlaylistSearch = Completer<List<OnlinePlaylist>>();
+      final firstToken = CancelToken();
+      final secondToken = CancelToken();
+      final first = repo.searchPlaylists('Dude OST', cancelToken: firstToken);
+      final second = repo.searchPlaylists('Dude OST', cancelToken: secondToken);
+      final secondCancellation = expectLater(
+        second,
+        throwsA(isA<DioException>()),
+      );
+
+      secondToken.cancel('second caller cancelled');
+      await secondCancellation;
+      expect(ytRepo.playlistSearchCalls, 1);
+      expect(firstToken.isCancelled, isFalse);
+
+      ytRepo.pendingPlaylistSearch!.complete(const []);
+      expect(await first, isEmpty);
     });
   });
 

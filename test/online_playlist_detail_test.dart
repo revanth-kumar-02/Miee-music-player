@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +11,8 @@ import 'package:Miee/core/audio/providers.dart';
 import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 
-class MockPlayerController extends StateNotifier<PlaybackState> implements PlayerController {
+class MockPlayerController extends StateNotifier<PlaybackState>
+    implements PlayerController {
   MockPlayerController() : super(PlaybackState.initial());
 
   @override
@@ -23,7 +25,8 @@ class MockYouTubeRepository extends YouTubeRepository {
   MockYouTubeRepository({this.playlistVideos = const []});
 
   @override
-  Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId, {int limit = 50}) async {
+  Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId,
+      {int limit = 50, CancelToken? cancelToken}) async {
     return playlistVideos;
   }
 }
@@ -64,14 +67,17 @@ void main() {
     ),
   ];
 
-  testWidgets('OnlinePlaylistDetailPage renders playlist header and tracks accurately', (tester) async {
+  testWidgets(
+      'OnlinePlaylistDetailPage renders playlist header and tracks accurately',
+      (tester) async {
     final mockRepo = MockYouTubeRepository(playlistVideos: sampleVideos);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           youtubeRepositoryProvider.overrideWithValue(mockRepo),
-          playerControllerProvider.overrideWith((ref) => MockPlayerController()),
+          playerControllerProvider
+              .overrideWith((ref) => MockPlayerController()),
         ],
         child: const MaterialApp(
           home: OnlinePlaylistDetailPage(

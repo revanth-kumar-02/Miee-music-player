@@ -158,6 +158,7 @@ class ItunesMetadataService {
       return (cancelToken?.isCancelled ?? false) ? const [] : results;
     } finally {
       if (identical(_inFlightSongSearches[cacheKey], future)) {
+        // ignore: unawaited_futures
         _inFlightSongSearches.remove(cacheKey);
       }
     }
@@ -331,6 +332,7 @@ class ItunesMetadataService {
             '[ItunesMetadataService] searchArtists error for "$cleanTerm": $e');
         return const <ArtistModel>[];
       } finally {
+        // ignore: unawaited_futures
         _inFlightArtistSearches.remove(cacheKey);
       }
     }();
@@ -438,6 +440,7 @@ class ItunesMetadataService {
             '[ItunesMetadataService] searchAlbums error for "$cleanTerm": $e');
         return const <ArtistAlbum>[];
       } finally {
+        // ignore: unawaited_futures
         _inFlightAlbumSearches.remove(cacheKey);
       }
     }();

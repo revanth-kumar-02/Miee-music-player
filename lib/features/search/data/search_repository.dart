@@ -1,5 +1,6 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show TimeoutException, unawaited;
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive/hive.dart';
 import '../../../core/storage/hive_boxes.dart';
 import '../domain/search_deduplicator.dart';
@@ -34,6 +35,9 @@ class _CachedSearchResults {
 /// Central search repository orchestrating local fuzzy matches, music-first discovery,
 /// online artist discovery, suggestions, and persistent search history in Hive.
 class SearchRepository {
+  static const Duration _playlistSearchBudget = Duration(milliseconds: 1500);
+  static const Duration _playlistVideosBudget = Duration(milliseconds: 2300);
+  static const Duration _playlistExpansionBudget = Duration(seconds: 4);
   final LocalSearchService localSearch;
   final YouTubeRepository youtubeRepository;
   final ArtistRepository artistRepository;
@@ -65,6 +69,7 @@ class SearchRepository {
   final Map<String, CancelToken?> _inFlightAlbumCancelTokens = {};
   final Map<String, Future<List<OnlinePlaylist>>> _inFlightPlaylistSearches =
       {};
+  final Map<String, CancelToken?> _inFlightPlaylistSearchCancelTokens = {};
 
   SearchRepository({
     LocalSearchService? localSearch,
@@ -211,6 +216,7 @@ class SearchRepository {
       return existing;
     }
     return existing.copyWith(
+      channelTitle: existing.channelTitle,
       albumName: nextAlbum,
       highResArtworkUrl: nextArtwork,
       canonicalArtist: nextArtist,
@@ -701,6 +707,7 @@ class SearchRepository {
 
       // Safe playlist fallback for movie/soundtrack/collection queries when
       // direct iTunes + YouTube search yielded fewer than 5 verified tracks.
+      final directCandidateCount = candidatePool.length;
       if (!isDescriptive &&
           candidatePool.length < 5 &&
           _isPlaylistExpansionEligible(clean, isCollectionOrMovie) &&
@@ -718,7 +725,7 @@ class SearchRepository {
         // Pick canonicalArtist ONLY from explicit targetedArtist or a prominent/curated
         // full-coverage artist (never lock an obscure cover act as canonicalArtist).
         YouTubeVideo? fullMatchCandidate;
-        for (final c in candidatePool) {
+        for (final c in candidatePool.take(directCandidateCount)) {
           if (!QueryRelevanceEvaluator.hasFullQueryCoverage(c, query: clean)) {
             continue;
           }
@@ -749,12 +756,20 @@ class SearchRepository {
 
         // Rank using CanonicalMusicRanker: prioritizes canonical studio recordings,
         // elevates prominent performing artists, and heavily penalizes unrequested tribute/cover acts
-        final rankedRecordings = CanonicalMusicRanker.rankVideos(
-          candidatePool,
-          query: clean,
-          canonicalArtist: canonicalArtist,
-          prominentArtists: artists,
-        );
+        final rankedRecordings = <YouTubeVideo>[
+          ...CanonicalMusicRanker.rankVideos(
+            candidatePool.take(directCandidateCount).toList(),
+            query: clean,
+            canonicalArtist: canonicalArtist,
+            prominentArtists: artists,
+          ),
+          ...CanonicalMusicRanker.rankVideos(
+            candidatePool.skip(directCandidateCount).toList(),
+            query: clean,
+            canonicalArtist: canonicalArtist,
+            prominentArtists: artists,
+          ),
+        ];
 
         // Launch non-blocking background cover art resolution from Cover Art Archive
         if (!(cancelToken?.isCancelled ?? false)) {
@@ -787,6 +802,7 @@ class SearchRepository {
             ).accepted)
         .toList();
 
+    final directVideoCount = validYt.length;
     if (!isDescriptive &&
         validYt.length < 5 &&
         _isPlaylistExpansionEligible(clean, isCollectionOrMovie) &&
@@ -802,12 +818,20 @@ class SearchRepository {
 
     if (validYt.isNotEmpty) {
       final ranked = _filterToRealSongs(
-        CanonicalMusicRanker.rankVideos(
-          validYt,
-          query: clean,
-          canonicalArtist: targetedArtist,
-          prominentArtists: artists,
-        ),
+        [
+          ...CanonicalMusicRanker.rankVideos(
+            validYt.take(directVideoCount).toList(),
+            query: clean,
+            canonicalArtist: targetedArtist,
+            prominentArtists: artists,
+          ),
+          ...CanonicalMusicRanker.rankVideos(
+            validYt.skip(directVideoCount).toList(),
+            query: clean,
+            canonicalArtist: targetedArtist,
+            prominentArtists: artists,
+          ),
+        ],
         query: clean,
         prominentArtists: artists,
         preferredLanguages: preferredLanguages,
@@ -1022,14 +1046,39 @@ class SearchRepository {
     return false;
   }
 
-  bool _isPlaylistExpansionEligible(String query, bool isCollectionOrMovie) {
-    final lower = query.toLowerCase();
-    return isCollectionOrMovie ||
-        lower.contains('soundtrack') ||
-        lower.contains('ost') ||
-        lower.contains('bgm') ||
-        lower.contains('title song') ||
-        lower.contains('title track');
+  bool _isPlaylistExpansionEligible(String query, bool isCollectionOrMovie) =>
+      isPlaylistExpansionEligibleForQuery(query,
+          isCollectionOrMovie: isCollectionOrMovie);
+
+  @visibleForTesting
+  static bool isPlaylistExpansionEligibleForQuery(
+    String query, {
+    bool? isCollectionOrMovie,
+  }) {
+    final lower = query.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (lower.isEmpty) return false;
+    if (isCollectionOrMovie ??
+        QueryRelevanceEvaluator.isCollectionQuery(lower)) {
+      return true;
+    }
+
+    final words = lower.split(' ');
+    final explicitSoundtrackCue = words.any(
+      (word) => const {'soundtrack', 'ost', 'bgm'}.contains(word),
+    );
+    final titleCue =
+        RegExp(r'\b(?:title\s+(?:song|track)|theme\s+song)\b').hasMatch(lower);
+    if (explicitSoundtrackCue || titleCue) return true;
+
+    // Theme intent needs a contextual phrase; a bare franchise or character
+    // name remains an ordinary song search. Cap phrase length to avoid broad
+    // natural-language searches triggering playlist expansion.
+    if (words.length > 6 ||
+        words.any((word) => const {'emotional', 'tribute'}.contains(word))) {
+      return false;
+    }
+    if (words.last == 'theme' && words.length >= 2) return true;
+    return RegExp(r'\b(?:film|movie|original)\s+score\b').hasMatch(lower);
   }
 
   /// Safely expands up to 2 high-confidence movie/soundtrack playlists when direct
@@ -1041,14 +1090,49 @@ class SearchRepository {
     String? targetedArtist,
     CancelToken? cancelToken,
   }) async {
+    final expansionToken = _childCancelToken(cancelToken);
+    try {
+      return await _expandSoundtrackPlaylistsInternal(
+        query: query,
+        existingCandidates: existingCandidates,
+        targetedArtist: targetedArtist,
+        cancelToken: expansionToken,
+      ).timeout(
+        _playlistExpansionBudget,
+        onTimeout: () {
+          if (!expansionToken.isCancelled) {
+            expansionToken.cancel('Playlist expansion deadline expired');
+          }
+          return <YouTubeVideo>[];
+        },
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<YouTubeVideo>> _expandSoundtrackPlaylistsInternal({
+    required String query,
+    required List<YouTubeVideo> existingCandidates,
+    String? targetedArtist,
+    CancelToken? cancelToken,
+  }) async {
     if (cancelToken?.isCancelled ?? false) return const [];
 
     List<OnlinePlaylist> playlists;
+    final playlistSearchToken = _childCancelToken(cancelToken);
     try {
-      playlists =
-          await searchPlaylists(query, cancelToken: cancelToken).timeout(
-        const Duration(milliseconds: 2200),
-        onTimeout: () => <OnlinePlaylist>[],
+      playlists = await searchPlaylists(
+        query,
+        cancelToken: playlistSearchToken,
+      ).timeout(
+        _playlistSearchBudget,
+        onTimeout: () {
+          if (!playlistSearchToken.isCancelled) {
+            playlistSearchToken.cancel('Playlist search budget expired');
+          }
+          return <OnlinePlaylist>[];
+        },
       );
     } catch (_) {
       return const [];
@@ -1074,9 +1158,11 @@ class SearchRepository {
       caseSensitive: false,
     );
 
+    final seenPlaylistIds = <String>{};
     final candidatePlaylists = playlists
         .where((pl) {
           if (pl.id.isEmpty || pl.trackCount < 2) return false;
+          if (!seenPlaylistIds.add(pl.id)) return false;
           final plTitle = pl.title.toLowerCase();
           if (coreTokens.isNotEmpty &&
               !coreTokens.every((t) => RegExp(
@@ -1100,17 +1186,24 @@ class SearchRepository {
     }
 
     // Fetch up to 2 playlists in parallel (bounded concurrency)
-    final fetchedLists = await Future.wait(
-      candidatePlaylists.map(
-        (pl) => youtubeRepository
-            .getPlaylistVideos(pl.id, limit: 12)
-            .timeout(
-              const Duration(milliseconds: 2500),
-              onTimeout: () => <YouTubeVideo>[],
-            )
-            .catchError((_) => <YouTubeVideo>[]),
-      ),
-    );
+    final fetchedLists = await Future.wait(candidatePlaylists.map((pl) {
+      final playlistVideosToken = _childCancelToken(cancelToken);
+      return youtubeRepository
+          .getPlaylistVideos(
+        pl.id,
+        limit: 12,
+        cancelToken: playlistVideosToken,
+      )
+          .timeout(
+        _playlistVideosBudget,
+        onTimeout: () {
+          if (!playlistVideosToken.isCancelled) {
+            playlistVideosToken.cancel('Playlist video budget expired');
+          }
+          return <YouTubeVideo>[];
+        },
+      ).catchError((_) => <YouTubeVideo>[]);
+    }));
     if (cancelToken?.isCancelled ?? false) return const [];
 
     final intent = QueryIntent.fromQuery(query);
@@ -1854,31 +1947,67 @@ class SearchRepository {
       return cached.data;
     }
 
-    if (_inFlightPlaylistSearches.containsKey(cacheKey)) {
-      return await _inFlightPlaylistSearches[cacheKey]!;
+    final existingFuture = _inFlightPlaylistSearches[cacheKey];
+    final existingToken = _inFlightPlaylistSearchCancelTokens[cacheKey];
+    if (existingFuture != null && !(existingToken?.isCancelled ?? false)) {
+      if (cancelToken == null) return await existingFuture;
+      return await Future.any([
+        existingFuture,
+        cancelToken.whenCancel
+            .then<List<OnlinePlaylist>>((error) => throw error),
+      ]);
     }
 
+    final requestToken = _childCancelToken(cancelToken);
     final future = youtubeRepository
-        .searchPlaylists(cleanQuery)
+        .searchPlaylists(
+          cleanQuery,
+          cancelToken: requestToken,
+        )
         .then(
           (items) => MusicResultClassifier.filterAndRankMusicPlaylists(
             items,
             query: cleanQuery,
           ),
-        )
-        .catchError((_) => <OnlinePlaylist>[]);
+        );
     _inFlightPlaylistSearches[cacheKey] = future;
+    _inFlightPlaylistSearchCancelTokens[cacheKey] = requestToken;
     try {
-      final results = await future;
-      if (results.isNotEmpty) {
+      final results = await future.timeout(
+        _playlistSearchBudget,
+        onTimeout: () {
+          if (!requestToken.isCancelled) {
+            requestToken.cancel('SearchRepository playlist deadline expired');
+          }
+          throw TimeoutException('Playlist search timed out');
+        },
+      );
+      if (requestToken.isCancelled) {
+        throw requestToken.cancelError ??
+            DioException.requestCancelled(
+              requestOptions: RequestOptions(path: '/playlist/search'),
+              reason: 'Playlist search cancelled',
+            );
+      }
+      if (results.isNotEmpty && !requestToken.isCancelled) {
         if (_playlistSearchCache.length >= _maxCacheEntries) {
           _playlistSearchCache.remove(_playlistSearchCache.keys.first);
         }
         _playlistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
       }
       return results;
+    } catch (error) {
+      if (error is TimeoutException) rethrow;
+      if (requestToken.isCancelled) {
+        throw requestToken.cancelError ?? error;
+      }
+      return const [];
     } finally {
-      _inFlightPlaylistSearches.remove(cacheKey);
+      if (identical(_inFlightPlaylistSearches[cacheKey], future)) {
+        // ignore: unawaited_futures
+        _inFlightPlaylistSearches.remove(cacheKey);
+        _inFlightPlaylistSearchCancelTokens.remove(cacheKey);
+      }
     }
   }
 

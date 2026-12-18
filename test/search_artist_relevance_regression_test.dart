@@ -48,7 +48,7 @@ class _StubYouTubeRepo extends YouTubeRepository {
 
   @override
   Future<List<OnlinePlaylist>> searchPlaylists(String query,
-          {int limit = 10}) async =>
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 }
 

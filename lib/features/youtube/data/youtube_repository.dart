@@ -42,7 +42,17 @@ class YouTubeRepository {
   final Map<String, List<ArtistModel>> _artistSearchCache = {};
   final Map<String, List<OnlinePlaylist>> _playlistSearchCache = {};
   final Map<String, List<YouTubeVideo>> _playlistVideosCache = {};
+  final Map<String, Future<List<YouTubeVideo>>> _inFlightPlaylistVideoFetches =
+      {};
+  final Map<String, CancelToken?> _inFlightPlaylistVideoCancelTokens = {};
   static const int _maxCacheSize = 50;
+  int _activePlaylistExplodeOperations = 0;
+  static const int _maxActivePlaylistExplodeOperations = 2;
+  final Duration _playlistSearchTimeout;
+  final Duration _playlistVideosTimeout;
+  final Dio Function() _playlistDioFactory;
+  final Future<List<OnlinePlaylist>> Function(String query)?
+      _playlistSearchOverride;
 
   /// Circuit breaker state for structural YoutubeExplode InnerTube parse failures
   /// (e.g. NoSuchMethodError: getT) and redirect/anti-abuse blocks (`google_abuse`,
@@ -88,13 +98,48 @@ class YouTubeRepository {
     DateTime Function()? now,
     Future<List<YouTubeVideo>> Function(String query, {int page})?
         explodeSearchOverride,
+    Dio Function()? playlistDioFactory,
+    Duration playlistSearchTimeout = const Duration(milliseconds: 1800),
+    Duration playlistVideosTimeout = const Duration(milliseconds: 2300),
+    Future<List<OnlinePlaylist>> Function(String query)? playlistSearchOverride,
   })  : _dataSource = dataSource ?? YouTubeDataSource(),
         _webDiscoverySource = webDiscoverySource ?? WebMusicDiscoverySource(),
         _now = now ?? DateTime.now,
         _searchTimeout = searchTimeout,
         _explodeAttemptTimeout = explodeAttemptTimeout,
         _webFallbackTimeout = webFallbackTimeout,
-        _explodeSearchOverride = explodeSearchOverride;
+        _explodeSearchOverride = explodeSearchOverride,
+        _playlistDioFactory = playlistDioFactory ?? _createPlaylistDio,
+        _playlistSearchTimeout = playlistSearchTimeout,
+        _playlistVideosTimeout = playlistVideosTimeout,
+        _playlistSearchOverride = playlistSearchOverride;
+
+  static Dio _createPlaylistDio() => Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 2),
+          receiveTimeout: const Duration(seconds: 2),
+        ),
+      );
+
+  static void _throwIfPlaylistCancelled(CancelToken? cancelToken) {
+    if (cancelToken?.isCancelled ?? false) {
+      throw cancelToken!.cancelError ??
+          DioException.requestCancelled(
+            requestOptions: RequestOptions(path: '/playlist'),
+            reason: 'Playlist request cancelled',
+          );
+    }
+  }
+
+  static CancelToken _playlistChildToken(CancelToken? parent) {
+    final child = CancelToken();
+    if (parent != null) {
+      unawaited(parent.whenCancel.then((error) {
+        if (!child.isCancelled) child.cancel(error);
+      }));
+    }
+    return child;
+  }
 
   /// Searches for music tracks matching [query].
   ///
@@ -192,6 +237,7 @@ class YouTubeRepository {
         requestToken.cancel('YouTube search finished');
       }
       if (identical(_inFlightSearches[cacheKey], future)) {
+        // ignore: unawaited_futures
         _inFlightSearches.remove(cacheKey);
         _inFlightCancelTokens.remove(cacheKey);
         if (_searchGenerations[cacheKey] == generation) {
@@ -540,8 +586,9 @@ class YouTubeRepository {
     // 3. Filter out the seed track, duplicate uploads, and any different artists' tracks merely sharing the title
     final filtered = candidateTracks.where((track) {
       if (track.id == seedVideo.id) return false;
-      if (SearchDeduplicator.isSameCanonicalSong(track, seedVideo))
+      if (SearchDeduplicator.isSameCanonicalSong(track, seedVideo)) {
         return false;
+      }
       if (!MusicResultClassifier.isValidMusicTrack(track)) return false;
 
       // Do NOT add different artists' tracks merely because they share the selected track's title
@@ -996,12 +1043,19 @@ class YouTubeRepository {
       if (channelLower.contains('vevo')) score += 90;
       if (channelLower.contains('official')) score += 50;
 
-      if (titleLower.contains('official audio')) score += 80;
+      if (titleLower.contains('official audio')) {
+        score += 80;
+      }
       if (titleLower.contains('official music video') ||
-          titleLower.contains('official video')) score += 75;
-      if (titleLower.contains('music video') || titleLower.contains('mv'))
+          titleLower.contains('official video')) {
+        score += 75;
+      }
+      if (titleLower.contains('music video') || titleLower.contains('mv')) {
         score += 40;
-      if (titleLower.contains('audio')) score += 30;
+      }
+      if (titleLower.contains('audio')) {
+        score += 30;
+      }
 
       return score;
     }
@@ -1241,62 +1295,107 @@ class YouTubeRepository {
   }
 
   /// Searches for playlists matching [query].
-  Future<List<OnlinePlaylist>> searchPlaylists(String query) async {
+  ///
+  /// YoutubeExplode does not expose transport cancellation. Caller cancellation
+  /// stops waiting and suppresses caching; unresolved operations remain bounded.
+  Future<List<OnlinePlaylist>> searchPlaylists(
+    String query, {
+    CancelToken? cancelToken,
+  }) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return const [];
+    _throwIfPlaylistCancelled(cancelToken);
 
     final cacheKey = cleanQuery.toLowerCase();
     if (_playlistSearchCache.containsKey(cacheKey)) {
       return _playlistSearchCache[cacheKey]!;
     }
 
-    final playlists = <OnlinePlaylist>[];
-
-    if (!kIsWeb && !isExplodeCircuitOpen) {
-      try {
-        final searchResults = await _yt.search.searchContent(
-          cleanQuery,
-          filter: yte.TypeFilters.playlist,
-        );
-
-        for (final item in searchResults) {
-          if (item is yte.SearchPlaylist) {
-            String thumb = '';
-            if (item.thumbnails.isNotEmpty) {
-              thumb = item.thumbnails.last.url.toString();
-            }
-            playlists.add(
-              OnlinePlaylist(
-                id: item.id.value,
-                title: item.title,
-                author: 'Playlist',
-                thumbnailUrl: normalizeImageUrl(thumb),
-                trackCount: item.videoCount,
-              ),
-            );
-          }
-        }
-      } catch (e) {
-        final kind = _classifyExplodeFailure(e);
-        if (kind != _ExplodeFailureKind.transient) {
-          _recordExplodeFailure(e, kind);
-        }
-        debugPrint('YouTubeRepository: searchPlaylists error: $e');
-      }
+    if (_activePlaylistExplodeOperations >=
+        _maxActivePlaylistExplodeOperations) {
+      return const [];
     }
 
-    final filteredPlaylists = MusicResultClassifier.filterAndRankMusicPlaylists(
-      playlists,
-      query: cleanQuery,
+    final requestToken = _playlistChildToken(cancelToken);
+    _activePlaylistExplodeOperations++;
+    final operation = _searchPlaylistVideosViaExplode(cleanQuery).then((items) {
+      _activePlaylistExplodeOperations--;
+      return items;
+    }, onError: (Object error, StackTrace stackTrace) {
+      _activePlaylistExplodeOperations--;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+    final guardedOperation = operation.timeout(
+      _playlistSearchTimeout,
+      onTimeout: () {
+        if (!requestToken.isCancelled) {
+          requestToken.cancel('Playlist search deadline expired');
+        }
+        throw TimeoutException(
+            'Playlist search exceeded $_playlistSearchTimeout');
+      },
     );
-    if (filteredPlaylists.isNotEmpty) {
-      if (_playlistSearchCache.length >= _maxCacheSize) {
-        _playlistSearchCache.remove(_playlistSearchCache.keys.first);
-      }
-      _playlistSearchCache[cacheKey] = filteredPlaylists;
-    }
 
-    return filteredPlaylists;
+    try {
+      final results = await Future.any([
+        guardedOperation,
+        requestToken.whenCancel
+            .then<List<OnlinePlaylist>>((error) => throw error),
+      ]);
+      _throwIfPlaylistCancelled(requestToken);
+      final filteredPlaylists =
+          MusicResultClassifier.filterAndRankMusicPlaylists(
+        results,
+        query: cleanQuery,
+      );
+      if (filteredPlaylists.isNotEmpty && !requestToken.isCancelled) {
+        if (_playlistSearchCache.length >= _maxCacheSize) {
+          _playlistSearchCache.remove(_playlistSearchCache.keys.first);
+        }
+        _playlistSearchCache[cacheKey] = filteredPlaylists;
+      }
+      return filteredPlaylists;
+    } catch (error) {
+      if (error is TimeoutException) rethrow;
+      _throwIfPlaylistCancelled(requestToken);
+      final kind = _classifyExplodeFailure(error);
+      if (kind != _ExplodeFailureKind.transient) {
+        _recordExplodeFailure(error, kind);
+      }
+      debugPrint('YouTubeRepository: searchPlaylists error: $error');
+      return const [];
+    }
+  }
+
+  Future<List<OnlinePlaylist>> _searchPlaylistVideosViaExplode(
+    String cleanQuery,
+  ) async {
+    final override = _playlistSearchOverride;
+    if (override != null) return override(cleanQuery);
+    final playlists = <OnlinePlaylist>[];
+    if (!kIsWeb && !isExplodeCircuitOpen) {
+      final searchResults = await _yt.search.searchContent(
+        cleanQuery,
+        filter: yte.TypeFilters.playlist,
+      );
+      for (final item in searchResults) {
+        if (item is yte.SearchPlaylist) {
+          final thumb = item.thumbnails.isEmpty
+              ? ''
+              : item.thumbnails.last.url.toString();
+          playlists.add(
+            OnlinePlaylist(
+              id: item.id.value,
+              title: item.title,
+              author: 'Playlist',
+              thumbnailUrl: normalizeImageUrl(thumb),
+              trackCount: item.videoCount,
+            ),
+          );
+        }
+      }
+    }
+    return playlists;
   }
 
   /// Fetches the actual videos belonging to an online YouTube playlist.
@@ -1306,20 +1405,82 @@ class YouTubeRepository {
   Future<List<YouTubeVideo>> getPlaylistVideos(
     String playlistId, {
     int limit = 50,
+    CancelToken? cancelToken,
   }) async {
     final cleanId = playlistId.trim();
     if (cleanId.isEmpty) return const [];
+    _throwIfPlaylistCancelled(cancelToken);
+
+    final cached = _playlistVideosCache[cleanId];
+    if (cached != null) return cached;
+
+    final existing = _inFlightPlaylistVideoFetches[cleanId];
+    final existingToken = _inFlightPlaylistVideoCancelTokens[cleanId];
+    if (existing != null && !(existingToken?.isCancelled ?? false)) {
+      if (cancelToken == null) return await existing;
+      return await Future.any([
+        existing,
+        cancelToken.whenCancel.then<List<YouTubeVideo>>((error) => throw error),
+      ]);
+    }
+
+    final requestToken = _playlistChildToken(cancelToken);
+    late final Future<List<YouTubeVideo>> future;
+    future = _getPlaylistVideosBounded(cleanId, limit, requestToken)
+        .whenComplete(() {
+      if (identical(_inFlightPlaylistVideoFetches[cleanId], future)) {
+        _inFlightPlaylistVideoFetches.remove(cleanId);
+        _inFlightPlaylistVideoCancelTokens.remove(cleanId);
+      }
+    });
+    _inFlightPlaylistVideoFetches[cleanId] = future;
+    _inFlightPlaylistVideoCancelTokens[cleanId] = requestToken;
+    return await future;
+  }
+
+  Future<List<YouTubeVideo>> _getPlaylistVideosBounded(
+    String cleanId,
+    int limit,
+    CancelToken requestToken,
+  ) async {
+    final operation = _loadPlaylistVideos(cleanId, limit, requestToken);
+    final boundedOperation = operation.timeout(
+      _playlistVideosTimeout,
+      onTimeout: () {
+        if (!requestToken.isCancelled) {
+          requestToken.cancel('Playlist video deadline expired');
+        }
+        throw TimeoutException(
+          'Playlist video retrieval exceeded $_playlistVideosTimeout',
+        );
+      },
+    );
+    try {
+      final videos = await Future.any([
+        boundedOperation,
+        requestToken.whenCancel
+            .then<List<YouTubeVideo>>((error) => throw error),
+      ]);
+      _throwIfPlaylistCancelled(requestToken);
+      return videos;
+    } catch (_) {
+      _throwIfPlaylistCancelled(requestToken);
+      rethrow;
+    }
+  }
+
+  Future<List<YouTubeVideo>> _loadPlaylistVideos(
+    String cleanId,
+    int limit,
+    CancelToken requestToken,
+  ) async {
+    _throwIfPlaylistCancelled(requestToken);
 
     if (_playlistVideosCache.containsKey(cleanId)) {
       return _playlistVideosCache[cleanId]!;
     }
 
-    final dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(seconds: 12),
-      ),
-    );
+    final dio = _playlistDioFactory();
 
     try {
       final browseId = cleanId.startsWith('VL') ? cleanId : 'VL$cleanId';
@@ -1336,12 +1497,14 @@ class YouTubeRepository {
           },
           'browseId': browseId,
         },
+        cancelToken: requestToken,
         options: Options(headers: {
           'Content-Type': 'application/json',
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         }),
       );
+      _throwIfPlaylistCancelled(requestToken);
 
       final data = response.data;
       if (data is Map<String, dynamic>) {
@@ -1429,6 +1592,7 @@ class YouTubeRepository {
         }
 
         if (videos.isNotEmpty) {
+          _throwIfPlaylistCancelled(requestToken);
           if (_playlistVideosCache.length >= _maxCacheSize) {
             _playlistVideosCache.remove(_playlistVideosCache.keys.first);
           }
@@ -1437,17 +1601,35 @@ class YouTubeRepository {
         }
       }
     } catch (e) {
+      if (requestToken.isCancelled) rethrow;
       debugPrint('[YouTubeRepository] getPlaylistVideos Innertube error: $e');
+    } finally {
+      dio.close(force: true);
     }
 
     // Fallback: Explode playlist stream if Innertube did not yield results
-    if (!kIsWeb) {
+    _throwIfPlaylistCancelled(requestToken);
+    if (!kIsWeb &&
+        _activePlaylistExplodeOperations <
+            _maxActivePlaylistExplodeOperations) {
+      _activePlaylistExplodeOperations++;
+      final operation = _getPlaylistVideosViaExplode(cleanId, limit).then(
+        (videos) {
+          _activePlaylistExplodeOperations--;
+          return videos;
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _activePlaylistExplodeOperations--;
+          Error.throwWithStackTrace(error, stackTrace);
+        },
+      );
       try {
-        final videos = <YouTubeVideo>[];
-        final stream = _yt.playlists.getVideos(cleanId);
-        await for (final video in stream.take(limit)) {
-          videos.add(_processVideo(video, ''));
-        }
+        final videos = await Future.any([
+          operation.timeout(_playlistVideosTimeout),
+          requestToken.whenCancel
+              .then<List<YouTubeVideo>>((error) => throw error),
+        ]);
+        _throwIfPlaylistCancelled(requestToken);
         if (videos.isNotEmpty) {
           if (_playlistVideosCache.length >= _maxCacheSize) {
             _playlistVideosCache.remove(_playlistVideosCache.keys.first);
@@ -1456,11 +1638,24 @@ class YouTubeRepository {
           return videos;
         }
       } catch (e) {
+        if (requestToken.isCancelled) rethrow;
         debugPrint('[YouTubeRepository] getPlaylistVideos Explode error: $e');
       }
     }
 
     return const [];
+  }
+
+  Future<List<YouTubeVideo>> _getPlaylistVideosViaExplode(
+    String cleanId,
+    int limit,
+  ) async {
+    final videos = <YouTubeVideo>[];
+    final stream = _yt.playlists.getVideos(cleanId);
+    await for (final video in stream.take(limit)) {
+      videos.add(_processVideo(video, ''));
+    }
+    return videos;
   }
 
   void clearCache() {

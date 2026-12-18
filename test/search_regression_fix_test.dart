@@ -164,6 +164,7 @@ class _FakeYouTubeRepo extends YouTubeRepository {
   Future<List<OnlinePlaylist>> searchPlaylists(
     String query, {
     NetworkPriority priority = NetworkPriority.userSearch,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 }
@@ -214,7 +215,7 @@ void main() {
     test('publishes valid YouTube results before iTunes completes', () async {
       final itunes = _PendingItunesService();
       final youtube = _FakeYouTubeRepo(responses: {
-        'imagine': const [
+        'imagine john lennon': const [
           YouTubeVideo(
             id: 'yt_imagine',
             title: 'Imagine',
@@ -233,7 +234,7 @@ void main() {
       );
       final partials = <List<YouTubeVideo>>[];
       final search = repo.searchYouTube(
-        'Imagine',
+        'Imagine John Lennon',
         onPartialResults: partials.add,
       );
 
@@ -251,7 +252,7 @@ void main() {
       final musicBrainz = _PendingMusicBrainzService();
       final repo = SearchRepository(
         youtubeRepository: _FakeYouTubeRepo(responses: {
-          'imagine': const [
+          'imagine john lennon': const [
             YouTubeVideo(
               id: 'yt_imagine_mb',
               title: 'Imagine',
@@ -267,8 +268,8 @@ void main() {
         artistRepository: _FakeArtistRepo(),
       );
       final partials = <List<YouTubeVideo>>[];
-      final search =
-          repo.searchYouTube('Imagine', onPartialResults: partials.add);
+      final search = repo.searchYouTube('Imagine John Lennon',
+          onPartialResults: partials.add);
 
       await Future<void>.delayed(Duration.zero);
       expect(partials, isNotEmpty);
@@ -282,7 +283,7 @@ void main() {
     test('iTunes failure does not suppress valid YouTube results', () async {
       final repo = SearchRepository(
         youtubeRepository: _FakeYouTubeRepo(responses: {
-          'imagine': const [
+          'imagine john lennon': const [
             YouTubeVideo(
               id: 'yt_imagine_after_error',
               title: 'Imagine',
@@ -300,7 +301,7 @@ void main() {
       final partials = <List<YouTubeVideo>>[];
 
       final results = await repo.searchYouTube(
-        'Imagine',
+        'Imagine John Lennon',
         onPartialResults: partials.add,
       );
 

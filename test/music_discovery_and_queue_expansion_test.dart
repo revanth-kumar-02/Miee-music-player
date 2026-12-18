@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/core/audio/queue_manager.dart';
 import 'package:Miee/features/history/domain/listening_event.dart';
@@ -22,7 +23,8 @@ class TestYouTubeRepository implements YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     dynamic priority,
   }) async {
     for (final entry in responses.entries) {
@@ -105,10 +107,14 @@ class TestYouTubeRepository implements YouTubeRepository {
   }
 
   @override
-  Future<List<OnlinePlaylist>> searchPlaylists(String query) async => [];
+  Future<List<OnlinePlaylist>> searchPlaylists(String query,
+          {CancelToken? cancelToken}) async =>
+      [];
 
   @override
-  Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId, {int limit = 50}) async => [];
+  Future<List<YouTubeVideo>> getPlaylistVideos(String playlistId,
+          {int limit = 50, CancelToken? cancelToken}) async =>
+      [];
 }
 
 class TestArtistRepository implements ArtistRepository {
@@ -120,7 +126,9 @@ class TestArtistRepository implements ArtistRepository {
   Future<List<ArtistModel>> getPopularArtists({String? language}) async => [];
 
   @override
-  Future<List<ArtistModel>> searchArtists(String query, {String? language}) async => [];
+  Future<List<ArtistModel>> searchArtists(String query,
+          {String? language}) async =>
+      [];
 
   @override
   Future<List<ArtistModel>> getRelatedArtists(String artistId) async {
@@ -153,7 +161,8 @@ class TestArtistRepository implements ArtistRepository {
   Future<List<ArtistTopTrack>> getArtistTopTracks(String artistId) async => [];
 
   @override
-  List<String> getSupportedLanguages() => ['Tamil', 'Hindi', 'Telugu', 'English'];
+  List<String> getSupportedLanguages() =>
+      ['Tamil', 'Hindi', 'Telugu', 'English'];
 }
 
 class TestHistoryRepository implements ListeningHistoryRepository {
@@ -170,7 +179,8 @@ class TestHistoryRepository implements ListeningHistoryRepository {
   }) async {}
 
   @override
-  Future<List<ListeningEvent>> getRecentHistory({required String? uid, int limit = 30}) async =>
+  Future<List<ListeningEvent>> getRecentHistory(
+          {required String? uid, int limit = 30}) async =>
       events.take(limit).toList();
 
   @override
@@ -216,7 +226,9 @@ class TestTrendingService extends TrendingMusicService {
 
 void main() {
   group('Phase 2 — Trending & Popular Current Releases', () {
-    test('TrendingMusicService distinguishes trending tracks from recent releases', () async {
+    test(
+        'TrendingMusicService distinguishes trending tracks from recent releases',
+        () async {
       final service = TestTrendingService();
       final result = await service.getTrendingAndRecentReleases();
 
@@ -226,7 +238,9 @@ void main() {
       expect(result.recentReleases.first.title, 'Fresh Release 1');
     });
 
-    test('Trending tracks deduplicate by ID and provide valid image and title metadata', () async {
+    test(
+        'Trending tracks deduplicate by ID and provide valid image and title metadata',
+        () async {
       final service = TestTrendingService();
       final result = await service.getTrendingAndRecentReleases();
 
@@ -241,7 +255,9 @@ void main() {
   });
 
   group('Phase 3 & 4 — Selected Artist & New Artist Discovery', () {
-    test('Rotating across multiple selected artists yields varied tracks (not just first artist)', () async {
+    test(
+        'Rotating across multiple selected artists yields varied tracks (not just first artist)',
+        () async {
       final ytRepo = TestYouTubeRepository(
         responses: {
           'Anirudh': [
@@ -310,16 +326,22 @@ void main() {
         ],
       );
 
-      final sections = await recService.getPersonalizedSections(profile: profile);
+      final sections =
+          await recService.getPersonalizedSections(profile: profile);
 
       // Verify that fromYourArtists contains songs from BOTH Anirudh and Arijit
       expect(sections.fromYourArtists.isNotEmpty, isTrue);
-      final artistsRepresented = sections.fromYourArtists.map((t) => t.artist).toSet();
+      final artistsRepresented =
+          sections.fromYourArtists.map((t) => t.artist).toSet();
       expect(artistsRepresented.any((a) => a.contains('Anirudh')), isTrue);
-      expect(artistsRepresented.any((a) => a.contains('Arijit') || a.contains('T-Series')), isTrue);
+      expect(
+          artistsRepresented
+              .any((a) => a.contains('Arijit') || a.contains('T-Series')),
+          isTrue);
     });
 
-    test('Discover New Artists excludes all of user\'s selected artists', () async {
+    test('Discover New Artists excludes all of user\'s selected artists',
+        () async {
       final recService = RecommendationService(
         youtubeRepo: TestYouTubeRepository(),
         artistRepo: TestArtistRepository(
@@ -361,19 +383,25 @@ void main() {
         ],
       );
 
-      final sections = await recService.getPersonalizedSections(profile: profile);
+      final sections =
+          await recService.getPersonalizedSections(profile: profile);
 
       expect(sections.relatedArtists.isNotEmpty, isTrue);
       // Selected artist Anirudh Ravichander MUST NOT appear in Artists to Explore!
       expect(sections.relatedArtists.any((a) => a.id == '1516162'), isFalse);
-      expect(sections.relatedArtists.any((a) => a.name == 'Anirudh Ravichander'), isFalse);
+      expect(
+          sections.relatedArtists.any((a) => a.name == 'Anirudh Ravichander'),
+          isFalse);
       // New artist Sai Abhyankkar should appear
-      expect(sections.relatedArtists.any((a) => a.name == 'Sai Abhyankkar'), isTrue);
+      expect(sections.relatedArtists.any((a) => a.name == 'Sai Abhyankkar'),
+          isTrue);
     });
   });
 
   group('Phase 5 & 6 — Recommendation Ranking & Dynamic Queue Expansion', () {
-    test('Total catalogue across sections retrieves far more than the old ~10 tracks limit', () async {
+    test(
+        'Total catalogue across sections retrieves far more than the old ~10 tracks limit',
+        () async {
       final recService = RecommendationService(
         youtubeRepo: TestYouTubeRepository(),
         artistRepo: TestArtistRepository(),
@@ -394,7 +422,9 @@ void main() {
       expect(totalUniqueTracks.length, greaterThan(35));
     });
 
-    test('Dynamic queue expansion generates diverse upcoming tracks seeded by active track', () async {
+    test(
+        'Dynamic queue expansion generates diverse upcoming tracks seeded by active track',
+        () async {
       final recService = RecommendationService(
         youtubeRepo: TestYouTubeRepository(),
         artistRepo: TestArtistRepository(),
@@ -437,7 +467,9 @@ void main() {
       }
     });
 
-    test('Dynamic queue expansion deduplicates against recent history and avoids consecutive duplicates', () async {
+    test(
+        'Dynamic queue expansion deduplicates against recent history and avoids consecutive duplicates',
+        () async {
       final recService = RecommendationService(
         youtubeRepo: TestYouTubeRepository(),
         artistRepo: TestArtistRepository(),
@@ -481,17 +513,23 @@ void main() {
       }
     });
 
-    test('QueueManager.addTracks smoothly appends items without disturbing currentIndex', () {
+    test(
+        'QueueManager.addTracks smoothly appends items without disturbing currentIndex',
+        () {
       final qm = QueueManager();
-      const t1 = Track(id: '1', title: 'T1', artist: 'A1', imageUrl: '', duration: '3:00');
-      const t2 = Track(id: '2', title: 'T2', artist: 'A2', imageUrl: '', duration: '3:00');
+      const t1 = Track(
+          id: '1', title: 'T1', artist: 'A1', imageUrl: '', duration: '3:00');
+      const t2 = Track(
+          id: '2', title: 'T2', artist: 'A2', imageUrl: '', duration: '3:00');
       qm.setQueue([t1, t2], startIndex: 1);
 
       expect(qm.currentIndex, 1);
       expect(qm.currentTrack?.id, '2');
 
-      const t3 = Track(id: '3', title: 'T3', artist: 'A3', imageUrl: '', duration: '3:00');
-      const t4 = Track(id: '4', title: 'T4', artist: 'A4', imageUrl: '', duration: '3:00');
+      const t3 = Track(
+          id: '3', title: 'T3', artist: 'A3', imageUrl: '', duration: '3:00');
+      const t4 = Track(
+          id: '4', title: 'T4', artist: 'A4', imageUrl: '', duration: '3:00');
       qm.addTracks([t3, t4]);
 
       expect(qm.queue.length, 4);
@@ -501,15 +539,22 @@ void main() {
       expect(qm.queue[3].id, '4');
     });
 
-    test('RecommendationService survives total network failures gracefully', () async {
+    test('RecommendationService survives total network failures gracefully',
+        () async {
       final recService = RecommendationService(
         youtubeRepo: TestYouTubeRepository(responses: {}),
         artistRepo: TestArtistRepository(),
         historyRepo: TestHistoryRepository(),
-        trendingService: TrendingMusicService(), // Real service will fall back to offline fallback when network is unavailable
+        trendingService:
+            TrendingMusicService(), // Real service will fall back to offline fallback when network is unavailable
       );
 
-      const current = Track(id: 's1', title: 'Song 1', artist: 'Artist 1', imageUrl: '', duration: '3:00');
+      const current = Track(
+          id: 's1',
+          title: 'Song 1',
+          artist: 'Artist 1',
+          imageUrl: '',
+          duration: '3:00');
       final upcoming = await recService.getUpcomingQueueRecommendations(
         currentTrack: current,
         currentQueue: [current],
@@ -521,4 +566,3 @@ void main() {
     });
   });
 }
-
