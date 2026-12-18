@@ -1,4 +1,4 @@
-package com.example.miee.musicdrop
+﻿package app.miee.music.musicdrop
 
 import android.content.BroadcastReceiver
 import android.content.Context

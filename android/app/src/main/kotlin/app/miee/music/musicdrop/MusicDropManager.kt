@@ -1,4 +1,4 @@
-package com.example.miee.musicdrop
+﻿package app.miee.music.musicdrop
 
 import android.Manifest
 import android.app.Activity
@@ -42,9 +42,9 @@ class MusicDropManager(context: Context) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     companion object {
-        const val CHANNEL_METHODS = "com.example.miee/music_drop"
-        const val CHANNEL_EVENTS = "com.example.miee/music_drop_events"
-        const val SERVICE_ID = "com.example.miee.music_drop"
+        const val CHANNEL_METHODS = "app.miee.music/music_drop"
+        const val CHANNEL_EVENTS = "app.miee.music/music_drop_events"
+        const val SERVICE_ID = "app.miee.music.music_drop"
         const val PERMISSION_REQUEST_CODE = 4129
 
         const val MAX_METADATA_BYTES = 64 * 1024 // 64 KB

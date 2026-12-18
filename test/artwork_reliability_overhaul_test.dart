@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -111,14 +111,14 @@ void main() {
     const validator = ArtworkMatchValidator();
 
     test('Preserves Unicode scripts (Tamil/Hindi) instead of wiping to empty', () {
-      expect(ArtworkMatchValidator.normalize('நெஞ்சமே நெஞ்சமே'), isNotEmpty);
+      expect(ArtworkMatchValidator.normalize('à®¨à¯†à®žà¯à®šà®®à¯‡ à®¨à¯†à®žà¯à®šà®®à¯‡'), isNotEmpty);
       final conf = validator.validateMatch(
         query: const ArtworkQuery(
           id: 'u1',
-          title: 'நெஞ்சமே நெஞ்சமே',
+          title: 'à®¨à¯†à®žà¯à®šà®®à¯‡ à®¨à¯†à®žà¯à®šà®®à¯‡',
           artist: 'A. R. Rahman',
         ),
-        candidateTitle: 'நெஞ்சமே நெஞ்சமே',
+        candidateTitle: 'à®¨à¯†à®žà¯à®šà®®à¯‡ à®¨à¯†à®žà¯à®šà®®à¯‡',
         candidateArtist: 'AR Rahman',
       );
       expect(conf, greaterThanOrEqualTo(0.85));
@@ -492,7 +492,7 @@ void main() {
         ..writeAsBytesSync(_fakeJpegBytes());
 
       final calls = <MethodCall>[];
-      const channel = MethodChannel('com.example.miee/widget_overhaul_test');
+      const channel = MethodChannel('app.miee.music/widget_overhaul_test');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
         calls.add(call);

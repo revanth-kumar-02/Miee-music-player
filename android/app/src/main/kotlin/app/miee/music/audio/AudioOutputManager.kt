@@ -1,4 +1,4 @@
-package com.example.miee.audio
+﻿package app.miee.music.audio
 
 import android.app.Activity
 import android.content.Context
@@ -14,7 +14,7 @@ class AudioOutputManager(private val context: Context) : MethodChannel.MethodCal
     private var activity: Activity? = null
 
     companion object {
-        const val CHANNEL_NAME = "com.example.miee/audio_output"
+        const val CHANNEL_NAME = "app.miee.music/audio_output"
     }
 
     fun attachActivity(activity: Activity) {

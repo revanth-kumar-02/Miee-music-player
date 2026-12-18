@@ -10,11 +10,19 @@ plugins {
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
+val requiredSigningKeys = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+val hasAllSigningProps = keystorePropertiesFile.exists() &&
+    requiredSigningKeys.all { !keystoreProperties.getProperty(it).isNullOrBlank() }
+val resolvedStoreFile = keystoreProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+val hasValidReleaseSigning = hasAllSigningProps && (resolvedStoreFile?.exists() == true)
+
 android {
-    namespace = "com.example.miee"
+    namespace = "app.miee.music"
     compileSdk = flutter.compileSdkVersion
 
     compileOptions {
@@ -23,8 +31,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.miee"
+        applicationId = "app.miee.music"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -34,11 +41,11 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (hasValidReleaseSigning) {
             create("release") {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                storeFile = resolvedStoreFile
                 storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
@@ -46,15 +53,32 @@ android {
 
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (hasValidReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
-            } else if (System.getenv("CI") != null) {
-                throw GradleException("Missing android/key.properties for CI release signing.")
             } else {
-                logger.warn("android/key.properties not found; falling back to debug signing for local release build.")
-                signingConfig = signingConfigs.getByName("debug")
+                signingConfig = null
             }
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val runningReleaseTask = allTasks.any { task ->
+        task.name.contains("Release", ignoreCase = true)
+    }
+    if (runningReleaseTask && !hasValidReleaseSigning) {
+        val reason = when {
+            !keystorePropertiesFile.exists() ->
+                "Missing android/key.properties."
+            !hasAllSigningProps ->
+                "android/key.properties is incomplete (required: keyAlias, keyPassword, storeFile, storePassword)."
+            else ->
+                "Keystore file referenced by storeFile in android/key.properties was not found."
+        }
+        throw GradleException(
+            "Release signing is not configured: $reason " +
+                "Create android/key.properties pointing to your release keystore before building a release APK or AAB."
+        )
     }
 }
 

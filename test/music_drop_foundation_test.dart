@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/features/music_drop/data/music_drop_native_bridge.dart';
 import 'package:Miee/features/music_drop/domain/music_drop_models.dart';
@@ -202,7 +202,7 @@ void main() {
         'type': 'endpoint_found',
         'endpointId': 'MIEE_DEV_1',
         'endpointName': 'Rahul Pixel 8',
-        'serviceId': 'com.example.miee.music_drop',
+        'serviceId': 'app.miee.music.music_drop',
       });
       await Future<void>.delayed(Duration.zero);
 
@@ -215,7 +215,7 @@ void main() {
         'type': 'endpoint_found',
         'endpointId': 'MIEE_DEV_1',
         'endpointName': 'Rahul Pixel 8 (Renamed)',
-        'serviceId': 'com.example.miee.music_drop',
+        'serviceId': 'app.miee.music.music_drop',
       });
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.discoveredEndpoints.length, equals(1));

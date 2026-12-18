@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:Miee/core/storage/hive_boxes.dart';
 import 'package:Miee/core/sync/supabase_config.dart';
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('identifies local file paths vs storage paths and picks cloud reference on reinstall', () {
-      const deadLocal = '/data/user/0/com.example.miee/app_flutter/profile_avatar_123.jpg';
+      const deadLocal = '/data/user/0/app.miee.music/app_flutter/profile_avatar_123.jpg';
       const cloudStoragePath = 'user-123/avatar.jpg';
 
       expect(ProfileImageService.isLocalFilePath(deadLocal), isTrue);
@@ -133,7 +133,7 @@ void main() {
               ProfileModel.guestProfile().copyWith(
                 userId: 'uid-reinstall-1',
                 isGuest: false,
-                profilePicturePath: '/data/user/0/com.example.miee/app_flutter/dead_old.jpg',
+                profilePicturePath: '/data/user/0/app.miee.music/app_flutter/dead_old.jpg',
               ),
             );
           }),

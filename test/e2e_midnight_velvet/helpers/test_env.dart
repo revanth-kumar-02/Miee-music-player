@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -126,8 +126,8 @@ const List<String> _kMockChannelNames = <String>[
   'com.ryanheise.just_audio.methods',
   'com.ryanheise.audio_session',
   'com.ryanheise.audio_service',
-  'com.example.miee/widget',
-  'com.example.miee/music_drop',
+  'app.miee.music/widget',
+  'app.miee.music/music_drop',
   'miee/widget_sync',
   'plugins.flutter.io/shared_preferences',
   'dev.fluttercommunity.plus/connectivity',
@@ -404,7 +404,7 @@ void _installMethodChannelMocks({
       if (name == 'com.ryanheise.just_audio.methods') {
         return <String, dynamic>{};
       }
-      if (name == 'com.example.miee/music_drop') {
+      if (name == 'app.miee.music/music_drop') {
         switch (call.method) {
           case 'isSupported':
             return true;
@@ -442,7 +442,7 @@ void _installMethodChannelMocks({
   }
 
   messenger.setMockMessageHandler(
-    'com.example.miee/music_drop_events',
+    'app.miee.music/music_drop_events',
     (ByteData? message) async {
       if (message == null) return null;
       final call = const StandardMethodCodec().decodeMethodCall(message);
@@ -460,7 +460,7 @@ void _clearMethodChannelMocks() {
   for (final name in _kMockChannelNames) {
     messenger.setMockMethodCallHandler(MethodChannel(name), null);
   }
-  messenger.setMockMessageHandler('com.example.miee/music_drop_events', null);
+  messenger.setMockMessageHandler('app.miee.music/music_drop_events', null);
 }
 
 const List<String> _kFontFamilies = <String>[

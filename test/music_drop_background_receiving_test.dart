@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -209,7 +209,7 @@ void main() {
           'album': 'Hurry Up, We\'re Dreaming',
           'expectedSha256': '9876543210abcdef9876543210abcdef9876543210abcdef9876543210abcdef',
           'fileSize': 8400000,
-          'stagingPath': '/data/user/0/com.example.miee/cache/music_drop_staging/recovered_tx_101_midnight.mp3',
+          'stagingPath': '/data/user/0/app.miee.music/cache/music_drop_staging/recovered_tx_101_midnight.mp3',
           'timestamp': 1700000000000,
           'isVerified': true,
         }

@@ -1,4 +1,4 @@
-package com.example.miee.widget
+﻿package app.miee.music.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -13,8 +13,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.widget.RemoteViews
-import com.example.miee.MainActivity
-import com.example.miee.R
+import app.miee.music.MainActivity
+import app.miee.music.R
 import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
@@ -46,10 +46,10 @@ object MieeWidgetManager {
     private const val WIDGET_ART_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
-    const val ACTION_PLAY_TRACK = "com.example.miee.widget.PLAY_TRACK"
-    const val ACTION_OPEN_PLAYLIST = "com.example.miee.widget.OPEN_PLAYLIST"
-    const val ACTION_NAVIGATE = "com.example.miee.widget.NAVIGATE"
-    const val ACTION_TOGGLE_FAVORITE = "com.example.miee.widget.TOGGLE_FAVORITE"
+    const val ACTION_PLAY_TRACK = "app.miee.music.widget.PLAY_TRACK"
+    const val ACTION_OPEN_PLAYLIST = "app.miee.music.widget.OPEN_PLAYLIST"
+    const val ACTION_NAVIGATE = "app.miee.music.widget.NAVIGATE"
+    const val ACTION_TOGGLE_FAVORITE = "app.miee.music.widget.TOGGLE_FAVORITE"
     const val EXTRA_TRACK_ID = "extra_track_id"
     const val EXTRA_PLAYLIST_ID = "extra_playlist_id"
     const val EXTRA_ROUTE = "extra_route"

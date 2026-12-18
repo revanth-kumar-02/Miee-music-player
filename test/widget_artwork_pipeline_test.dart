@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,7 +30,7 @@ class _StubArtworkResolver extends ArtworkResolver {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channelName = 'com.example.miee/widget_test';
+  const channelName = 'app.miee.music/widget_test';
   final List<MethodCall> methodCalls = [];
   late MethodChannel testChannel;
 

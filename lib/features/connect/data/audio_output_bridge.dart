@@ -41,7 +41,7 @@ class ConnectedAudioDevice {
 }
 
 class AudioOutputBridge {
-  static const MethodChannel _channel = MethodChannel('com.example.miee/audio_output');
+  static const MethodChannel _channel = MethodChannel('app.miee.music/audio_output');
 
   /// Fetches physically and wirelessly connected audio devices from Android's AudioManager.
   static Future<List<ConnectedAudioDevice>> getConnectedAudioDevices() async {

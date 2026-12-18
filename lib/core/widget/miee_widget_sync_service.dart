@@ -123,7 +123,7 @@ String? _extractYouTubeId(String rawId) {
 
 /// Bridges Flutter application state with native Android Homescreen Widgets.
 class MieeWidgetSyncService {
-  static const _channel = MethodChannel('com.example.miee/widget');
+  static const _channel = MethodChannel('app.miee.music/widget');
   final Ref? _ref;
   final MethodChannel _methodChannel;
   final ArtworkResolver? _artworkResolverOverride;

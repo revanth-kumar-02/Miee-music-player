@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 /// Low-level Flutter-to-Android bridge communicating with MusicDropManager via MethodChannel and EventChannel.
 class MusicDropNativeBridge {
   static const MethodChannel _methodChannel =
-      MethodChannel('com.example.miee/music_drop');
+      MethodChannel('app.miee.music/music_drop');
   static const EventChannel _eventChannel =
-      EventChannel('com.example.miee/music_drop_events');
+      EventChannel('app.miee.music/music_drop_events');
 
   Stream<Map<String, dynamic>>? _eventsStream;
 

@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,7 +148,7 @@ void main() {
       final traversalPayloads = [
         '../../../../etc/passwd.mp3',
         r'..\..\Windows\System32\cmd.exe.mp3',
-        '/data/data/com.example.miee/lib/exploit.mp3',
+        '/data/data/app.miee.music/lib/exploit.mp3',
         r'C:\Users\admin\exploit.mp3',
       ];
 
@@ -425,7 +425,7 @@ void main() {
         'type': 'transfer_completed',
         'transferId': 'tx_consent_audit',
         'payloadId': 888,
-        'stagingPath': '/data/user/0/com.example.miee/cache/music_drop_staging/tx_consent_audit.mp3',
+        'stagingPath': '/data/user/0/app.miee.music/cache/music_drop_staging/tx_consent_audit.mp3',
         'sha256': 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       });
 

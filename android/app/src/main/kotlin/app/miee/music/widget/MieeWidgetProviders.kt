@@ -1,4 +1,4 @@
-package com.example.miee.widget
+﻿package app.miee.music.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider

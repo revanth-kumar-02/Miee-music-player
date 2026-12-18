@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/shared/models/track.dart';
 
@@ -47,7 +47,7 @@ void main() {
     });
 
     test('Resolves local Unix/Android filesystem path to file provider', () {
-      const path = '/storage/emulated/0/Android/data/com.example.miee/cache/album_42.png';
+      const path = '/storage/emulated/0/Android/data/app.miee.music/cache/album_42.png';
       final result = resolveArtworkSource(path);
       expect(result, equals(ArtworkSourceType.file));
     });
@@ -107,7 +107,7 @@ void main() {
         id: '101',
         title: 'Midnight City',
         artist: 'M83',
-        imageUrl: '/data/user/0/com.example.miee/cache/album_12.png',
+        imageUrl: '/data/user/0/app.miee.music/cache/album_12.png',
         duration: '4:03',
         filePath: '/storage/emulated/0/Music/midnight_city.mp3',
       );

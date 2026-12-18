@@ -1,4 +1,4 @@
-# Miscellaneous
+﻿# Miscellaneous
 *.class
 *.log
 *.pyc
@@ -54,6 +54,13 @@ app.*.map.json
 .mcp.json
 /android/.kotlin/
 *.apk
+
+# Android release signing (never commit keystores or signing properties)
+android/key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
 
 # VSCode and debug logs
 .vscode/

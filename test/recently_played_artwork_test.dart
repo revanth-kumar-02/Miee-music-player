@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Miee/core/audio/playback_state.dart';
@@ -69,7 +69,7 @@ void main() {
       duration: '4:03',
       durationMs: 243000,
       filePath: '/storage/emulated/0/Music/midnight.mp3',
-      artworkPath: '/data/user/0/com.example.miee/app_flutter/artwork_cache/song_101.png',
+      artworkPath: '/data/user/0/app.miee.music/app_flutter/artwork_cache/song_101.png',
     );
 
     const localSongNoArt = MediaSong(
@@ -91,7 +91,7 @@ void main() {
       duration: '4:55',
       durationMs: 295000,
       filePath: '/storage/emulated/0/Music/adele_hello.mp3',
-      artworkPath: '/data/user/0/com.example.miee/app_flutter/artwork_cache/adele_hello.png',
+      artworkPath: '/data/user/0/app.miee.music/app_flutter/artwork_cache/adele_hello.png',
     );
 
     const localSongOtherSimilar = MediaSong(
@@ -102,7 +102,7 @@ void main() {
       duration: '4:10',
       durationMs: 250000,
       filePath: '/storage/emulated/0/Music/lionel_hello.mp3',
-      artworkPath: '/data/user/0/com.example.miee/app_flutter/artwork_cache/lionel_hello.png',
+      artworkPath: '/data/user/0/app.miee.music/app_flutter/artwork_cache/lionel_hello.png',
     );
 
     test('Online track with valid artwork URL preserves thumbnail', () {
@@ -168,7 +168,7 @@ void main() {
           s.id == rawTrack.id || (s.filePath.isNotEmpty && s.filePath == rawTrack.filePath)).firstOrNull;
 
       expect(localMatch, isNotNull);
-      expect(localMatch!.artworkPath, equals('/data/user/0/com.example.miee/app_flutter/artwork_cache/song_101.png'));
+      expect(localMatch!.artworkPath, equals('/data/user/0/app.miee.music/app_flutter/artwork_cache/song_101.png'));
     });
 
     test('Correct artwork-to-track mapping when tracks have similar titles with different artists', () {

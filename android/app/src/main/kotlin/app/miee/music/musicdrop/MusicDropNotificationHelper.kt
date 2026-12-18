@@ -1,4 +1,4 @@
-package com.example.miee.musicdrop
+﻿package app.miee.music.musicdrop
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,8 +9,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.example.miee.MainActivity
-import com.example.miee.R
+import app.miee.music.MainActivity
+import app.miee.music.R
 
 /**
  * Handles creation and presentation of Miee Music Drop system notifications.
@@ -29,9 +29,9 @@ class MusicDropNotificationHelper private constructor(private val context: Conte
         const val COMPLETION_NOTIFICATION_ID = 41294
         const val FAILURE_NOTIFICATION_ID = 41295
 
-        const val ACTION_ACCEPT_TRANSFER = "com.example.miee.musicdrop.ACTION_ACCEPT_TRANSFER"
-        const val ACTION_DECLINE_TRANSFER = "com.example.miee.musicdrop.ACTION_DECLINE_TRANSFER"
-        const val ACTION_STOP_SERVICE = "com.example.miee.musicdrop.ACTION_STOP_SERVICE"
+        const val ACTION_ACCEPT_TRANSFER = "app.miee.music.musicdrop.ACTION_ACCEPT_TRANSFER"
+        const val ACTION_DECLINE_TRANSFER = "app.miee.music.musicdrop.ACTION_DECLINE_TRANSFER"
+        const val ACTION_STOP_SERVICE = "app.miee.music.musicdrop.ACTION_STOP_SERVICE"
 
         const val EXTRA_TRANSFER_ID = "extra_transfer_id"
         const val EXTRA_ENDPOINT_ID = "extra_endpoint_id"
@@ -122,7 +122,7 @@ class MusicDropNotificationHelper private constructor(private val context: Conte
         )
 
         val bodyText = if (isDiscoverable) {
-            "Discoverable as ${deviceName ?: "Miee"} • Ready to receive"
+            "Discoverable as ${deviceName ?: "Miee"} â€¢ Ready to receive"
         } else {
             "Music Drop active"
         }
@@ -172,7 +172,7 @@ class MusicDropNotificationHelper private constructor(private val context: Conte
         return NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(getNotificationIcon())
             .setContentTitle("Incoming Song: $trackTitle")
-            .setContentText("$artist • From $deviceName")
+            .setContentText("$artist â€¢ From $deviceName")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setAutoCancel(true)
@@ -229,7 +229,7 @@ class MusicDropNotificationHelper private constructor(private val context: Conte
         return NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(getNotificationIcon())
             .setContentTitle("Song Received: $trackTitle")
-            .setContentText("$artist • Tap to review and save to library")
+            .setContentText("$artist â€¢ Tap to review and save to library")
             .setSubText("Consent required")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

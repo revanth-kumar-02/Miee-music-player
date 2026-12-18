@@ -1,13 +1,13 @@
-package com.example.miee
+﻿package app.miee.music
 
 import android.content.Intent
 import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
 import android.nfc.tech.Ndef
 import android.os.Bundle
-import com.example.miee.audio.AudioOutputManager
-import com.example.miee.musicdrop.MusicDropManager
-import com.example.miee.widget.MieeWidgetManager
+import app.miee.music.audio.AudioOutputManager
+import app.miee.music.musicdrop.MusicDropManager
+import app.miee.music.widget.MieeWidgetManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -62,7 +62,7 @@ class MainActivity : AudioServiceActivity() {
 
         val wChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.example.miee/widget"
+            "app.miee.music/widget"
         )
         wChannel.setMethodCallHandler { call, result ->
             when (call.method) {

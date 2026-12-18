@@ -1,4 +1,4 @@
-package com.example.miee.musicdrop
+﻿package app.miee.music.musicdrop
 
 import android.app.Service
 import android.content.Intent
@@ -14,8 +14,8 @@ import androidx.core.app.ServiceCompat
 class MusicDropService : Service() {
 
     companion object {
-        const val ACTION_START = "com.example.miee.musicdrop.START_SERVICE"
-        const val ACTION_STOP = "com.example.miee.musicdrop.STOP_SERVICE"
+        const val ACTION_START = "app.miee.music.musicdrop.START_SERVICE"
+        const val ACTION_STOP = "app.miee.music.musicdrop.STOP_SERVICE"
         const val EXTRA_DEVICE_NAME = "extra_device_name"
         const val EXTRA_IS_DISCOVERABLE = "extra_is_discoverable"
     }
