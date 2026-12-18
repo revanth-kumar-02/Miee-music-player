@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
@@ -122,6 +123,7 @@ void main() {
     ytService = YouTubeAudioService();
     ytService.clearCache();
     ytService.resetTestingHooks();
+    ytService.platformOverrideForTesting = TargetPlatform.android;
   });
 
   tearDown(() {
@@ -130,35 +132,40 @@ void main() {
   });
 
   group('YouTubeAudioService client fallback & User-Agent inference', () {
-    test('inferUserAgentForUrl maps IOS, ANDROID, ANDROID_VR, and defaults to VISIONOS', () {
+    test(
+        'inferUserAgentForUrl maps IOS, ANDROID, ANDROID_VR, and defaults to VISIONOS',
+        () {
       expect(
-        YouTubeAudioService.inferUserAgentForUrl('https://rr1.googlevideo.com/videoplayback?c=IOS'),
+        YouTubeAudioService.inferUserAgentForUrl(
+            'https://rr1.googlevideo.com/videoplayback?c=IOS'),
         equals(kYouTubeIosUserAgent),
       );
       expect(
-        YouTubeAudioService.inferUserAgentForUrl('https://rr1.googlevideo.com/videoplayback?c=ANDROID'),
+        YouTubeAudioService.inferUserAgentForUrl(
+            'https://rr1.googlevideo.com/videoplayback?c=ANDROID'),
         equals(kYouTubeAndroidUserAgent),
       );
       expect(
-        YouTubeAudioService.inferUserAgentForUrl('https://rr1.googlevideo.com/videoplayback?c=ANDROID_VR'),
+        YouTubeAudioService.inferUserAgentForUrl(
+            'https://rr1.googlevideo.com/videoplayback?c=ANDROID_VR'),
         equals(kYouTubeAndroidUserAgent),
       );
       expect(
-        YouTubeAudioService.inferUserAgentForUrl('https://rr1.googlevideo.com/videoplayback?c=VISIONOS'),
+        YouTubeAudioService.inferUserAgentForUrl(
+            'https://rr1.googlevideo.com/videoplayback?c=VISIONOS'),
         equals(kYouTubeVisionOsUserAgent),
       );
     });
 
-    test('Falls back to ANDROID_VR when VISIONOS and ANDROID_SDKLESS throw VideoUnavailableException', () async {
+    test(
+        'Uses Android SDK-less then Android VR and stops at the first resolved stream',
+        () async {
       const videoId = 'gE_AABqqVjM';
-      const vrUrl = 'https://rr2.googlevideo.com/videoplayback?expire=2524608000&c=ANDROID_VR';
+      const vrUrl =
+          'https://rr2.googlevideo.com/videoplayback?expire=2524608000&c=ANDROID_VR';
       final attemptedClients = <String>[];
 
       ytService.manifestFetcherForTesting = (vid, clients) async {
-        if (clients != null && clients.contains(kVisionOsClient)) {
-          attemptedClients.add('VISIONOS');
-          throw VideoUnavailableException('Video $vid unavailable');
-        }
         if (clients != null && clients.contains(kAndroidSdklessClient)) {
           attemptedClients.add('ANDROID_SDKLESS');
           throw VideoUnavailableException('Video $vid unavailable');
@@ -178,15 +185,18 @@ void main() {
       expect(resolved!.clientName, equals('ANDROID_VR'));
       expect(resolved.userAgent, equals(kYouTubeAndroidUserAgent));
       expect(resolved.url, equals(vrUrl));
-      expect(attemptedClients, equals(['VISIONOS', 'ANDROID_SDKLESS', 'ANDROID_VR']));
+      expect(attemptedClients, equals(['ANDROID_SDKLESS', 'ANDROID_VR']));
     });
 
-    test('Falls back to IOS when VISIONOS, ANDROID_SDKLESS, and ANDROID_VR fail', () async {
+    test(
+        'Skips iOS and falls back to default manifest after Android clients fail',
+        () async {
       const videoId = 'go4Bjtp2Vbg';
-      const iosUrl = 'https://rr3.googlevideo.com/videoplayback?expire=2524608000&c=IOS';
+      const iosUrl =
+          'https://rr3.googlevideo.com/videoplayback?expire=2524608000&c=IOS';
 
       ytService.manifestFetcherForTesting = (vid, clients) async {
-        if (clients != null && clients.contains(YoutubeApiClient.ios)) {
+        if (clients == null) {
           return _fakeManifest(vid, iosUrl);
         }
         throw VideoUnavailableException('Unavailable');
@@ -197,13 +207,16 @@ void main() {
 
       final resolved = await ytService.getAudioStream(videoId);
       expect(resolved, isNotNull);
-      expect(resolved!.clientName, equals('IOS'));
+      expect(resolved!.clientName, equals('DEFAULT_MANIFEST'));
       expect(resolved.userAgent, equals(kYouTubeIosUserAgent));
     });
 
-    test('DEFAULT_MANIFEST infers User-Agent from resolved stream URL query params', () async {
+    test(
+        'DEFAULT_MANIFEST infers User-Agent from resolved stream URL query params',
+        () async {
       const videoId = 'defManifest1';
-      const defaultIosUrl = 'https://rr4.googlevideo.com/videoplayback?expire=2524608000&c=IOS';
+      const defaultIosUrl =
+          'https://rr4.googlevideo.com/videoplayback?expire=2524608000&c=IOS';
 
       ytService.manifestFetcherForTesting = (vid, clients) async {
         if (clients == null) {
@@ -221,13 +234,104 @@ void main() {
       expect(resolved!.clientName, equals('DEFAULT_MANIFEST'));
       expect(resolved.userAgent, equals(kYouTubeIosUserAgent));
     });
+
+    test(
+        'per-client timeout includes stream validation and stops later clients',
+        () async {
+      ytService.clientTimeoutForTesting = const Duration(milliseconds: 20);
+      final calls = <String>[];
+      ytService.manifestFetcherForTesting = (vid, clients) async {
+        calls.add(clients == null
+            ? 'DEFAULT'
+            : clients.single == kAndroidSdklessClient
+                ? 'ANDROID_SDKLESS'
+                : clients.single == YoutubeApiClient.androidVr
+                    ? 'ANDROID_VR'
+                    : 'UNSUPPORTED');
+        return _fakeManifest(
+          vid,
+          'https://rr2.googlevideo.com/videoplayback?c=ANDROID',
+        );
+      };
+      ytService.fallbackReadabilityValidatorForTesting = (url, ua) async {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        return true;
+      };
+
+      final resolved = await ytService.getAudioStream('timeoutVid01');
+      expect(resolved, isNull);
+      expect(calls, equals(['ANDROID_SDKLESS', 'ANDROID_VR', 'DEFAULT']));
+      expect(calls, isNot(contains('UNSUPPORTED')));
+      expect(ytService.isCached('timeoutVid01'), isFalse);
+    });
+
+    test('forced refresh cancels and replaces an older in-flight request',
+        () async {
+      final firstGate = Completer<StreamManifest?>();
+      var callCount = 0;
+      const videoId = 'refreshVid001';
+      const freshUrl =
+          'https://rr2.googlevideo.com/videoplayback?c=ANDROID&expire=2524608000';
+      ytService.manifestFetcherForTesting = (vid, clients) {
+        callCount++;
+        if (callCount == 1) return firstGate.future;
+        return Future.value(_fakeManifest(vid, freshUrl));
+      };
+      ytService.fallbackReadabilityValidatorForTesting =
+          (url, ua) async => true;
+
+      final oldRequest = ytService.getAudioStream(videoId);
+      final freshRequest =
+          ytService.getAudioStream(videoId, forceRefresh: true);
+      final fresh = await freshRequest;
+      firstGate.complete(null);
+      await oldRequest;
+
+      expect(callCount, equals(2));
+      expect(fresh?.url, equals(freshUrl));
+      expect(ytService.isCached(videoId), isTrue);
+    });
+
+    test('superseded successful response cannot overwrite refreshed cache',
+        () async {
+      final staleGate = Completer<StreamManifest?>();
+      var callCount = 0;
+      const videoId = 'staleCache001';
+      const staleUrl =
+          'https://rr1.googlevideo.com/videoplayback?c=ANDROID&expire=2524608000&itag=stale';
+      const freshUrl =
+          'https://rr2.googlevideo.com/videoplayback?c=ANDROID&expire=2524608000&itag=fresh';
+      ytService.manifestFetcherForTesting = (vid, clients) {
+        callCount++;
+        if (callCount == 1) return staleGate.future;
+        return Future.value(_fakeManifest(vid, freshUrl));
+      };
+      ytService.fallbackReadabilityValidatorForTesting =
+          (url, ua) async => true;
+
+      final staleRequest = ytService.getAudioStream(videoId);
+      final refreshed =
+          await ytService.getAudioStream(videoId, forceRefresh: true);
+      staleGate.complete(_fakeManifest(videoId, staleUrl));
+      final staleResult = await staleRequest;
+      final cacheResult = await ytService.getAudioStream(videoId);
+
+      expect(refreshed?.url, equals(freshUrl));
+      expect(staleResult, isNull);
+      expect(cacheResult?.url, equals(freshUrl));
+      expect(callCount, equals(2));
+    });
   });
 
   group('MieeAudioHandler Retry after failed videoId', () {
-    test('Retry seeks alternate verified upload when failed videoId is marked recently failed', () async {
+    test(
+        'Retry seeks alternate verified upload when failed videoId is marked recently failed',
+        () async {
+      ytService.platformOverrideForTesting = TargetPlatform.windows;
       const failedId = 'failVid0001';
       const altId = 'altGood0002';
-      const altUrl = 'https://rr5.googlevideo.com/videoplayback?expire=2524608000&c=VISIONOS';
+      const altUrl =
+          'https://rr5.googlevideo.com/videoplayback?expire=2524608000&c=VISIONOS';
 
       final fakePlayer = _FakeAudioPlayer();
       final resolver = PlaybackSourceResolver.withRepository(
@@ -254,11 +358,15 @@ void main() {
       final manifestCalls = <String>[];
       ytService.manifestFetcherForTesting = (vid, clients) async {
         manifestCalls.add(vid);
-        if (vid == altId && clients != null && clients.contains(kVisionOsClient)) {
+        if (vid == altId &&
+            clients != null &&
+            clients.contains(kVisionOsClient)) {
           return _fakeManifest(vid, altUrl);
         }
         return null;
       };
+      ytService.fallbackReadabilityValidatorForTesting =
+          (url, userAgent) async => true;
 
       const track = Track(
         id: 'youtube_$failedId',

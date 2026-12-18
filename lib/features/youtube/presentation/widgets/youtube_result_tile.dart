@@ -95,7 +95,7 @@ class YouTubeResultTile extends ConsumerWidget {
         onTap: isTrackLoading ? null : () => _handleTap(ref),
         borderRadius: BorderRadius.circular(10.0),
         child: Container(
-          height: 72.0,
+          constraints: const BoxConstraints(minHeight: 72.0),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10.0),

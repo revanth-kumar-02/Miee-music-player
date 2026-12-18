@@ -139,7 +139,7 @@ class _CachedStream {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Resolves direct audio-only stream URLs for YouTube video IDs using `youtube_explode_dart`
-/// with the `VISIONOS` client as primary resolver.
+/// with Android-compatible clients as primary resolvers on Android.
 ///
 /// Guarantees:
 ///   • Fast resolution (~1-2 seconds on cache miss, <1ms on cache hit).
@@ -158,6 +158,7 @@ class YouTubeAudioService {
   // ── Cache & in-flight deduplication ───────────────────────────────────────
   final Map<String, _CachedStream> _urlCache = {};
   final Map<String, Future<ResolvedYouTubeStream?>> _inFlight = {};
+  final Map<String, _ResolveCancellationToken> _inFlightTokens = {};
   final Map<String, YouTubeVideo> _queryCandidateCache = {};
   final Map<String, DateTime> _failedVideoIds = {};
   static const Duration _failedVideoTtl = Duration(minutes: 5);
@@ -220,12 +221,24 @@ class YouTubeAudioService {
       fallbackReadabilityValidatorForTesting;
 
   @visibleForTesting
+  Duration clientTimeoutForTesting = const Duration(seconds: 4);
+
+  @visibleForTesting
+  Duration overallTimeoutForTesting = const Duration(seconds: 20);
+
+  @visibleForTesting
+  TargetPlatform? platformOverrideForTesting;
+
+  @visibleForTesting
   Future<List<YouTubeVideo>> Function(String query)? searchFetcherForTesting;
 
   @visibleForTesting
   void resetTestingHooks() {
     manifestFetcherForTesting = null;
     fallbackReadabilityValidatorForTesting = null;
+    clientTimeoutForTesting = const Duration(seconds: 4);
+    overallTimeoutForTesting = const Duration(seconds: 20);
+    platformOverrideForTesting = null;
     searchFetcherForTesting = null;
     explodeClientFactoryForTesting = null;
   }
@@ -280,11 +293,18 @@ class YouTubeAudioService {
       return Future.value(null);
     }
 
+    // A forced refresh supersedes older work so retries cannot reuse its result.
+    if (forceRefresh) {
+      _inFlightTokens.remove(videoId)?.cancel();
+      _inFlight.remove(videoId);
+    }
+
     // Serve valid cache entry unless caller forces refresh
     if (!forceRefresh && _urlCache.containsKey(videoId)) {
       final cached = _urlCache[videoId]!;
       if (!cached.isExpired && isUrlValid(cached.url)) {
-        debugPrint('[StreamCache] HIT for $videoId (client=${cached.clientName})');
+        debugPrint(
+            '[StreamCache] HIT for $videoId (client=${cached.clientName})');
         PlaybackDiagnostics().recordStreamResolutionEnd(
           videoId,
           fromCache: true,
@@ -297,22 +317,24 @@ class YouTubeAudioService {
     }
 
     // Deduplicate concurrent in-flight resolution calls
-    if (_inFlight.containsKey(videoId)) {
+    if (!forceRefresh && _inFlight.containsKey(videoId)) {
       debugPrint('[YouTubeAudioService] In-flight dedup for $videoId');
       return _inFlight[videoId]!;
     }
 
     final cancelToken = _ResolveCancellationToken();
-    final future = _resolveStream(
+    late final Future<ResolvedYouTubeStream?> future;
+    future = _resolveStream(
       videoId,
       title: title,
       artist: artist,
       cancelToken: cancelToken,
     ).timeout(
-      const Duration(seconds: 22),
+      overallTimeoutForTesting,
       onTimeout: () {
         cancelToken.cancel();
-        debugPrint('[YouTubeAudioService] Overall stream resolution timed out for $videoId');
+        debugPrint(
+            '[YouTubeAudioService] Overall stream resolution timed out for $videoId');
         return null;
       },
     ).then((resolved) {
@@ -327,10 +349,14 @@ class YouTubeAudioService {
       );
       return resolved;
     }).whenComplete(() {
-      _inFlight.remove(videoId);
+      if (identical(_inFlight[videoId], future)) {
+        _inFlight.remove(videoId);
+        _inFlightTokens.remove(videoId);
+      }
     });
 
     _inFlight[videoId] = future;
+    _inFlightTokens[videoId] = cancelToken;
     return future;
   }
 
@@ -362,10 +388,12 @@ class YouTubeAudioService {
     if (isCached(videoId) || _inFlight.containsKey(videoId)) return;
 
     try {
-      debugPrint('[StreamCache] Predictive prefetch started for next track: $videoId');
+      debugPrint(
+          '[StreamCache] Predictive prefetch started for next track: $videoId');
       await getAudioStreamUrl(videoId);
     } catch (e) {
-      debugPrint('[StreamCache] Predictive prefetch error for $videoId (ignored): $e');
+      debugPrint(
+          '[StreamCache] Predictive prefetch error for $videoId (ignored): $e');
     }
   }
 
@@ -400,6 +428,11 @@ class YouTubeAudioService {
 
   void clearCache() {
     _urlCache.clear();
+    for (final token in _inFlightTokens.values) {
+      token.cancel();
+    }
+    _inFlightTokens.clear();
+    _inFlight.clear();
     _queryCandidateCache.clear();
     _failedVideoIds.clear();
     debugPrint('[StreamCache] Cache cleared');
@@ -456,16 +489,18 @@ class YouTubeAudioService {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return null;
 
-    final hasStructuredContext = (expectedTitle != null && expectedTitle.trim().isNotEmpty) ||
-        (expectedArtist != null && expectedArtist.trim().isNotEmpty) ||
-        (expectedDuration != null && expectedDuration.trim().isNotEmpty);
+    final hasStructuredContext =
+        (expectedTitle != null && expectedTitle.trim().isNotEmpty) ||
+            (expectedArtist != null && expectedArtist.trim().isNotEmpty) ||
+            (expectedDuration != null && expectedDuration.trim().isNotEmpty);
     final cacheKey = hasStructuredContext
         ? '${cleanQuery.toLowerCase()}|t=${(expectedTitle ?? '').trim().toLowerCase()}|a=${(expectedArtist ?? '').trim().toLowerCase()}|d=${(expectedDuration ?? '').trim()}'
         : cleanQuery.toLowerCase();
 
     if (_queryCandidateCache.containsKey(cacheKey)) {
       final cached = _queryCandidateCache[cacheKey]!;
-      debugPrint('[YouTubeAudioService] Query candidate cache HIT for "$cleanQuery" -> ${cached.id}');
+      debugPrint(
+          '[YouTubeAudioService] Query candidate cache HIT for "$cleanQuery" -> ${cached.id}');
       return cached;
     }
 
@@ -474,12 +509,14 @@ class YouTubeAudioService {
       try {
         candidates.addAll(await searchFetcherForTesting!(cleanQuery));
       } catch (e) {
-        debugPrint('[YouTubeAudioService] Test search fetcher failed for "$cleanQuery": $e');
+        debugPrint(
+            '[YouTubeAudioService] Test search fetcher failed for "$cleanQuery": $e');
       }
     } else if (kIsWeb) {
       final webProxies = [
         'http://127.0.0.1:8089',
-        if (Uri.base.host.isNotEmpty && Uri.base.host != '127.0.0.1') 'http://${Uri.base.host}:8089',
+        if (Uri.base.host.isNotEmpty && Uri.base.host != '127.0.0.1')
+          'http://${Uri.base.host}:8089',
         '',
       ];
       for (final baseUrl in webProxies) {
@@ -520,7 +557,8 @@ class YouTubeAudioService {
             if (candidates.isNotEmpty) break;
           }
         } catch (e) {
-          debugPrint('[YouTubeAudioService] Web proxy query search failed at $baseUrl for "$cleanQuery": $e');
+          debugPrint(
+              '[YouTubeAudioService] Web proxy query search failed at $baseUrl for "$cleanQuery": $e');
         }
       }
     } else {
@@ -542,7 +580,8 @@ class YouTubeAudioService {
           ));
         }
       } catch (e) {
-        debugPrint('[YouTubeAudioService] Native query search failed for "$cleanQuery": $e');
+        debugPrint(
+            '[YouTubeAudioService] Native query search failed for "$cleanQuery": $e');
       } finally {
         handle.release();
       }
@@ -566,7 +605,8 @@ class YouTubeAudioService {
       if (!PlaybackSourceResolver.isValidYouTubeVideoId(candidate.id)) {
         continue;
       }
-      final candSec = MusicResultClassifier.parseDurationSeconds(candidate.duration);
+      final candSec =
+          MusicResultClassifier.parseDurationSeconds(candidate.duration);
       // Skip ultra-short non-musical clips (< 20s) unless short-form markers or compatible target duration exist
       if (candSec > 0 && candSec < 20 && !isShortForm) {
         final targetSec = expectedDuration != null
@@ -576,7 +616,8 @@ class YouTubeAudioService {
           continue;
         }
       }
-      if (MusicResultClassifier.isValidIndividualSong(candidate, query: cleanQuery)) {
+      if (MusicResultClassifier.isValidIndividualSong(candidate,
+          query: cleanQuery)) {
         validMusicCandidates.add(candidate);
       }
     }
@@ -607,7 +648,8 @@ class YouTubeAudioService {
       );
     }
 
-    if (verifiedMatch != null && PlaybackSourceResolver.isValidYouTubeVideoId(verifiedMatch.id)) {
+    if (verifiedMatch != null &&
+        PlaybackSourceResolver.isValidYouTubeVideoId(verifiedMatch.id)) {
       debugPrint(
           '[YouTubeAudioService] Verified identity match "${verifiedMatch.title}" (${verifiedMatch.id}) for "$cleanQuery"');
       _cacheCandidate(cacheKey, verifiedMatch);
@@ -727,13 +769,15 @@ class YouTubeAudioService {
     String? artist,
     _ResolveCancellationToken? cancelToken,
   }) async {
-    debugPrint('[YouTubeAudioService] Resolving audio stream for $videoId (title: $title)');
+    debugPrint(
+        '[YouTubeAudioService] Resolving audio stream for $videoId (title: $title)');
 
     // Web environment: resolve via dedicated backend proxy to bypass browser CORS restrictions
     if (kIsWeb) {
       final webProxies = [
         'http://127.0.0.1:8089',
-        if (Uri.base.host.isNotEmpty && Uri.base.host != '127.0.0.1') 'http://${Uri.base.host}:8089',
+        if (Uri.base.host.isNotEmpty && Uri.base.host != '127.0.0.1')
+          'http://${Uri.base.host}:8089',
         '',
       ];
       for (final baseUrl in webProxies) {
@@ -757,8 +801,10 @@ class YouTubeAudioService {
             final streamUrl = data['streamUrl'] as String?;
             if (streamUrl != null && streamUrl.isNotEmpty) {
               final ua = inferUserAgentForUrl(streamUrl);
-              debugPrint('[YouTubeAudioService] Resolved stream via web proxy ($baseUrl) for $videoId');
-              _cacheUrl(videoId, streamUrl, userAgent: ua, clientName: 'WEB_PROXY');
+              debugPrint(
+                  '[YouTubeAudioService] Resolved stream via web proxy ($baseUrl) for $videoId');
+              _cacheUrl(videoId, streamUrl,
+                  userAgent: ua, clientName: 'WEB_PROXY');
               return ResolvedYouTubeStream(
                 url: streamUrl,
                 userAgent: ua,
@@ -767,13 +813,17 @@ class YouTubeAudioService {
             }
           }
         } catch (e) {
-          debugPrint('[YouTubeAudioService] Web stream proxy resolution failed at $baseUrl for $videoId: $e');
+          debugPrint(
+              '[YouTubeAudioService] Web stream proxy resolution failed at $baseUrl for $videoId: $e');
         }
       }
     }
 
     final handle = _acquireExplodeHandle();
-    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    final deadline = DateTime.now().add(overallTimeoutForTesting);
+    debugPrint('[YouTubeAudioService] Resolution started videoId=$videoId');
+    final isAndroid = (platformOverrideForTesting ?? defaultTargetPlatform) ==
+        TargetPlatform.android;
     Duration? remainingBudget() {
       if (cancelToken?.isCancelled ?? false) return null;
       final rem = deadline.difference(DateTime.now());
@@ -784,46 +834,37 @@ class YouTubeAudioService {
         remaining < desired ? remaining : desired;
 
     try {
-      // Primary attempt: VISIONOS client (exempt from GVS PoToken 1MB cap / 403 errors)
-      final initialRemaining = remainingBudget();
-      if (initialRemaining != null) {
-        try {
-          final manifest = await _fetchManifest(
-            videoId,
-            [kVisionOsClient],
-            clampTimeout(const Duration(seconds: 6), initialRemaining),
-            handle: handle,
-          );
-          final streamUrl =
-              manifest != null ? _selectBestAudioUrl(manifest) : null;
-          if (streamUrl != null && streamUrl.isNotEmpty) {
-            debugPrint(
-                '[YouTubeAudioService] Resolved stream via VISIONOS for $videoId');
-            _cacheUrl(
-              videoId,
-              streamUrl,
-              userAgent: kYouTubeVisionOsUserAgent,
-              clientName: 'VISIONOS',
-            );
-            return ResolvedYouTubeStream(
-              url: streamUrl,
-              userAgent: kYouTubeVisionOsUserAgent,
-              clientName: 'VISIONOS',
-            );
-          }
-        } catch (e) {
-          debugPrint(
-              '[YouTubeAudioService] VISIONOS attempt failed for $videoId: $e');
-        }
-      }
-
-      // Fallback clients (each must pass byte-range readability check, bounded within outer budget)
+      // Android-compatible sequence first. Each attempt includes stream validation
+      // within the same per-client and overall deadlines.
       final fallbackAttempts =
           <(List<YoutubeApiClient>?, String, String?, Duration)>[
-        ([kAndroidSdklessClient], 'ANDROID_SDKLESS', kYouTubeAndroidUserAgent, const Duration(seconds: 4)),
-        ([YoutubeApiClient.androidVr], 'ANDROID_VR', kYouTubeAndroidUserAgent, const Duration(seconds: 4)),
-        ([YoutubeApiClient.ios], 'IOS', kYouTubeIosUserAgent, const Duration(seconds: 4)),
-        (null, 'DEFAULT_MANIFEST', null, const Duration(seconds: 4)),
+        (
+          [kAndroidSdklessClient],
+          'ANDROID_SDKLESS',
+          kYouTubeAndroidUserAgent,
+          clientTimeoutForTesting
+        ),
+        (
+          [YoutubeApiClient.androidVr],
+          'ANDROID_VR',
+          kYouTubeAndroidUserAgent,
+          clientTimeoutForTesting
+        ),
+        if (!isAndroid)
+          (
+            [kVisionOsClient],
+            'VISIONOS',
+            kYouTubeVisionOsUserAgent,
+            clientTimeoutForTesting
+          ),
+        if (!isAndroid)
+          (
+            [YoutubeApiClient.ios],
+            'IOS',
+            kYouTubeIosUserAgent,
+            clientTimeoutForTesting
+          ),
+        (null, 'DEFAULT_MANIFEST', null, clientTimeoutForTesting),
       ];
 
       for (final attempt in fallbackAttempts) {
@@ -840,7 +881,9 @@ class YouTubeAudioService {
           explicitUserAgent: attempt.$3,
           timeout: clampTimeout(attempt.$4, rem),
           handle: handle,
+          cancelToken: cancelToken,
         );
+        if (cancelToken?.isCancelled ?? false) break;
         if (fallback != null) return fallback;
       }
 
@@ -857,23 +900,33 @@ class YouTubeAudioService {
     required String clientName,
     required Duration timeout,
     required _ExplodeClientHandle handle,
+    required _ResolveCancellationToken? cancelToken,
     String? explicitUserAgent,
   }) async {
+    final attemptDeadline = DateTime.now().add(timeout);
     try {
+      debugPrint(
+          '[YouTubeAudioService] Client attempt videoId=$videoId client=$clientName');
       final manifest =
           await _fetchManifest(videoId, ytClients, timeout, handle: handle);
       final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
       if (streamUrl == null || streamUrl.isEmpty) return null;
 
       final ua = explicitUserAgent ?? inferUserAgentForUrl(streamUrl);
+      final remaining = attemptDeadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) return null;
       final readable = await _validateFallbackStreamUrl(
         streamUrl,
         userAgent: ua,
         clientName: clientName,
-      );
+      ).timeout(remaining, onTimeout: () => false);
       if (!readable) return null;
 
-      debugPrint('[YouTubeAudioService] Resolved readable stream via $clientName for $videoId');
+      if (DateTime.now().isAfter(attemptDeadline)) return null;
+      if (cancelToken?.isCancelled ?? false) return null;
+
+      debugPrint(
+          '[YouTubeAudioService] Resolved readable stream via $clientName for $videoId');
       _cacheUrl(
         videoId,
         streamUrl,
@@ -886,7 +939,8 @@ class YouTubeAudioService {
         clientName: clientName,
       );
     } catch (e) {
-      debugPrint('[YouTubeAudioService] $clientName attempt failed for $videoId: $e');
+      debugPrint(
+          '[YouTubeAudioService] Client failure videoId=$videoId client=$clientName reason=${e.runtimeType}: $e');
       return null;
     }
   }
@@ -950,7 +1004,9 @@ class YouTubeAudioService {
 
   String? _extractVideoId(String input) {
     var clean = input.trim();
-    if (clean.startsWith('youtube_')) clean = clean.replaceFirst('youtube_', '');
+    if (clean.startsWith('youtube_')) {
+      clean = clean.replaceFirst('youtube_', '');
+    }
     if (clean.contains('watch?v=')) {
       return Uri.tryParse(clean)?.queryParameters['v'] ?? clean;
     }

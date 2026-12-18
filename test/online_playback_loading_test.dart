@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Miee/core/audio/playback_state.dart';
 import 'package:Miee/core/audio/player_controller.dart';
 import 'package:Miee/core/audio/providers.dart';
+import 'package:Miee/features/artwork/presentation/artwork_providers.dart';
+import 'package:Miee/features/artwork/domain/resolved_artwork.dart';
 import 'package:Miee/features/youtube/domain/youtube_model.dart';
 import 'package:Miee/features/youtube/presentation/widgets/youtube_result_tile.dart';
 import 'package:Miee/shared/models/music_item.dart';
@@ -35,7 +37,7 @@ class MockPlayerController extends StateNotifier<PlaybackState>
       return;
     }
 
-    final token = ++_token;
+    _token++;
     playTrackCallCount++;
     lastTrackRequested = track;
 
@@ -149,7 +151,8 @@ void main() {
       controller = MockPlayerController();
     });
 
-    test('Selecting an online track immediately sets loadingTrackId and status', () async {
+    test('Selecting an online track immediately sets loadingTrackId and status',
+        () async {
       const onlineTrack = Track(
         id: 'youtube_video_1',
         title: 'Online Song 1',
@@ -166,7 +169,8 @@ void main() {
       expect(controller.playTrackCallCount, equals(1));
     });
 
-    test('Local track does NOT enter online-resolution loading state', () async {
+    test('Local track does NOT enter online-resolution loading state',
+        () async {
       const localTrack = Track(
         id: 'local_track_1',
         title: 'Local Song 1',
@@ -182,7 +186,9 @@ void main() {
       expect(controller.state.loadingTrackId, isNull);
     });
 
-    test('Rapid taps for the same in-flight track do NOT create duplicate requests', () async {
+    test(
+        'Rapid taps for the same in-flight track do NOT create duplicate requests',
+        () async {
       const onlineTrack = Track(
         id: 'youtube_video_rapid',
         title: 'Rapid Tap Song',
@@ -213,7 +219,9 @@ void main() {
       expect(controller.playTrackCallCount, equals(1)); // Still debounced!
     });
 
-    test('Selecting another track updates loadingTrackId immediately to new track', () async {
+    test(
+        'Selecting another track updates loadingTrackId immediately to new track',
+        () async {
       const songA = Track(
         id: 'youtube_song_a',
         title: 'Song A',
@@ -240,7 +248,9 @@ void main() {
       expect(controller.state.currentTrack?.id, equals('youtube_song_b'));
     });
 
-    test('Stale request from earlier token cannot overwrite current track state', () async {
+    test(
+        'Stale request from earlier token cannot overwrite current track state',
+        () async {
       const songA = Track(
         id: 'youtube_song_a',
         title: 'Song A',
@@ -271,7 +281,9 @@ void main() {
       expect(controller.state.loadingTrackId, equals('youtube_song_b'));
     });
 
-    test('Playback or resolution failure clears loadingTrackId and surfaces error', () async {
+    test(
+        'Playback or resolution failure clears loadingTrackId and surfaces error',
+        () async {
       const song = Track(
         id: 'youtube_failing_track',
         title: 'Broken Stream',
@@ -289,10 +301,13 @@ void main() {
 
       expect(controller.state.loadingTrackId, isNull);
       expect(controller.state.status, equals(PlaybackStatus.error));
-      expect(controller.state.errorMessage, equals('Failed to extract audio stream'));
+      expect(controller.state.errorMessage,
+          equals('Failed to extract audio stream'));
     });
 
-    test('Player reaching ready state clears loadingTrackId and becomes playing', () async {
+    test(
+        'Player reaching ready state clears loadingTrackId and becomes playing',
+        () async {
       const song = Track(
         id: 'youtube_success_track',
         title: 'Success Stream',
@@ -331,7 +346,8 @@ void main() {
   });
 
   group('3. YouTubeResultTile Per-Track Loading Widget Tests', () {
-    testWidgets('Only the selected track shows CircularProgressIndicator in play button',
+    testWidgets(
+        'Only the selected track shows CircularProgressIndicator in play button',
         (tester) async {
       final videoA = YouTubeVideo(
         id: 'video_aaa',
@@ -363,6 +379,9 @@ void main() {
         ProviderScope(
           overrides: [
             playerControllerProvider.overrideWith((ref) => controller),
+            resolvedArtworkProvider.overrideWith(
+              (ref, query) async => ResolvedArtwork.neutralFallback(),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -386,7 +405,8 @@ void main() {
       expect(find.byIcon(Icons.play_circle_fill_rounded), findsOneWidget);
     });
 
-    testWidgets('Tapping a track in-flight does not trigger duplicate resolution',
+    testWidgets(
+        'Tapping a track in-flight does not trigger duplicate resolution',
         (tester) async {
       final video = YouTubeVideo(
         id: 'video_tap_test',
@@ -411,6 +431,9 @@ void main() {
         ProviderScope(
           overrides: [
             playerControllerProvider.overrideWith((ref) => controller),
+            resolvedArtworkProvider.overrideWith(
+              (ref, query) async => ResolvedArtwork.neutralFallback(),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -429,7 +452,8 @@ void main() {
 
       // The play IconButton should have onPressed == null while loading
       final iconButton = tester.widget<IconButton>(
-        find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Loading'),
+        find.byWidgetPredicate(
+            (w) => w is IconButton && w.tooltip == 'Loading'),
       );
       expect(iconButton.onPressed, isNull);
 
@@ -464,6 +488,9 @@ void main() {
         ProviderScope(
           overrides: [
             playerControllerProvider.overrideWith((ref) => controller),
+            resolvedArtworkProvider.overrideWith(
+              (ref, query) async => ResolvedArtwork.neutralFallback(),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -492,6 +519,117 @@ void main() {
 
       // Pause icon becomes play icon
       expect(find.byIcon(Icons.play_circle_fill_rounded), findsOneWidget);
+
+      controller.simulateError('Stream unavailable');
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byIcon(Icons.play_circle_fill_rounded), findsOneWidget);
+    });
+
+    testWidgets('Disposal ignores a late artwork response without network work',
+        (tester) async {
+      final response = Completer<ResolvedArtwork>();
+      var requestCount = 0;
+      final video = YouTubeVideo(
+        id: 'video_late_artwork',
+        title: 'Late Artwork Song',
+        channelTitle: 'Channel',
+        duration: '3:00',
+        viewCount: '10K',
+        thumbnailUrl: '',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerControllerProvider.overrideWith(
+              (ref) => MockPlayerController(),
+            ),
+            resolvedArtworkProvider.overrideWith((ref, query) {
+              requestCount++;
+              return response.future;
+            }),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: YouTubeResultTile(video: video)),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(requestCount, equals(1));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      response.complete(ResolvedArtwork.neutralFallback());
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Long metadata fits compact width at larger text scale',
+        (tester) async {
+      final video = YouTubeVideo(
+        id: 'video_compact_layout',
+        title: 'A very long song title that must remain readable while loading',
+        channelTitle:
+            'An exceptionally long artist or channel name that should truncate cleanly',
+        duration: '3:00',
+        viewCount: '12M views',
+        thumbnailUrl: '',
+      );
+      const track = Track(
+        id: 'youtube_compact_layout',
+        title: 'A very long song title that must remain readable while loading',
+        artist:
+            'An exceptionally long artist or channel name that should truncate cleanly',
+        imageUrl: '',
+        duration: '3:00',
+      );
+      final controller = MockPlayerController(
+        PlaybackState.initial().copyWith(
+          status: PlaybackStatus.loading,
+          loadingTrackId: track.id,
+          currentTrack: track,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerControllerProvider.overrideWith((ref) => controller),
+            resolvedArtworkProvider.overrideWith(
+              (ref, query) async => ResolvedArtwork.neutralFallback(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 320,
+                    child: Column(
+                      children: [
+                        YouTubeResultTile(video: video),
+                        const MiniPlayer(
+                          musicItem: track,
+                          progress: 0,
+                          isPlaying: false,
+                          isLoading: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(YouTubeResultTile), findsOneWidget);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -507,14 +645,21 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MiniPlayer(
-              musicItem: track,
-              progress: 0.0,
-              isPlaying: false,
-              isLoading: true,
-              onPlayPauseTap: () {},
+        ProviderScope(
+          overrides: [
+            resolvedArtworkProvider.overrideWith(
+              (ref, query) async => ResolvedArtwork.neutralFallback(),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: MiniPlayer(
+                musicItem: track,
+                progress: 0.0,
+                isPlaying: false,
+                isLoading: true,
+                onPlayPauseTap: () {},
+              ),
             ),
           ),
         ),

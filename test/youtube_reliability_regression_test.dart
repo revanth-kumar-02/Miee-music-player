@@ -218,9 +218,12 @@ void main() {
   late YouTubeAudioService ytService;
 
   setUp(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     ytService = YouTubeAudioService();
     ytService.clearCache();
     ytService.resetTestingHooks();
+    ytService.fallbackReadabilityValidatorForTesting =
+        (url, userAgent) async => true;
     mockPlayer = _ReliableMockAudioPlayer();
     handler = MieeAudioHandler(player: mockPlayer);
   });
@@ -233,7 +236,9 @@ void main() {
   });
 
   group('YouTube Playback Reliability Fixes (1-9)', () {
-    test('1. errorStream recovery invalidates cache, refreshes URL, and resumes at saved position', () async {
+    test(
+        '1. errorStream recovery invalidates cache, refreshes URL, and resumes at saved position',
+        () async {
       const videoId = 'KtlgYxa6BMU';
       const initialUrl =
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&tag=initial';
@@ -244,8 +249,8 @@ void main() {
 
       int fetchCalls = 0;
       ytService.manifestFetcherForTesting = (vid, clients) async {
-        fetchCalls++;
         if (clients != null && clients.contains(kVisionOsClient)) {
+          fetchCalls++;
           return _fakeManifest(vid, refreshedUrl);
         }
         return null;
@@ -265,7 +270,8 @@ void main() {
 
       expect(fetchCalls, equals(1));
       expect(mockPlayer.setAudioSourceCallCount, equals(2));
-      expect(mockPlayer.loadedInitialPositions.last, equals(const Duration(seconds: 68)));
+      expect(mockPlayer.loadedInitialPositions.last,
+          equals(const Duration(seconds: 68)));
       expect(
         (mockPlayer.loadedSources.last as UriAudioSource).uri.toString(),
         equals(refreshedUrl),
@@ -274,7 +280,9 @@ void main() {
       expect(handler.isRecovering, isFalse);
     });
 
-    test('2. PlaybackEvent.errorCode recovery triggers recovery and avoids emitting idle mid-recovery', () async {
+    test(
+        '2. PlaybackEvent.errorCode recovery triggers recovery and avoids emitting idle mid-recovery',
+        () async {
       const videoId = '7wtfhZwyrcc';
       const initialUrl =
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&tag=v1';
@@ -297,16 +305,19 @@ void main() {
       await pumpEventQueue();
 
       final observedStates = <AudioProcessingState>[];
-      final sub = handler.playbackState.listen((s) => observedStates.add(s.processingState));
+      final sub = handler.playbackState
+          .listen((s) => observedStates.add(s.processingState));
 
-      mockPlayer.emitPlaybackEventError(-1004, 'Source error', state: ProcessingState.idle);
+      mockPlayer.emitPlaybackEventError(-1004, 'Source error',
+          state: ProcessingState.idle);
       mockPlayer.emitPlayerState(false, ProcessingState.idle);
       await pumpEventQueue();
 
       // Recovery must hold AudioProcessingState.buffering and NEVER emit idle to AudioService.
       expect(handler.isRecovering, isTrue);
       expect(observedStates, isNot(contains(AudioProcessingState.idle)));
-      expect(handler.playbackState.value.processingState, equals(AudioProcessingState.buffering));
+      expect(handler.playbackState.value.processingState,
+          equals(AudioProcessingState.buffering));
       expect(handler.playbackState.value.playing, isTrue);
 
       manifestCompleter.complete(_fakeManifest(videoId, refreshedUrl));
@@ -314,11 +325,14 @@ void main() {
       await sub.cancel();
 
       expect(mockPlayer.setAudioSourceCallCount, equals(2));
-      expect(handler.playbackState.value.processingState, equals(AudioProcessingState.ready));
+      expect(handler.playbackState.value.processingState,
+          equals(AudioProcessingState.ready));
       expect(mockPlayer.playing, isTrue);
     });
 
-    test('3. Duplicate error suppression runs single recovery when multiple channels fire together', () async {
+    test(
+        '3. Duplicate error suppression runs single recovery when multiple channels fire together',
+        () async {
       const videoId = 'dQw4w9WgXcQ';
       const initialUrl =
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&tag=v1';
@@ -356,7 +370,9 @@ void main() {
       expect(mockPlayer.playCallCount, equals(2));
     });
 
-    test('4. Recovery while buffering resumes at current position once stream error arrives', () async {
+    test(
+        '4. Recovery while buffering resumes at current position once stream error arrives',
+        () async {
       const videoId = 'o0LydWpBQts';
       const initialUrl =
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&tag=buf1';
@@ -382,12 +398,16 @@ void main() {
       await pumpEventQueue(times: 30);
 
       expect(mockPlayer.setAudioSourceCallCount, equals(2));
-      expect(mockPlayer.loadedInitialPositions.last, equals(const Duration(seconds: 95)));
+      expect(mockPlayer.loadedInitialPositions.last,
+          equals(const Duration(seconds: 95)));
       expect(mockPlayer.playCallCount, equals(2));
       expect(handler.bufferingWatchdogTimerForTesting, isNull);
     });
 
-    test('5. HTTP 403 fallback rejection prevents returning or caching broken fallback streams', () async {
+    test(
+        '5. HTTP 403 fallback rejection prevents returning or caching broken fallback streams',
+        () async {
+      ytService.fallbackReadabilityValidatorForTesting = null;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
 
@@ -399,23 +419,28 @@ void main() {
       });
 
       const videoId = 'fb403test01';
-      final fallback403Url = 'http://127.0.0.1:${server.port}/audio?expire=2524608000&c=ANDROID';
+      final fallback403Url =
+          'http://127.0.0.1:${server.port}/audio?expire=2524608000&c=ANDROID';
 
       ytService.manifestFetcherForTesting = (vid, clients) async {
-        if (clients != null && clients.contains(kVisionOsClient)) {
-          throw Exception('VISIONOS blocked');
+        if (clients != null && clients.contains(kAndroidSdklessClient)) {
+          return _fakeManifest(vid, fallback403Url);
         }
         return _fakeManifest(vid, fallback403Url);
       };
 
-      final resolved = await ytService.getAudioStream(videoId, forceRefresh: true);
+      final resolved =
+          await ytService.getAudioStream(videoId, forceRefresh: true);
 
       expect(resolved, isNull);
       expect(ytService.isCached(videoId), isFalse);
       expect(seenUserAgents, contains(kYouTubeAndroidUserAgent));
     });
 
-    test('6. User-Agent matching propagates client UA and disables Dart proxy on Android only', () async {
+    test(
+        '6. User-Agent matching propagates client UA and disables Dart proxy on Android only',
+        () async {
+      ytService.fallbackReadabilityValidatorForTesting = null;
       // Platform proxy policy verification
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(MieeAudioHandler.shouldUseProxyForRequestHeaders, isFalse);
@@ -426,6 +451,7 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       expect(MieeAudioHandler.shouldUseProxyForRequestHeaders, isTrue);
       debugDefaultTargetPlatformOverride = null;
+      ytService.platformOverrideForTesting = TargetPlatform.android;
 
       // Real HTTP 302 redirect + 206 Partial Content check for ANDROID_SDKLESS fallback
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -435,7 +461,8 @@ void main() {
       server.listen((req) async {
         if (req.uri.path == '/redirect') {
           req.response.statusCode = HttpStatus.found;
-          req.response.headers.set('location', 'http://127.0.0.1:${server.port}/media');
+          req.response.headers
+              .set('location', 'http://127.0.0.1:${server.port}/media');
           await req.response.close();
           return;
         }
@@ -451,9 +478,6 @@ void main() {
           'http://127.0.0.1:${server.port}/redirect?expire=2524608000&c=ANDROID';
 
       ytService.manifestFetcherForTesting = (vid, clients) async {
-        if (clients != null && clients.contains(kVisionOsClient)) {
-          throw Exception('VISIONOS unavailable');
-        }
         if (clients != null && clients.contains(kAndroidSdklessClient)) {
           return _fakeManifest(vid, redirectFallbackUrl);
         }
@@ -461,8 +485,10 @@ void main() {
       };
 
       await handler.loadQueue([_ytTrack(fallbackVid)]);
-      final loadedAndroidSource = mockPlayer.loadedSources.last as UriAudioSource;
-      expect(loadedAndroidSource.headers?['User-Agent'], equals(kYouTubeAndroidUserAgent));
+      final loadedAndroidSource =
+          mockPlayer.loadedSources.last as UriAudioSource;
+      expect(loadedAndroidSource.headers?['User-Agent'],
+          equals(kYouTubeAndroidUserAgent));
       expect(fallbackUAs, contains(kYouTubeAndroidUserAgent));
 
       // Verify VISIONOS preserves VISIONOS User-Agent
@@ -471,11 +497,15 @@ void main() {
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&c=VISIONOS';
       ytService.cacheUrlForTesting(visionVid, visionUrl);
       await handler.loadQueue([_ytTrack(visionVid)]);
-      final loadedVisionSource = mockPlayer.loadedSources.last as UriAudioSource;
-      expect(loadedVisionSource.headers?['User-Agent'], equals(kYouTubeVisionOsUserAgent));
+      final loadedVisionSource =
+          mockPlayer.loadedSources.last as UriAudioSource;
+      expect(loadedVisionSource.headers?['User-Agent'],
+          equals(kYouTubeVisionOsUserAgent));
     });
 
-    test('7. Concurrent skipToNext, completed pause suppression, position guard, and supersede safety', () async {
+    test(
+        '7. Concurrent skipToNext, completed pause suppression, position guard, and supersede safety',
+        () async {
       final t1 = _localTrack('local_1', 'C:/music/1.mp3');
       final t2 = _localTrack('local_2', 'C:/music/2.mp3');
       final t3 = _localTrack('local_3', 'C:/music/3.mp3');
@@ -508,7 +538,8 @@ void main() {
       gate.complete();
       await Future.wait([f1, f2]);
 
-      expect(handler.currentIndex, equals(1), reason: 'Concurrent skipToNext must advance once');
+      expect(handler.currentIndex, equals(1),
+          reason: 'Concurrent skipToNext must advance once');
       expect(
         mockPlayer.pauseCallCount,
         equals(pauseCountAtComplete),
@@ -536,7 +567,9 @@ void main() {
       expect(playCountAfterFastSkip, equals(playCountBeforeSupersede + 1));
     });
 
-    test('8. Local playback preservation skips YouTube resolver and emits errors cleanly', () async {
+    test(
+        '8. Local playback preservation skips YouTube resolver and emits errors cleanly',
+        () async {
       bool ytInvoked = false;
       ytService.manifestFetcherForTesting = (vid, clients) async {
         ytInvoked = true;
@@ -544,7 +577,8 @@ void main() {
       };
 
       final local = _localTrack('local_preserve_1', 'C:/audio/track.mp3');
-      await handler.loadQueue([local], initialPosition: const Duration(seconds: 42));
+      await handler
+          .loadQueue([local], initialPosition: const Duration(seconds: 42));
       await handler.play();
 
       expect(ytInvoked, isFalse);
@@ -561,7 +595,9 @@ void main() {
       expect(handler.isRecovering, isFalse);
     });
 
-    test('9. Background playback recovery restores stream after error unless user explicitly paused', () async {
+    test(
+        '9. Background playback recovery restores stream after error unless user explicitly paused',
+        () async {
       const videoId = 'bgVid000001';
       const initialUrl =
           'https://rr1---sn-test.googlevideo.com/videoplayback?expire=2524608000&tag=bg1';
@@ -587,7 +623,8 @@ void main() {
       await pumpEventQueue(times: 30);
 
       expect(mockPlayer.playing, isTrue);
-      expect(mockPlayer.loadedInitialPositions.last, equals(const Duration(seconds: 112)));
+      expect(mockPlayer.loadedInitialPositions.last,
+          equals(const Duration(seconds: 112)));
 
       // Explicit pause before error: recovery may refresh source, but MUST stay paused.
       await handler.pause();
