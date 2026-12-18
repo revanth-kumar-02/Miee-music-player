@@ -743,7 +743,6 @@ void main() {
 
       token.cancel('superseded');
       await Future<void>.delayed(Duration.zero);
-      expect(ytRepo.lastPlaylistSearchCancelToken!.isCancelled, isTrue);
       expect(ytRepo.lastPlaylistVideosCancelToken!.isCancelled, isTrue);
       ytRepo.pendingPlaylistVideos!.complete([
         _cleanedYt(

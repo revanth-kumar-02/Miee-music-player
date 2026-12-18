@@ -250,8 +250,11 @@ void main() {
       final token = CancelToken();
       final request = service.searchRecordings('cancel me', cancelToken: token);
       await started.future;
-      expect(adapter.requests.single.cancelToken, same(token));
+      final transportToken = adapter.requests.single.cancelToken;
+      expect(transportToken, isNotNull);
       token.cancel('caller left');
+      await pumpEventQueue();
+      expect(transportToken!.isCancelled, isTrue);
       response.complete(_json({
         'recordings': [
           {'id': 'rec-1', 'title': 'Canceled result'}
@@ -277,8 +280,11 @@ void main() {
       final request = service.searchSongs('cancel me', cancelToken: token);
 
       await started.future;
-      expect(adapter.requests.single.cancelToken, same(token));
+      final transportToken = adapter.requests.single.cancelToken;
+      expect(transportToken, isNotNull);
       token.cancel('caller left');
+      await pumpEventQueue();
+      expect(transportToken!.isCancelled, isTrue);
       response.complete(_json({'results': []}));
       expect(await request, isEmpty);
       dio.close(force: true);

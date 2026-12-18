@@ -43,7 +43,14 @@ class MusicBrainzRateLimiter {
   int _pendingReservations = 0;
 
   /// Schedules [action] at a reserved start time, rejecting excessive backlog.
-  Future<T> schedule<T>(Future<T> Function() action) {
+  Future<T> schedule<T>(
+    Future<T> Function() action, {
+    bool Function()? isCancelled,
+    T Function()? onCancelled,
+  }) {
+    if (isCancelled != null && isCancelled() && onCancelled != null) {
+      return Future<T>.value(onCancelled());
+    }
     if (_pendingReservations >= _maxPendingRequests) {
       return Future<T>.error(
         StateError('MusicBrainz request queue is full'),
@@ -54,12 +61,26 @@ class MusicBrainzRateLimiter {
 
     final reservation = _reservationChain.then((_) async {
       try {
+        if (isCancelled != null && isCancelled()) {
+          _pendingReservations--;
+          if (!result.isCompleted && onCancelled != null) {
+            result.complete(onCancelled());
+          }
+          return;
+        }
         final now = _now();
         final startAt = _nextStartAt == null || _nextStartAt!.isBefore(now)
             ? now
             : _nextStartAt!;
         final wait = startAt.difference(now);
         if (wait > Duration.zero) await _sleep(wait);
+        if (isCancelled != null && isCancelled()) {
+          _pendingReservations--;
+          if (!result.isCompleted && onCancelled != null) {
+            result.complete(onCancelled());
+          }
+          return;
+        }
         // Base the next slot on the actual start boundary. If the scheduler
         // wakes late, subsequent requests must not bunch up to catch up.
         _nextStartAt = _now().add(_minInterval);

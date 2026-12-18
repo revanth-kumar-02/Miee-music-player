@@ -2,6 +2,7 @@ import 'dart:async' show TimeoutException, unawaited;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive/hive.dart';
+import '../../../core/network/shared_in_flight.dart';
 import '../../../core/storage/hive_boxes.dart';
 import '../domain/search_deduplicator.dart';
 import '../domain/canonical_music_ranker.dart';
@@ -57,19 +58,18 @@ class SearchRepository {
   final Map<String, ({List<OnlinePlaylist> data, DateTime ts})>
       _playlistSearchCache = {};
 
-  /// In-flight deduplication to avoid redundant parallel network requests.
-  final Map<String, Future<List<YouTubeVideo>>> _inFlightYouTubeSearches = {};
-  final Map<String, CancelToken?> _inFlightYouTubeCancelTokens = {};
+  /// In-flight coordinators isolating caller cancellation per shared operation.
+  final SharedInFlightCoordinator<List<YouTubeVideo>> _youtubeInFlight =
+      SharedInFlightCoordinator<List<YouTubeVideo>>();
   final Map<String, List<void Function(List<YouTubeVideo>)>>
       _inFlightPartialCallbacks = {};
   final Map<String, List<YouTubeVideo>> _inFlightPartialResults = {};
-  final Map<String, Future<List<ArtistModel>>> _inFlightArtistSearches = {};
-  final Map<String, CancelToken?> _inFlightArtistCancelTokens = {};
-  final Map<String, Future<List<ArtistAlbum>>> _inFlightAlbumSearches = {};
-  final Map<String, CancelToken?> _inFlightAlbumCancelTokens = {};
-  final Map<String, Future<List<OnlinePlaylist>>> _inFlightPlaylistSearches =
-      {};
-  final Map<String, CancelToken?> _inFlightPlaylistSearchCancelTokens = {};
+  final SharedInFlightCoordinator<List<ArtistModel>> _artistInFlight =
+      SharedInFlightCoordinator<List<ArtistModel>>();
+  final SharedInFlightCoordinator<List<ArtistAlbum>> _albumInFlight =
+      SharedInFlightCoordinator<List<ArtistAlbum>>();
+  final SharedInFlightCoordinator<List<OnlinePlaylist>> _playlistInFlight =
+      SharedInFlightCoordinator<List<OnlinePlaylist>>();
 
   SearchRepository({
     LocalSearchService? localSearch,
@@ -323,81 +323,75 @@ class SearchRepository {
       _searchCache.remove(cacheKey);
     }
 
-    // 2. Prevent duplicate in-flight requests for identical queries while still
-    // forwarding partial results to newly joined callers (e.g. searchNow after debounce).
-    // Never join an in-flight search whose CancelToken was already cancelled
-    // (e.g. searchNow cancels the debounced SearchNotifier token before re-querying).
-    final existingInFlight = _inFlightYouTubeSearches[cacheKey];
-    final existingCancelToken = _inFlightYouTubeCancelTokens[cacheKey];
-    final canReuseInFlight = existingInFlight != null &&
-        !(existingCancelToken?.isCancelled ?? false);
-    if (canReuseInFlight) {
-      if (onPartialResults != null) {
+    // 2. Coalesce identical concurrent searches with isolated caller cancellation.
+    final isJoining = _youtubeInFlight.hasActiveOperation(cacheKey);
+    if (!isJoining) {
+      _inFlightPartialResults.remove(cacheKey);
+      _inFlightPartialCallbacks.remove(cacheKey);
+    }
+
+    if (onPartialResults != null) {
+      if (isJoining) {
         final alreadyEmitted = _inFlightPartialResults[cacheKey];
         if (alreadyEmitted != null && alreadyEmitted.isNotEmpty) {
           onPartialResults(alreadyEmitted);
         }
-        _inFlightPartialCallbacks
-            .putIfAbsent(cacheKey, () => [])
-            .add(onPartialResults);
       }
-      if (cancelToken == null) return await existingInFlight;
-      return await Future.any<List<YouTubeVideo>>([
-        existingInFlight,
-        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
-      ]);
+      _inFlightPartialCallbacks
+          .putIfAbsent(cacheKey, () => [])
+          .add(onPartialResults);
     }
-
-    if (onPartialResults != null) {
-      final callbacks = _inFlightPartialCallbacks[cacheKey];
-      if (callbacks == null || !canReuseInFlight) {
-        _inFlightPartialCallbacks[cacheKey] = [onPartialResults];
-      } else {
-        callbacks.add(onPartialResults);
-      }
-    }
-
-    void dispatchPartial(List<YouTubeVideo> partial) {
-      if (partial.isEmpty) return;
-      if (cancelToken?.isCancelled ?? false) return;
-      final cumulative = mergeProgressiveResults(
-        _inFlightPartialResults[cacheKey] ?? const <YouTubeVideo>[],
-        partial,
-      );
-      _inFlightPartialResults[cacheKey] = cumulative;
-      final callbacks = _inFlightPartialCallbacks[cacheKey];
-      if (callbacks != null) {
-        for (final cb
-            in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
-          cb(cumulative);
-        }
-      }
-    }
-
-    final searchFuture = _executeYouTubeSearch(
-      clean,
-      config: config,
-      enrichSynchronously: enrichSynchronously,
-      cancelToken: cancelToken,
-      onPartialResults: dispatchPartial,
-      preferredLanguages: preferredLanguages,
-    );
-    _inFlightYouTubeSearches[cacheKey] = searchFuture;
-    _inFlightYouTubeCancelTokens[cacheKey] = cancelToken;
 
     try {
-      final results = await searchFuture;
-      if (!(cancelToken?.isCancelled ?? false) && results.isNotEmpty) {
-        _cacheResults(cacheKey, results);
-      }
-      if (cancelToken?.isCancelled ?? false) return const [];
-      return results;
+      return await _youtubeInFlight.run(
+        key: cacheKey,
+        cancelToken: cancelToken,
+        onCancel: () => const <YouTubeVideo>[],
+        onAllCancelled: () {
+          _inFlightPartialCallbacks.remove(cacheKey);
+          _inFlightPartialResults.remove(cacheKey);
+        },
+        onSuccess: (results) {
+          if (results.isNotEmpty) {
+            _cacheResults(cacheKey, results);
+          }
+          _inFlightPartialCallbacks.remove(cacheKey);
+          _inFlightPartialResults.remove(cacheKey);
+        },
+        operation: (transportToken) {
+          void dispatchPartial(List<YouTubeVideo> partial) {
+            if (partial.isEmpty || transportToken.isCancelled) return;
+            final cumulative = mergeProgressiveResults(
+              _inFlightPartialResults[cacheKey] ?? const <YouTubeVideo>[],
+              partial,
+            );
+            _inFlightPartialResults[cacheKey] = cumulative;
+            final callbacks = _inFlightPartialCallbacks[cacheKey];
+            if (callbacks != null) {
+              for (final cb
+                  in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
+                cb(cumulative);
+              }
+            }
+          }
+
+          return _executeYouTubeSearch(
+            clean,
+            config: config,
+            enrichSynchronously: enrichSynchronously,
+            cancelToken: transportToken,
+            onPartialResults: dispatchPartial,
+            preferredLanguages: preferredLanguages,
+          );
+        },
+      );
     } finally {
-      if (identical(_inFlightYouTubeSearches[cacheKey], searchFuture)) {
-        _inFlightYouTubeSearches.remove(cacheKey); // ignore: unawaited_futures
-        _inFlightYouTubeCancelTokens.remove(cacheKey);
-        _inFlightPartialCallbacks.remove(cacheKey);
-        _inFlightPartialResults.remove(cacheKey);
+      if (onPartialResults != null) {
+        final callbacks = _inFlightPartialCallbacks[cacheKey];
+        callbacks?.remove(onPartialResults);
+        if (callbacks != null && callbacks.isEmpty) {
+          _inFlightPartialCallbacks.remove(cacheKey);
+        }
       }
     }
   }
@@ -1389,36 +1383,21 @@ class SearchRepository {
       return cached.data;
     }
 
-    final existingArtistFuture = _inFlightArtistSearches[cacheKey];
-    final existingArtistToken = _inFlightArtistCancelTokens[cacheKey];
-    if (existingArtistFuture != null &&
-        !(existingArtistToken?.isCancelled ?? false)) {
-      final inFlight = existingArtistFuture;
-      if (cancelToken == null) return await inFlight;
-      return await Future.any([
-        inFlight,
-        cancelToken.whenCancel.then((_) => const <ArtistModel>[]),
-      ]);
-    }
-
-    late final Future<List<ArtistModel>> future;
-    future = _executeSearchArtists(cleanQuery, cancelToken).whenComplete(() {
-      if (identical(_inFlightArtistSearches[cacheKey], future)) {
-        _inFlightArtistSearches.remove(cacheKey);
-        _inFlightArtistCancelTokens.remove(cacheKey);
-      }
-    });
-    _inFlightArtistSearches[cacheKey] = future;
-    _inFlightArtistCancelTokens[cacheKey] = cancelToken;
-    final results = await future;
-    if ((cancelToken?.isCancelled ?? false)) return const [];
-    if (results.isNotEmpty) {
-      if (_artistSearchCache.length >= _maxCacheEntries) {
-        _artistSearchCache.remove(_artistSearchCache.keys.first);
-      }
-      _artistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
-    }
-    return results;
+    return _artistInFlight.run(
+      key: cacheKey,
+      cancelToken: cancelToken,
+      onCancel: () => const <ArtistModel>[],
+      operation: (transportToken) =>
+          _executeSearchArtists(cleanQuery, transportToken),
+      onSuccess: (results) {
+        if (results.isNotEmpty) {
+          if (_artistSearchCache.length >= _maxCacheEntries) {
+            _artistSearchCache.remove(_artistSearchCache.keys.first);
+          }
+          _artistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
+        }
+      },
+    );
   }
 
   Future<List<ArtistModel>> _executeSearchArtists(
@@ -1818,40 +1797,24 @@ class SearchRepository {
       return cached.data;
     }
 
-    final existingAlbumFuture = _inFlightAlbumSearches[cleanQuery];
-    final existingAlbumToken = _inFlightAlbumCancelTokens[cleanQuery];
-    if (existingAlbumFuture != null &&
-        !(existingAlbumToken?.isCancelled ?? false)) {
-      final inFlight = existingAlbumFuture;
-      if (cancelToken == null) return await inFlight;
-      return await Future.any([
-        inFlight,
-        cancelToken.whenCancel.then((_) => const <ArtistAlbum>[]),
-      ]);
-    }
-
-    late final Future<List<ArtistAlbum>> future;
-    future = _executeSearchAlbums(
-      cleanQuery,
-      matchedArtists: matchedArtists,
+    return _albumInFlight.run(
+      key: cleanQuery,
       cancelToken: cancelToken,
-    ).whenComplete(() {
-      if (identical(_inFlightAlbumSearches[cleanQuery], future)) {
-        _inFlightAlbumSearches.remove(cleanQuery);
-        _inFlightAlbumCancelTokens.remove(cleanQuery);
-      }
-    });
-    _inFlightAlbumSearches[cleanQuery] = future;
-    _inFlightAlbumCancelTokens[cleanQuery] = cancelToken;
-    final results = await future;
-    if (cancelToken?.isCancelled ?? false) return const [];
-    if (results.isNotEmpty) {
-      if (_albumSearchCache.length >= _maxCacheEntries) {
-        _albumSearchCache.remove(_albumSearchCache.keys.first);
-      }
-      _albumSearchCache[cleanQuery] = (data: results, ts: DateTime.now());
-    }
-    return results;
+      onCancel: () => const <ArtistAlbum>[],
+      operation: (transportToken) => _executeSearchAlbums(
+        cleanQuery,
+        matchedArtists: matchedArtists,
+        cancelToken: transportToken,
+      ),
+      onSuccess: (results) {
+        if (results.isNotEmpty) {
+          if (_albumSearchCache.length >= _maxCacheEntries) {
+            _albumSearchCache.remove(_albumSearchCache.keys.first);
+          }
+          _albumSearchCache[cleanQuery] = (data: results, ts: DateTime.now());
+        }
+      },
+    );
   }
 
   Future<List<ArtistAlbum>> _executeSearchAlbums(
@@ -1947,68 +1910,53 @@ class SearchRepository {
       return cached.data;
     }
 
-    final existingFuture = _inFlightPlaylistSearches[cacheKey];
-    final existingToken = _inFlightPlaylistSearchCancelTokens[cacheKey];
-    if (existingFuture != null && !(existingToken?.isCancelled ?? false)) {
-      if (cancelToken == null) return await existingFuture;
-      return await Future.any([
-        existingFuture,
-        cancelToken.whenCancel
-            .then<List<OnlinePlaylist>>((error) => throw error),
-      ]);
-    }
-
-    final requestToken = _childCancelToken(cancelToken);
-    final future = youtubeRepository
-        .searchPlaylists(
-          cleanQuery,
-          cancelToken: requestToken,
-        )
-        .then(
-          (items) => MusicResultClassifier.filterAndRankMusicPlaylists(
-            items,
-            query: cleanQuery,
-          ),
-        );
-    _inFlightPlaylistSearches[cacheKey] = future;
-    _inFlightPlaylistSearchCancelTokens[cacheKey] = requestToken;
-    try {
-      final results = await future.timeout(
-        _playlistSearchBudget,
-        onTimeout: () {
-          if (!requestToken.isCancelled) {
-            requestToken.cancel('SearchRepository playlist deadline expired');
-          }
-          throw TimeoutException('Playlist search timed out');
-        },
-      );
-      if (requestToken.isCancelled) {
-        throw requestToken.cancelError ??
-            DioException.requestCancelled(
-              requestOptions: RequestOptions(path: '/playlist/search'),
-              reason: 'Playlist search cancelled',
-            );
-      }
-      if (results.isNotEmpty && !requestToken.isCancelled) {
-        if (_playlistSearchCache.length >= _maxCacheEntries) {
-          _playlistSearchCache.remove(_playlistSearchCache.keys.first);
+    var timedOut = false;
+    final results = await _playlistInFlight.run(
+      key: cacheKey,
+      cancelToken: cancelToken,
+      timeout: _playlistSearchBudget,
+      onCancel: () {
+        if (!(cancelToken?.isCancelled ?? false)) {
+          timedOut = true;
         }
-        _playlistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
-      }
-      return results;
-    } catch (error) {
-      if (error is TimeoutException) rethrow;
-      if (requestToken.isCancelled) {
-        throw requestToken.cancelError ?? error;
-      }
-      return const [];
-    } finally {
-      if (identical(_inFlightPlaylistSearches[cacheKey], future)) {
-        // ignore: unawaited_futures
-        _inFlightPlaylistSearches.remove(cacheKey);
-        _inFlightPlaylistSearchCancelTokens.remove(cacheKey);
-      }
+        return const <OnlinePlaylist>[];
+      },
+      operation: (transportToken) => youtubeRepository
+          .searchPlaylists(
+            cleanQuery,
+            cancelToken: transportToken,
+          )
+          .then(
+            (items) => MusicResultClassifier.filterAndRankMusicPlaylists(
+              items,
+              query: cleanQuery,
+            ),
+          )
+          .catchError((Object error) {
+        if (transportToken.isCancelled) return const <OnlinePlaylist>[];
+        return const <OnlinePlaylist>[];
+      }),
+      onSuccess: (items) {
+        if (items.isNotEmpty) {
+          if (_playlistSearchCache.length >= _maxCacheEntries) {
+            _playlistSearchCache.remove(_playlistSearchCache.keys.first);
+          }
+          _playlistSearchCache[cacheKey] = (data: items, ts: DateTime.now());
+        }
+      },
+    );
+
+    if (timedOut) {
+      throw TimeoutException('Playlist search timed out');
     }
+    if (cancelToken?.isCancelled ?? false) {
+      throw cancelToken!.cancelError ??
+          DioException.requestCancelled(
+            requestOptions: RequestOptions(path: '/playlist/search'),
+            reason: 'Playlist search cancelled',
+          );
+    }
+    return results;
   }
 
   /// In-memory cache for live music suggestions (query -> suggestions).
@@ -2111,20 +2059,20 @@ class SearchRepository {
 
     try {
       final results = await Future.wait([
-        searchArtists(cleanQuery)
+        searchArtists(cleanQuery, cancelToken: cancelToken)
             .timeout(
               const Duration(milliseconds: 2500),
               onTimeout: () => <ArtistModel>[],
             )
             .catchError((_) => <ArtistModel>[]),
         youtubeRepository
-            .search(cleanQuery)
+            .search(cleanQuery, cancelToken: cancelToken)
             .timeout(
               const Duration(milliseconds: 3000),
               onTimeout: () => <YouTubeVideo>[],
             )
             .catchError((_) => <YouTubeVideo>[]),
-        searchPlaylists(cleanQuery)
+        searchPlaylists(cleanQuery, cancelToken: cancelToken)
             .timeout(
               const Duration(milliseconds: 2000),
               onTimeout: () => <OnlinePlaylist>[],
@@ -2139,12 +2087,14 @@ class SearchRepository {
 
     // Fetch albums for top artist if available and artist matches
     List<ArtistAlbum> onlineAlbums = const [];
-    if (onlineArtists.isNotEmpty) {
+    if (onlineArtists.isNotEmpty && !(cancelToken?.isCancelled ?? false)) {
       try {
-        onlineAlbums = await searchAlbums(cleanQuery,
-                matchedArtists: onlineArtists.take(1).toList())
-            .timeout(const Duration(milliseconds: 1500),
-                onTimeout: () => <ArtistAlbum>[]);
+        onlineAlbums = await searchAlbums(
+          cleanQuery,
+          matchedArtists: onlineArtists.take(1).toList(),
+          cancelToken: cancelToken,
+        ).timeout(const Duration(milliseconds: 1500),
+            onTimeout: () => <ArtistAlbum>[]);
       } catch (_) {}
     }
 
@@ -2394,7 +2344,15 @@ class SearchRepository {
 
   void dispose() {
     _searchCache.clear();
-    _inFlightYouTubeSearches.clear();
+    _artistSearchCache.clear();
+    _albumSearchCache.clear();
+    _playlistSearchCache.clear();
+    _youtubeInFlight.dispose();
+    _artistInFlight.dispose();
+    _albumInFlight.dispose();
+    _playlistInFlight.dispose();
+    _inFlightPartialCallbacks.clear();
+    _inFlightPartialResults.clear();
     _liveSuggestionsCache.clear();
     playbackSourceResolver.clearCache();
     youtubeRepository.clearCache();

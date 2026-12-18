@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 
+import '../../../core/network/shared_in_flight.dart';
 import '../domain/musicbrainz_models.dart';
 import 'musicbrainz_rate_limiter.dart';
 import '../../onboarding/domain/artist_model.dart';
@@ -102,10 +103,12 @@ class MusicBrainzService {
   final Map<String, String> _coverArtCache = {};
   static const int _maxCoverCache = 500;
 
-  /// In-flight request deduplication map.
-  final Map<String, Future<List<MusicBrainzRecording>>> _inFlightRecordings =
-      {};
-  final Map<String, Future<List<MusicBrainzArtist>>> _inFlightArtists = {};
+  /// In-flight request coordinators isolating caller cancellation.
+  final SharedInFlightCoordinator<List<MusicBrainzRecording>>
+      _recordingsInFlight =
+      SharedInFlightCoordinator<List<MusicBrainzRecording>>();
+  final SharedInFlightCoordinator<List<MusicBrainzArtist>> _artistsInFlight =
+      SharedInFlightCoordinator<List<MusicBrainzArtist>>();
 
   /// Searches MusicBrainz for recordings matching [query] using the Lucene query syntax.
   Future<List<MusicBrainzRecording>> searchRecordings(
@@ -127,35 +130,22 @@ class MusicBrainzService {
       _recordingCache.remove(cacheKey);
     }
 
-    if (!forceRefresh && _inFlightRecordings.containsKey(cacheKey)) {
-      final inFlight = _inFlightRecordings[cacheKey]!;
-      if (cancelToken == null) return await inFlight;
-      return await Future.any([
-        inFlight,
-        cancelToken.whenCancel.then((_) => const <MusicBrainzRecording>[]),
-      ]);
-    }
-
-    late final Future<List<MusicBrainzRecording>> future;
-    future =
-        _executeRecordingSearch(clean, limit, cancelToken).whenComplete(() {
-      if (identical(_inFlightRecordings[cacheKey], future)) {
-        _inFlightRecordings.remove(cacheKey);
-      }
-    });
-
-    _inFlightRecordings[cacheKey] = future;
-    final results = await future;
-
-    if ((cancelToken?.isCancelled ?? false)) return const [];
-    if (results.isNotEmpty) {
-      if (_recordingCache.length >= _maxRecordingCache) {
-        _recordingCache.remove(_recordingCache.keys.first);
-      }
-      _recordingCache[cacheKey] = _CachedEntry(results, DateTime.now());
-    }
-
-    return results;
+    return _recordingsInFlight.run(
+      key: cacheKey,
+      cancelToken: cancelToken,
+      forceRefresh: forceRefresh,
+      onCancel: () => const <MusicBrainzRecording>[],
+      operation: (transportToken) =>
+          _executeRecordingSearch(clean, limit, transportToken),
+      onSuccess: (results) {
+        if (results.isNotEmpty) {
+          if (_recordingCache.length >= _maxRecordingCache) {
+            _recordingCache.remove(_recordingCache.keys.first);
+          }
+          _recordingCache[cacheKey] = _CachedEntry(results, DateTime.now());
+        }
+      },
+    );
   }
 
   Future<List<MusicBrainzRecording>> _executeRecordingSearch(
@@ -223,34 +213,22 @@ class MusicBrainzService {
       _artistCache.remove(cacheKey);
     }
 
-    if (!forceRefresh && _inFlightArtists.containsKey(cacheKey)) {
-      final inFlight = _inFlightArtists[cacheKey]!;
-      if (cancelToken == null) return await inFlight;
-      return await Future.any([
-        inFlight,
-        cancelToken.whenCancel.then((_) => const <MusicBrainzArtist>[]),
-      ]);
-    }
-
-    late final Future<List<MusicBrainzArtist>> future;
-    future = _executeArtistSearch(clean, limit, cancelToken).whenComplete(() {
-      if (identical(_inFlightArtists[cacheKey], future)) {
-        _inFlightArtists.remove(cacheKey);
-      }
-    });
-
-    _inFlightArtists[cacheKey] = future;
-    final results = await future;
-
-    if ((cancelToken?.isCancelled ?? false)) return const [];
-    if (results.isNotEmpty) {
-      if (_artistCache.length >= _maxArtistCache) {
-        _artistCache.remove(_artistCache.keys.first);
-      }
-      _artistCache[cacheKey] = _CachedEntry(results, DateTime.now());
-    }
-
-    return results;
+    return _artistsInFlight.run(
+      key: cacheKey,
+      cancelToken: cancelToken,
+      forceRefresh: forceRefresh,
+      onCancel: () => const <MusicBrainzArtist>[],
+      operation: (transportToken) =>
+          _executeArtistSearch(clean, limit, transportToken),
+      onSuccess: (results) {
+        if (results.isNotEmpty) {
+          if (_artistCache.length >= _maxArtistCache) {
+            _artistCache.remove(_artistCache.keys.first);
+          }
+          _artistCache[cacheKey] = _CachedEntry(results, DateTime.now());
+        }
+      },
+    );
   }
 
   Future<List<MusicBrainzArtist>> _executeArtistSearch(
@@ -342,36 +320,40 @@ class MusicBrainzService {
     CancelToken? cancelToken,
   ) async {
     try {
-      return await _rateLimiter.schedule(() async {
-        if (cancelToken?.isCancelled ?? false) return null;
-        final permit = _acquireCircuitPermit();
-        if (permit == null) return null;
-
-        try {
-          final response = await _dio.get<dynamic>(
-            'https://musicbrainz.org/ws/2/$entity',
-            queryParameters: queryParameters,
-            cancelToken: cancelToken,
-          );
+      return await _rateLimiter.schedule<Response<dynamic>?>(
+        () async {
           if (cancelToken?.isCancelled ?? false) return null;
-          if (response.statusCode != null &&
-              response.statusCode! >= 200 &&
-              response.statusCode! < 300) {
-            _recordProviderSuccess();
-          } else if (response.statusCode == 503) {
-            _recordProviderFailure();
+          final permit = _acquireCircuitPermit();
+          if (permit == null) return null;
+
+          try {
+            final response = await _dio.get<dynamic>(
+              'https://musicbrainz.org/ws/2/$entity',
+              queryParameters: queryParameters,
+              cancelToken: cancelToken,
+            );
+            if (cancelToken?.isCancelled ?? false) return null;
+            if (response.statusCode != null &&
+                response.statusCode! >= 200 &&
+                response.statusCode! < 300) {
+              _recordProviderSuccess();
+            } else if (response.statusCode == 503) {
+              _recordProviderFailure();
+            }
+            return response;
+          } on DioException catch (error) {
+            if (!_isCallerCancellation(error, cancelToken) &&
+                _isProviderFailure(error)) {
+              _recordProviderFailure();
+            }
+            rethrow;
+          } finally {
+            if (permit.isHalfOpen) _halfOpenProbeInFlight = false;
           }
-          return response;
-        } on DioException catch (error) {
-          if (!_isCallerCancellation(error, cancelToken) &&
-              _isProviderFailure(error)) {
-            _recordProviderFailure();
-          }
-          rethrow;
-        } finally {
-          if (permit.isHalfOpen) _halfOpenProbeInFlight = false;
-        }
-      });
+        },
+        isCancelled: () => cancelToken?.isCancelled ?? false,
+        onCancelled: () => null,
+      );
     } catch (error) {
       if (error is! DioException ||
           !_isCallerCancellation(error, cancelToken)) {
@@ -574,8 +556,8 @@ class MusicBrainzService {
     _recordingCache.clear();
     _artistCache.clear();
     _coverArtCache.clear();
-    _inFlightRecordings.clear();
-    _inFlightArtists.clear();
+    _recordingsInFlight.invalidateAll();
+    _artistsInFlight.invalidateAll();
   }
 }
 

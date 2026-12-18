@@ -44,16 +44,19 @@ class CanonicalMusicRanker {
       return false;
     }
 
+    final canonical = video.canonicalArtist?.trim() ?? '';
     final artistLower =
-        (video.canonicalArtist ?? video.channelTitle).toLowerCase();
+        (canonical.isNotEmpty ? canonical : video.channelTitle.trim())
+            .toLowerCase();
     final albumLower = (video.albumName ?? '').toLowerCase();
     final titleLower = video.title.toLowerCase();
 
     // Check if user specifically requested this artist
-    if (intent != null && intent.normalizedQuery.isNotEmpty) {
-      if (intent.normalizedQuery.contains(artistLower)) {
-        return false;
-      }
+    if (intent != null &&
+        intent.normalizedQuery.isNotEmpty &&
+        artistLower.isNotEmpty &&
+        intent.normalizedQuery.contains(artistLower)) {
+      return false;
     }
 
     // 1. Check known tribute artists
@@ -382,22 +385,32 @@ class CanonicalMusicRanker {
       return a.initialIndex.compareTo(b.initialIndex);
     });
 
-    // 3. Deduplicate by canonical signature (same title and same artist)
-    // preserving the highest-scored instance while merging rich artwork/MBID
+    // 3. Deduplicate by Unicode-safe canonical signature (same title, artist, and version)
+    // preserving the highest-scored instance.
+    final unicodeAlphaNum = RegExp(r'[^\p{L}\p{N}\p{M}]', unicode: true);
     final seenPairs = <String>{};
     final result = <YouTubeVideo>[];
 
     for (final item in scored) {
       final v = item.video;
-      final normT = (v.canonicalTitle ?? v.title)
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]'), '');
-      final normA = (v.canonicalArtist ?? v.channelTitle)
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]'), '');
-      final key = '$normT::$normA';
+      final rawTitle =
+          (v.canonicalTitle != null && v.canonicalTitle!.trim().isNotEmpty)
+              ? v.canonicalTitle!
+              : v.title;
+      final rawArtist =
+          (v.canonicalArtist != null && v.canonicalArtist!.trim().isNotEmpty)
+              ? v.canonicalArtist!
+              : v.channelTitle;
 
-      if (key.isNotEmpty && seenPairs.add(key)) {
+      final normT = rawTitle.toLowerCase().replaceAll(unicodeAlphaNum, '');
+      final normA = rawArtist.toLowerCase().replaceAll(unicodeAlphaNum, '');
+
+      // Do not collapse distinct tracks when title or artist normalization is empty.
+      final key = (normT.isNotEmpty && normA.isNotEmpty)
+          ? '$normT::$normA::${v.versionType.name}'
+          : (v.id.isNotEmpty ? 'id::${v.id}' : 'idx::${item.initialIndex}');
+
+      if (seenPairs.add(key)) {
         result.add(v);
       }
     }
