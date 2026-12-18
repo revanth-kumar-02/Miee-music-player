@@ -1,6 +1,6 @@
-import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/features/metadata/data/itunes_metadata_service.dart';
 import 'package:Miee/features/metadata/data/musicbrainz_service.dart';
@@ -22,7 +22,8 @@ class _DelayedYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     dynamic priority,
   }) async {
     await Future<void>.delayed(delay);
@@ -45,7 +46,38 @@ class _FastItunes implements ItunesMetadataService {
   }
 
   @override
-  Future<List<ArtistModel>> searchArtists(String term, {int limit = 10}) async =>
+  Future<List<ArtistModel>> searchArtists(String term,
+          {int limit = 10}) async =>
+      const [];
+
+  @override
+  Future<List<ArtistAlbum>> searchAlbums(String term, {int limit = 10}) async =>
+      const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingItunes implements ItunesMetadataService {
+  _FailingItunes(this.statusCode);
+  final int statusCode;
+
+  @override
+  Future<List<ItunesSong>> searchSongs(String term,
+      {int limit = 10, bool forceRefresh = false}) async {
+    throw DioException(
+      requestOptions: RequestOptions(path: '/itunes'),
+      response: Response<dynamic>(
+        requestOptions: RequestOptions(path: '/itunes'),
+        statusCode: statusCode,
+      ),
+      type: DioExceptionType.badResponse,
+    );
+  }
+
+  @override
+  Future<List<ArtistModel>> searchArtists(String term,
+          {int limit = 10}) async =>
       const [];
 
   @override
@@ -69,8 +101,37 @@ class _SlowMb implements MusicBrainzService {
 }
 
 void main() {
+  group('metadata outages preserve valid YouTube results', () {
+    for (final status in [403, 503]) {
+      test('iTunes HTTP $status does not suppress YouTube results', () async {
+        const video = YouTubeVideo(
+          id: 'dQw4w9WgXcQ',
+          title: 'Never Gonna Give You Up',
+          channelTitle: 'Rick Astley',
+          thumbnailUrl: '',
+          duration: '3:33',
+          viewCount: '1M views',
+        );
+        final repo = SearchRepository(
+          youtubeRepository: _DelayedYouTubeRepo(
+            delay: Duration.zero,
+            results: const [video],
+          ),
+          itunesMetadataService: _FailingItunes(status),
+          musicBrainzService: _SlowMb(),
+          artistRepository: DeezerArtistRepository(),
+        );
+
+        final results = await repo.searchYouTube('never gonna give you up');
+        expect(results.any((result) => result.id == video.id), isTrue);
+      });
+    }
+  });
+
   group('In-flight partial replay & non-blocking song delivery', () {
-    test('Replays and forwards onPartialResults when second caller joins in-flight searchYouTube', () async {
+    test(
+        'Replays and forwards onPartialResults when second caller joins in-flight searchYouTube',
+        () async {
       final repo = SearchRepository(
         youtubeRepository: _DelayedYouTubeRepo(
           delay: const Duration(milliseconds: 300),
@@ -116,22 +177,47 @@ void main() {
   });
 
   group('Live 25-Song Search Latency Regression Benchmark', () {
-    const benchmarkQueries = <({String query, String expectedToken, String category})>[
-      (query: 'aathiram', expectedToken: 'aathiram', category: 'Malayalam/Tamil OST (Scene)'),
-      (query: 'aeroplane', expectedToken: 'aeroplane', category: 'Malayalam/Tamil OST (Scene)'),
-      (query: "killin' 'em", expectedToken: 'killin', category: 'Malayalam/Tamil OST (Scene)'),
+    const benchmarkQueries =
+        <({String query, String expectedToken, String category})>[
+      (
+        query: 'aathiram',
+        expectedToken: 'aathiram',
+        category: 'Malayalam/Tamil OST (Scene)'
+      ),
+      (
+        query: 'aeroplane',
+        expectedToken: 'aeroplane',
+        category: 'Malayalam/Tamil OST (Scene)'
+      ),
+      (
+        query: "killin' 'em",
+        expectedToken: 'killin',
+        category: 'Malayalam/Tamil OST (Scene)'
+      ),
       (query: 'munbe vaa', expectedToken: 'munbe', category: 'Tamil'),
       (query: 'vaseegara', expectedToken: 'vaseegara', category: 'Tamil'),
       (query: 'rowdy baby', expectedToken: 'rowdy', category: 'Tamil'),
-      (query: 'why this kolaveri di', expectedToken: 'kolaveri', category: 'Tamil'),
-      (query: 'paathi nee paathi naa', expectedToken: 'paathi', category: 'Tamil'),
+      (
+        query: 'why this kolaveri di',
+        expectedToken: 'kolaveri',
+        category: 'Tamil'
+      ),
+      (
+        query: 'paathi nee paathi naa',
+        expectedToken: 'paathi',
+        category: 'Tamil'
+      ),
       (query: 'katchi sera', expectedToken: 'katchi', category: 'Tamil'),
       (query: 'aasa kooda', expectedToken: 'aasa', category: 'Tamil'),
       (query: 'hukum', expectedToken: 'hukum', category: 'Tamil'),
       (query: 'arabic kuthu', expectedToken: 'arabic', category: 'Tamil'),
       (query: 'pavizha mazha', expectedToken: 'pavizha', category: 'Malayalam'),
       (query: 'illuminati', expectedToken: 'illuminati', category: 'Malayalam'),
-      (query: 'jimmiki kammal', expectedToken: 'jimmiki', category: 'Malayalam'),
+      (
+        query: 'jimmiki kammal',
+        expectedToken: 'jimmiki',
+        category: 'Malayalam'
+      ),
       (query: 'naatu naatu', expectedToken: 'naatu', category: 'Telugu'),
       (query: 'butta bomma', expectedToken: 'butta', category: 'Telugu'),
       (query: 'oo antava', expectedToken: 'antava', category: 'Telugu'),
@@ -140,11 +226,21 @@ void main() {
       (query: 'kesariya', expectedToken: 'kesariya', category: 'Hindi'),
       (query: 'chaleya', expectedToken: 'chaleya', category: 'Hindi'),
       (query: 'brooklyn baby', expectedToken: 'brooklyn', category: 'English'),
-      (query: 'blinding lights', expectedToken: 'blinding', category: 'English'),
-      (query: 'all the stars', expectedToken: 'all the stars', category: 'English'),
+      (
+        query: 'blinding lights',
+        expectedToken: 'blinding',
+        category: 'English'
+      ),
+      (
+        query: 'all the stars',
+        expectedToken: 'all the stars',
+        category: 'English'
+      ),
     ];
 
-    test('Measures first relevant song render time across 25 multilingual songs', () async {
+    test(
+        'Measures first relevant song render time across 25 multilingual songs',
+        () async {
       HttpOverrides.global = null;
       final repo = SearchRepository();
 
@@ -164,7 +260,8 @@ void main() {
             if (firstRelevantMs == null && partial.isNotEmpty) {
               firstRelevantMs = sw.elapsedMilliseconds;
               firstTitle = partial.first.displayTitle;
-              firstArtist = partial.first.canonicalArtist ?? partial.first.channelTitle;
+              firstArtist =
+                  partial.first.canonicalArtist ?? partial.first.channelTitle;
               firstProvider = partial.first.metadataProvider ?? 'partial';
             }
           },
@@ -174,7 +271,8 @@ void main() {
         if (firstRelevantMs == null && results.isNotEmpty) {
           firstRelevantMs = totalMs;
           firstTitle = results.first.displayTitle;
-          firstArtist = results.first.canonicalArtist ?? results.first.channelTitle;
+          firstArtist =
+              results.first.canonicalArtist ?? results.first.channelTitle;
           firstProvider = results.first.metadataProvider ?? 'final';
         }
 
@@ -184,10 +282,9 @@ void main() {
           artists: const [],
           songs: results,
         );
-        final hasExpected = results.any((v) =>
-            (v.canonicalTitle ?? v.title)
-                .toLowerCase()
-                .contains(item.expectedToken));
+        final hasExpected = results.any((v) => (v.canonicalTitle ?? v.title)
+            .toLowerCase()
+            .contains(item.expectedToken));
         if (hasExpected && (firstRelevantMs ?? 999999) < 8000) {
           passedCount++;
         }

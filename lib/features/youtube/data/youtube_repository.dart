@@ -35,6 +35,10 @@ class YouTubeRepository {
   final Map<String, Future<List<YouTubeVideo>>> _inFlightSearches = {};
   final Map<String, CancelToken?> _inFlightCancelTokens = {};
   final Map<String, int> _searchGenerations = {};
+  // YoutubeExplode has no transport cancellation handle. Keep unresolved
+  // timed-out operations bounded across queries and caller cancellations.
+  int _activeExplodeOperations = 0;
+  static const int _maxActiveExplodeOperations = 2;
   final Map<String, List<ArtistModel>> _artistSearchCache = {};
   final Map<String, List<OnlinePlaylist>> _playlistSearchCache = {};
   final Map<String, List<YouTubeVideo>> _playlistVideosCache = {};
@@ -165,12 +169,18 @@ class YouTubeRepository {
     _inFlightCancelTokens[cacheKey] = requestToken;
 
     try {
-      final results = await future.timeout(_searchTimeout, onTimeout: () {
+      final boundedFuture = future.timeout(_searchTimeout, onTimeout: () {
         if (!requestToken.isCancelled) {
           requestToken.cancel('YouTube search deadline expired');
         }
         throw TimeoutException('YouTube search deadline expired');
       });
+      final results = cancelToken == null
+          ? await boundedFuture
+          : await Future.any<List<YouTubeVideo>>([
+              boundedFuture,
+              cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
+            ]);
       if (requestToken.isCancelled || stopwatch.elapsed >= _searchTimeout) {
         return const [];
       }
@@ -631,21 +641,45 @@ class YouTubeRepository {
   Future<List<YouTubeVideo>> _searchWithExplode(String cleanQuery,
       {int page = 1, CancelToken? cancelToken}) async {
     Future<List<YouTubeVideo>> runAttempt() async {
-      if (_explodeSearchOverride != null) {
-        return await _explodeSearchOverride!(cleanQuery, page: page);
+      if (_activeExplodeOperations >= _maxActiveExplodeOperations) {
+        debugPrint(
+            '[YouTubeRepository] Explode concurrency limit reached; skipping primary attempt');
+        return const [];
       }
-      return await _runNativeExplodeSearch(
-        cleanQuery,
-        page: page,
-        attemptTimeout: _explodeAttemptTimeout,
-      );
+      _activeExplodeOperations++;
+      late final Future<List<YouTubeVideo>> operation;
+      if (_explodeSearchOverride != null) {
+        operation = Future<List<YouTubeVideo>>.sync(
+            () => _explodeSearchOverride!(cleanQuery, page: page));
+      } else {
+        operation = Future<List<YouTubeVideo>>.sync(
+          () => _runNativeExplodeSearch(
+            cleanQuery,
+            page: page,
+          ),
+        );
+      }
+      // Release only when the underlying Future settles, not when our bounded
+      // wait times out. Future.timeout alone does not cancel YoutubeExplode IO.
+      unawaited(operation.then<void>(
+        (_) => _activeExplodeOperations--,
+        onError: (Object _, StackTrace __) => _activeExplodeOperations--,
+      ));
+      return operation;
     }
 
     const maxAttempts = 2;
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       if (cancelToken?.isCancelled ?? false) return const [];
       try {
-        return await runAttempt().timeout(_explodeAttemptTimeout);
+        final operation = runAttempt();
+        final waiters = <Future<List<YouTubeVideo>>>[
+          operation.timeout(_explodeAttemptTimeout),
+        ];
+        if (cancelToken != null) {
+          waiters.add(cancelToken.whenCancel.then((_) => const []));
+        }
+        return await Future.any(waiters);
       } catch (e) {
         if (cancelToken?.isCancelled ?? false) return const [];
         final kind = _classifyExplodeFailure(e);
@@ -667,15 +701,16 @@ class YouTubeRepository {
   Future<List<YouTubeVideo>> _runNativeExplodeSearch(
     String cleanQuery, {
     required int page,
-    required Duration attemptTimeout,
   }) async {
     final candidateVideos = <YouTubeVideo>[];
     final seenVideoIds = <String>{};
 
     final activeKey = cleanQuery.toLowerCase();
     if (page <= 1) {
-      final searchList =
-          await _yt.search.search(cleanQuery).timeout(attemptTimeout);
+      // Let the outer bounded waiter own the timeout. Keeping the underlying
+      // Future intact lets the concurrency guard retain its slot until the
+      // YoutubeExplode operation truly settles.
+      final searchList = await _yt.search.search(cleanQuery);
       _activeSearchLists[activeKey] = searchList;
 
       for (final video in searchList) {

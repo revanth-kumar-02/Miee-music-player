@@ -190,6 +190,44 @@ void main() {
       expect(await request, isEmpty);
       expect(await repo.search('never gonna give you up'), hasLength(1));
     });
+
+    test('repeated canceled Explode searches return promptly and stay bounded',
+        () async {
+      final pending = <Completer<List<YouTubeVideo>>>[];
+      var calls = 0;
+      final dio = Dio()
+        ..httpClientAdapter = _Adapter(
+            (_) async => ResponseBody.fromString('{"results":[]}', 200));
+      final repo = YouTubeRepository(
+        explodeRetryDelay: Duration.zero,
+        explodeAttemptTimeout: const Duration(seconds: 2),
+        searchTimeout: const Duration(seconds: 4),
+        explodeSearchOverride: (_, {page = 1}) {
+          calls++;
+          final completer = Completer<List<YouTubeVideo>>();
+          pending.add(completer);
+          return completer.future;
+        },
+        webDiscoverySource: WebMusicDiscoverySource.withDio(dio: dio),
+      );
+
+      for (var i = 0; i < 5; i++) {
+        final token = CancelToken();
+        final request = repo.search('cancel query $i', cancelToken: token);
+        await Future<void>.delayed(Duration.zero);
+        token.cancel('superseded');
+        expect(
+            await request.timeout(const Duration(milliseconds: 250)), isEmpty);
+      }
+
+      // Two underlying requests may remain alive because YoutubeExplode cannot
+      // be aborted; subsequent logical searches must skip starting more.
+      expect(calls, lessThanOrEqualTo(2));
+      for (final completer in pending) {
+        if (!completer.isCompleted) completer.complete(const []);
+      }
+      dio.close(force: true);
+    });
   });
 
   group('web fallback transport cancellation and timeout', () {

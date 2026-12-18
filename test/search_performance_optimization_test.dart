@@ -33,7 +33,10 @@ class _CountingWebDiscoverySource implements WebMusicDiscoverySource {
 
   @override
   Future<List<YouTubeVideo>> searchVideos(String query,
-      {int limit = 25, Duration retryDelay = const Duration(milliseconds: 250), CancelToken? cancelToken, Duration timeout = const Duration(seconds: 7)}) async {
+      {int limit = 25,
+      Duration retryDelay = const Duration(milliseconds: 250),
+      CancelToken? cancelToken,
+      Duration timeout = const Duration(seconds: 7)}) async {
     searchCalls++;
     return [
       YouTubeVideo(
@@ -177,7 +180,8 @@ class _StubYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;
@@ -325,8 +329,30 @@ void main() {
       await repo.search('Query 1');
       expect(repo.isExplodeCircuitOpen, isFalse);
       await repo.search('Query 2');
-      expect(explodeCalls, 2);
+      // Each logical search gets one retry after its transient first attempt.
+      expect(explodeCalls, 4);
+      expect(webSource.searchCalls, 2);
       expect(repo.isExplodeCircuitOpen, isFalse);
+    });
+
+    test('YouTube rate limiting is classified separately and bypassed',
+        () async {
+      var explodeCalls = 0;
+      final webSource = _CountingWebDiscoverySource();
+      final repo = YouTubeRepository(
+        dataSource: _DisabledDataSource(),
+        webDiscoverySource: webSource,
+        explodeSearchOverride: (_, {int page = 1}) async {
+          explodeCalls++;
+          throw Exception('HTTP 429 Too Many Requests');
+        },
+      );
+
+      expect(await repo.search('rate limited one'), isNotEmpty);
+      expect(repo.isExplodeCircuitOpen, isTrue);
+      expect(await repo.search('rate limited two'), isNotEmpty);
+      expect(explodeCalls, 1);
+      expect(webSource.searchCalls, 2);
     });
 
     test(
