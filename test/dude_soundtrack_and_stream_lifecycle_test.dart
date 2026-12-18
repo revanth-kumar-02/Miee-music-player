@@ -39,7 +39,7 @@ class _StubYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     return searchResponses[query] ??
@@ -792,7 +792,7 @@ class _SlowCancelAwareYouTubeRepo extends _StubYouTubeRepo {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;

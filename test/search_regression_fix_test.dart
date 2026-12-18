@@ -116,7 +116,7 @@ class _FakeYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;
@@ -155,6 +155,7 @@ class _FakeSearchRepo extends SearchRepository {
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
     void Function(List<YouTubeVideo>)? onPartialResults,
+    List<String> preferredLanguages = const [],
   }) async {
     youtubeSearchCalls++;
     final clean = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();

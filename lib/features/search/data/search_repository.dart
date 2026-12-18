@@ -195,7 +195,11 @@ class SearchRepository {
             .putIfAbsent(cacheKey, () => [])
             .add(onPartialResults);
       }
-      return await existingInFlight;
+      if (cancelToken == null) return await existingInFlight;
+      return await Future.any<List<YouTubeVideo>>([
+        existingInFlight,
+        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
+      ]);
     }
 
     if (onPartialResults != null) {
@@ -236,6 +240,7 @@ class SearchRepository {
       if (!(cancelToken?.isCancelled ?? false) && results.isNotEmpty) {
         _cacheResults(cacheKey, results);
       }
+      if (cancelToken?.isCancelled ?? false) return const [];
       return results;
     } finally {
       if (identical(_inFlightYouTubeSearches[cacheKey], searchFuture)) {
@@ -281,10 +286,9 @@ class SearchRepository {
             )
             .catchError((_) => <ItunesSong>[]);
     final ytFuture = youtubeRepository
-        .search(clean)
-        .timeout(
-          const Duration(seconds: 6),
-          onTimeout: () => <YouTubeVideo>[],
+        .search(
+          clean,
+          cancelToken: cancelToken,
         )
         .catchError((_) => <YouTubeVideo>[]);
     final artistsFuture = searchArtists(clean)

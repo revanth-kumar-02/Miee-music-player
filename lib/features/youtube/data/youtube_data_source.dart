@@ -28,7 +28,8 @@ class YouTubeDataSource {
   bool get isConfigured => _apiKey.isNotEmpty;
 
   /// Performs a search query against YouTube Data API v3 search endpoint.
-  Future<List<Map<String, dynamic>>> searchVideos(String query, {int maxResults = 25}) async {
+  Future<List<Map<String, dynamic>>> searchVideos(String query,
+      {int maxResults = 25, CancelToken? cancelToken}) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return [];
 
@@ -47,10 +48,12 @@ class YouTubeDataSource {
           'part': 'snippet',
           'q': cleanQuery,
           'type': 'video',
-          'videoCategoryId': '10', // Restrict YouTube Data API searches to Music category
+          'videoCategoryId':
+              '10', // Restrict YouTube Data API searches to Music category
           'maxResults': maxResults,
           'key': _apiKey,
         },
+        cancelToken: cancelToken,
       );
 
       if (response.statusCode == 200 && response.data != null) {
@@ -61,7 +64,8 @@ class YouTubeDataSource {
         final items = data['items'] as List<dynamic>? ?? [];
         return items.cast<Map<String, dynamic>>();
       } else {
-        throw YouTubeSearchFailure('HTTP ${response.statusCode}: Failed to fetch YouTube results.');
+        throw YouTubeSearchFailure(
+            'HTTP ${response.statusCode}: Failed to fetch YouTube results.');
       }
     } on DioException catch (e) {
       debugPrint('YouTubeDataSource DioError: ${e.type} - ${e.message}');
@@ -70,17 +74,21 @@ class YouTubeDataSource {
         if (errBody.contains('quotaExceeded')) {
           throw const YouTubeApiQuotaFailure();
         }
-        if (errBody.contains('keyInvalid') || errBody.contains('API key not valid')) {
-          throw const YouTubeApiConfigFailure('Invalid YouTube API Key provided.');
+        if (errBody.contains('keyInvalid') ||
+            errBody.contains('API key not valid')) {
+          throw const YouTubeApiConfigFailure(
+              'Invalid YouTube API Key provided.');
         }
-        throw const YouTubeSearchFailure('Access forbidden by YouTube API (HTTP 403).');
+        throw const YouTubeSearchFailure(
+            'Access forbidden by YouTube API (HTTP 403).');
       } else if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.sendTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.connectionError) {
         throw const NetworkPlaybackFailure();
       }
-      throw YouTubeSearchFailure(e.message ?? 'Network error while querying YouTube.');
+      throw YouTubeSearchFailure(
+          e.message ?? 'Network error while querying YouTube.');
     } catch (e) {
       if (e is YouTubeFailure) rethrow;
       throw YouTubeSearchFailure('Unexpected YouTube API error: $e');
@@ -88,7 +96,9 @@ class YouTubeDataSource {
   }
 
   /// Fetches contentDetails (duration) and statistics (view count) for a list of video IDs.
-  Future<Map<String, Map<String, dynamic>>> getVideoDetails(List<String> videoIds) async {
+  Future<Map<String, Map<String, dynamic>>> getVideoDetails(
+      List<String> videoIds,
+      {CancelToken? cancelToken}) async {
     if (videoIds.isEmpty || !isConfigured) return {};
 
     try {
@@ -99,6 +109,7 @@ class YouTubeDataSource {
           'id': videoIds.join(','),
           'key': _apiKey,
         },
+        cancelToken: cancelToken,
       );
 
       if (response.statusCode == 200 && response.data != null) {
@@ -124,7 +135,8 @@ class YouTubeDataSource {
   }
 
   /// Performs a channel/artist search against YouTube Data API v3 search endpoint.
-  Future<List<Map<String, dynamic>>> searchChannels(String query, {int maxResults = 10}) async {
+  Future<List<Map<String, dynamic>>> searchChannels(String query,
+      {int maxResults = 10}) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty || !isConfigured) return [];
 

@@ -548,6 +548,8 @@ class SearchNotifier extends StateNotifier<SearchState> {
 
   @override
   void dispose() {
+    // Fence late provider completions before cancelling their network tokens.
+    _searchRequestId++;
     _debounceTimer?.cancel();
     _suggestionDebounceTimer?.cancel();
     _activeSearchCancelToken?.cancel('Disposed');

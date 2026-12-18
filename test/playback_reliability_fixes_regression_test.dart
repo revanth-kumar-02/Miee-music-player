@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,8 @@ class _StubWebDiscovery implements WebMusicDiscoverySource {
     String query, {
     int limit = 25,
     Duration retryDelay = Duration.zero,
+    CancelToken? cancelToken,
+    Duration timeout = const Duration(seconds: 7),
   }) async {
     callCount++;
     return onSearch(query);
@@ -75,7 +79,7 @@ class _StubYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     queriesExecuted.add(query);

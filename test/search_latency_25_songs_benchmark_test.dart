@@ -22,7 +22,7 @@ class _DelayedYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     dynamic priority,
   }) async {
     await Future<void>.delayed(delay);

@@ -15,23 +15,27 @@ import '../../metadata/data/itunes_metadata_service.dart';
 /// songs with accurate metadata (title, artist, album, duration), high-resolution CDN artwork,
 /// and playable preview streams with official `Access-Control-Allow-Origin: *` support.
 class WebMusicDiscoverySource {
-  static final WebMusicDiscoverySource _instance = WebMusicDiscoverySource._internal();
+  static final WebMusicDiscoverySource _instance =
+      WebMusicDiscoverySource._internal();
   factory WebMusicDiscoverySource() => _instance;
-  WebMusicDiscoverySource._internal();
+  WebMusicDiscoverySource._internal() : _dio = _createDio();
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-      headers: {
-        'Accept': 'application/json',
-      },
-    ),
-  );
+  final Dio _dio;
+
+  WebMusicDiscoverySource.withDio({Dio? dio}) : _dio = dio ?? _createDio();
+
+  static Dio _createDio() => Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: {'Accept': 'application/json'},
+        ),
+      );
 
   /// In-memory cache for discovery searches (bounded to 50 entries)
   final Map<String, List<YouTubeVideo>> _cache = {};
   final Map<String, Future<List<YouTubeVideo>>> _inFlight = {};
+  final Map<String, CancelToken?> _inFlightTokens = {};
   static const int _maxCacheSize = 50;
 
   /// Cache for resolved audio preview stream URLs (title+artist -> url)
@@ -43,9 +47,11 @@ class WebMusicDiscoverySource {
     String query, {
     int limit = 25,
     Duration retryDelay = const Duration(milliseconds: 250),
+    CancelToken? cancelToken,
+    Duration timeout = const Duration(seconds: 7),
   }) async {
     final cleanQuery = query.trim();
-    if (cleanQuery.isEmpty) return [];
+    if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) return [];
 
     final cacheKey = cleanQuery.toLowerCase();
     if (_cache.containsKey(cacheKey)) {
@@ -53,18 +59,34 @@ class WebMusicDiscoverySource {
       return _cache[cacheKey]!;
     }
 
-    if (_inFlight.containsKey(cacheKey)) {
-      return await _inFlight[cacheKey]!;
+    if (_inFlight.containsKey(cacheKey) &&
+        !(_inFlightTokens[cacheKey]?.isCancelled ?? false)) {
+      final existing = _inFlight[cacheKey]!;
+      if (cancelToken == null) return await existing;
+      return await Future.any<List<YouTubeVideo>>([
+        existing,
+        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
+      ]);
     }
 
+    final requestToken = CancelToken();
+    if (cancelToken != null) {
+      unawaited(cancelToken.whenCancel.then((reason) {
+        if (!requestToken.isCancelled) requestToken.cancel(reason);
+      }));
+    }
     final future = () async {
       try {
         return await _fetchFromProvider(
           cleanQuery,
           limit: limit,
           cacheKey: cacheKey,
+          cancelToken: requestToken,
         );
       } on DioException catch (e) {
+        if (CancelToken.isCancel(e) || requestToken.isCancelled) {
+          rethrow;
+        }
         final code = e.response?.statusCode ?? 0;
         if (code == 400 || code == 403 || code == 404) {
           rethrow;
@@ -74,33 +96,45 @@ class WebMusicDiscoverySource {
         if (retryDelay > Duration.zero) {
           await Future<void>.delayed(retryDelay);
         }
+        if (requestToken.isCancelled) return const <YouTubeVideo>[];
         return await _fetchFromProvider(
           cleanQuery,
           limit: limit,
           cacheKey: cacheKey,
+          cancelToken: requestToken,
         );
       } catch (e) {
+        if (requestToken.isCancelled) return const <YouTubeVideo>[];
         debugPrint(
             '[WebMusicDiscovery] First attempt failed ($e), backing off ${retryDelay.inMilliseconds}ms before retry...');
         if (retryDelay > Duration.zero) {
           await Future<void>.delayed(retryDelay);
         }
+        if (requestToken.isCancelled) return const <YouTubeVideo>[];
         return await _fetchFromProvider(
           cleanQuery,
           limit: limit,
           cacheKey: cacheKey,
+          cancelToken: requestToken,
         );
       }
     }();
 
     _inFlight[cacheKey] = future;
+    _inFlightTokens[cacheKey] = requestToken;
     try {
-      return await future;
+      return await future.timeout(timeout);
     } catch (e2) {
       debugPrint('[WebMusicDiscovery] Search failed after bounded retry: $e2');
       rethrow;
     } finally {
-      _inFlight.remove(cacheKey);
+      if (!requestToken.isCancelled) {
+        requestToken.cancel('Discovery search finished or timed out');
+      }
+      if (identical(_inFlight[cacheKey], future)) {
+        _inFlight.remove(cacheKey);
+        _inFlightTokens.remove(cacheKey);
+      }
     }
   }
 
@@ -108,13 +142,15 @@ class WebMusicDiscoverySource {
     String cleanQuery, {
     required int limit,
     required String cacheKey,
+    required CancelToken? cancelToken,
   }) async {
     try {
       Response<dynamic>? response;
       // 1. Direct verified discovery catalog (iTunes) - pristine studio artists, tracks, and 600x600 covers
       if (!ItunesMetadataService().isRateLimited) {
         try {
-          debugPrint('[WebMusicDiscovery] Querying direct discovery provider for "$cleanQuery"');
+          debugPrint(
+              '[WebMusicDiscovery] Querying direct discovery provider for "$cleanQuery"');
           response = await _dio.get<dynamic>(
             'https://itunes.apple.com/search',
             queryParameters: {
@@ -122,27 +158,37 @@ class WebMusicDiscoverySource {
               'entity': 'song',
               'limit': limit,
             },
+            cancelToken: cancelToken,
           );
           if (response.statusCode == 403 || response.statusCode == 429) {
             ItunesMetadataService().noteRateLimited();
           }
         } on DioException catch (e) {
+          if (CancelToken.isCancel(e) || (cancelToken?.isCancelled ?? false)) {
+            rethrow;
+          }
           final code = e.response?.statusCode;
           if (code == 403 || code == 429) {
             ItunesMetadataService().noteRateLimited();
           }
-          debugPrint('[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
+          debugPrint(
+              '[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
         } catch (e) {
-          debugPrint('[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
+          if (cancelToken?.isCancelled ?? false) rethrow;
+          debugPrint(
+              '[WebMusicDiscovery] Direct discovery provider failed ($e), checking local proxy');
         }
       }
 
       // Check if direct catalog returned valid song results
       bool hasValidResults = false;
-      if (response != null && response.statusCode == 200 && response.data != null) {
+      if (response != null &&
+          response.statusCode == 200 &&
+          response.data != null) {
         final Map<String, dynamic> checkData;
         if (response.data is String) {
-          checkData = jsonDecode(response.data as String) as Map<String, dynamic>;
+          checkData =
+              jsonDecode(response.data as String) as Map<String, dynamic>;
         } else {
           checkData = Map<String, dynamic>.from(response.data as Map);
         }
@@ -155,10 +201,12 @@ class WebMusicDiscoverySource {
       // 2. If direct catalog has no results or failed, query local/proxy backend
       if (!hasValidResults && kIsWeb) {
         try {
-          debugPrint('[WebMusicDiscovery] Querying local/proxy API for "$cleanQuery"');
+          debugPrint(
+              '[WebMusicDiscovery] Querying local/proxy API for "$cleanQuery"');
           final proxyResp = await _dio.get<dynamic>(
             '/api/search',
             queryParameters: {'q': cleanQuery},
+            cancelToken: cancelToken,
           );
           if (proxyResp.statusCode == 200 && proxyResp.data != null) {
             response = proxyResp;
@@ -168,8 +216,11 @@ class WebMusicDiscoverySource {
         }
       }
 
-      if (response == null || response.statusCode != 200 || response.data == null) {
-        throw Exception('Discovery provider returned status ${response?.statusCode}');
+      if (response == null ||
+          response.statusCode != 200 ||
+          response.data == null) {
+        throw Exception(
+            'Discovery provider returned status ${response?.statusCode}');
       }
 
       final Map<String, dynamic> data;
@@ -188,7 +239,9 @@ class WebMusicDiscoverySource {
         final item = Map<String, dynamic>.from(raw);
 
         // 1. YouTube format (from local proxy/backend)
-        if (item.containsKey('id') && item.containsKey('title') && item['kind'] != 'song') {
+        if (item.containsKey('id') &&
+            item.containsKey('title') &&
+            item['kind'] != 'song') {
           final videoId = (item['id'] ?? '').toString();
           if (videoId.isEmpty || !seenTrackIds.add(videoId)) continue;
 
@@ -215,7 +268,8 @@ class WebMusicDiscoverySource {
             audioStreamUrl: null, // Full audio stream resolved on demand
           );
 
-          if (MusicResultClassifier.isValidMusicTrack(candidate, query: cleanQuery)) {
+          if (MusicResultClassifier.isValidMusicTrack(candidate,
+              query: cleanQuery)) {
             candidateVideos.add(candidate);
           }
           continue;
@@ -269,19 +323,22 @@ class WebMusicDiscoverySource {
             highResArtworkUrl: highResArt.isNotEmpty ? highResArt : null,
             metadataProvider: 'itunes',
             metadataIdentifier: trackId,
-            audioStreamUrl: null, // Never assign 30s previewUrl as audioStreamUrl
+            audioStreamUrl:
+                null, // Never assign 30s previewUrl as audioStreamUrl
           ),
         );
       }
 
       if (candidateVideos.isNotEmpty) {
+        if (cancelToken?.isCancelled ?? false) return const [];
         if (_cache.length >= _maxCacheSize) {
           _cache.remove(_cache.keys.first);
         }
         _cache[cacheKey] = candidateVideos;
       }
 
-      debugPrint('[WebMusicDiscovery] Discovered ${candidateVideos.length} genuine songs for "$cleanQuery"');
+      debugPrint(
+          '[WebMusicDiscovery] Discovered ${candidateVideos.length} genuine songs for "$cleanQuery"');
       return candidateVideos;
     } catch (e) {
       debugPrint('[WebMusicDiscovery] Error querying provider: $e');
@@ -305,14 +362,16 @@ class WebMusicDiscoverySource {
         expectedArtist: artist,
       );
       if (videoId != null && videoId.isNotEmpty) {
-        final fullStreamUrl = await YouTubeAudioService().getAudioStreamUrl(videoId);
+        final fullStreamUrl =
+            await YouTubeAudioService().getAudioStreamUrl(videoId);
         if (fullStreamUrl != null && fullStreamUrl.isNotEmpty) {
           _streamCache[streamKey] = fullStreamUrl;
           return fullStreamUrl;
         }
       }
     } catch (e) {
-      debugPrint('[WebMusicDiscovery] Full stream resolution failed for "$title": $e');
+      debugPrint(
+          '[WebMusicDiscovery] Full stream resolution failed for "$title": $e');
     }
     return null;
   }

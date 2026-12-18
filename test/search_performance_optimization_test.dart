@@ -33,7 +33,7 @@ class _CountingWebDiscoverySource implements WebMusicDiscoverySource {
 
   @override
   Future<List<YouTubeVideo>> searchVideos(String query,
-      {int limit = 25}) async {
+      {int limit = 25, Duration retryDelay = const Duration(milliseconds: 250), CancelToken? cancelToken, Duration timeout = const Duration(seconds: 7)}) async {
     searchCalls++;
     return [
       YouTubeVideo(
@@ -177,7 +177,7 @@ class _StubYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;

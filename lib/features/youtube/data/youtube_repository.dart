@@ -33,6 +33,8 @@ class YouTubeRepository {
   /// In-memory search cache (bounded to 50 queries, keyed lowercase)
   final Map<String, List<YouTubeVideo>> _searchCache = {};
   final Map<String, Future<List<YouTubeVideo>>> _inFlightSearches = {};
+  final Map<String, CancelToken?> _inFlightCancelTokens = {};
+  final Map<String, int> _searchGenerations = {};
   final Map<String, List<ArtistModel>> _artistSearchCache = {};
   final Map<String, List<OnlinePlaylist>> _playlistSearchCache = {};
   final Map<String, List<YouTubeVideo>> _playlistVideosCache = {};
@@ -45,6 +47,9 @@ class YouTubeRepository {
   final Duration explodeRedirectCooldown;
   final Duration explodeRetryDelay;
   final Duration webDiscoveryCooldown;
+  final Duration _searchTimeout;
+  final Duration _explodeAttemptTimeout;
+  final Duration _webFallbackTimeout;
   final DateTime Function() _now;
   final Future<List<YouTubeVideo>> Function(String query, {int page})?
       _explodeSearchOverride;
@@ -73,12 +78,18 @@ class YouTubeRepository {
     this.explodeRedirectCooldown = const Duration(minutes: 3),
     this.explodeRetryDelay = const Duration(milliseconds: 250),
     this.webDiscoveryCooldown = const Duration(seconds: 30),
+    Duration searchTimeout = const Duration(seconds: 14),
+    Duration explodeAttemptTimeout = const Duration(seconds: 5),
+    Duration webFallbackTimeout = const Duration(seconds: 7),
     DateTime Function()? now,
     Future<List<YouTubeVideo>> Function(String query, {int page})?
         explodeSearchOverride,
   })  : _dataSource = dataSource ?? YouTubeDataSource(),
         _webDiscoverySource = webDiscoverySource ?? WebMusicDiscoverySource(),
         _now = now ?? DateTime.now,
+        _searchTimeout = searchTimeout,
+        _explodeAttemptTimeout = explodeAttemptTimeout,
+        _webFallbackTimeout = webFallbackTimeout,
         _explodeSearchOverride = explodeSearchOverride;
 
   /// Searches for music tracks matching [query].
@@ -92,9 +103,11 @@ class YouTubeRepository {
     int page = 1,
     bool forceFresh = false,
     NetworkPriority priority = NetworkPriority.userSearch,
+    CancelToken? cancelToken,
   }) async {
     final cleanQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (cleanQuery.isEmpty) return [];
+    if (cancelToken?.isCancelled ?? false) return const [];
 
     final normQuery = cleanQuery.toLowerCase();
     final cacheKey = page == 1 ? normQuery : '$normQuery:p$page';
@@ -118,20 +131,63 @@ class YouTubeRepository {
       }
     }
 
-    if (!forceFresh && _inFlightSearches.containsKey(cacheKey)) {
-      return await _inFlightSearches[cacheKey]!;
+    final currentInFlight = _inFlightSearches[cacheKey];
+    final currentToken = _inFlightCancelTokens[cacheKey];
+    if (!forceFresh &&
+        currentInFlight != null &&
+        !(currentToken?.isCancelled ?? false)) {
+      if (cancelToken == null) return await currentInFlight;
+      return await Future.any<List<YouTubeVideo>>([
+        currentInFlight,
+        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
+      ]);
     }
 
+    final stopwatch = Stopwatch()..start();
+    final generation = (_searchGenerations[cacheKey] ?? 0) + 1;
+    _searchGenerations[cacheKey] = generation;
+    final requestToken = CancelToken();
+    if (cancelToken != null) {
+      unawaited(cancelToken.whenCancel.then((reason) {
+        if (!requestToken.isCancelled) requestToken.cancel(reason);
+      }));
+    }
     final future = NetworkRequestCoordinator.instance.run<List<YouTubeVideo>>(
-      () => _executeSearch(cleanQuery, page: page, cacheKey: cacheKey),
+      () => _executeSearch(cleanQuery,
+          page: page,
+          cacheKey: cacheKey,
+          cancelToken: requestToken,
+          deadline: stopwatch,
+          generation: generation),
       priority: priority,
     );
     _inFlightSearches[cacheKey] = future;
+    _inFlightCancelTokens[cacheKey] = requestToken;
 
     try {
-      return await future;
+      final results = await future.timeout(_searchTimeout, onTimeout: () {
+        if (!requestToken.isCancelled) {
+          requestToken.cancel('YouTube search deadline expired');
+        }
+        throw TimeoutException('YouTube search deadline expired');
+      });
+      if (requestToken.isCancelled || stopwatch.elapsed >= _searchTimeout) {
+        return const [];
+      }
+      return results;
+    } on TimeoutException {
+      return const [];
     } finally {
-      _inFlightSearches.remove(cacheKey);
+      if (!requestToken.isCancelled) {
+        requestToken.cancel('YouTube search finished');
+      }
+      if (identical(_inFlightSearches[cacheKey], future)) {
+        _inFlightSearches.remove(cacheKey);
+        _inFlightCancelTokens.remove(cacheKey);
+        if (_searchGenerations[cacheKey] == generation) {
+          _searchGenerations.remove(cacheKey);
+        }
+      }
     }
   }
 
@@ -139,21 +195,42 @@ class YouTubeRepository {
     String cleanQuery, {
     required int page,
     required String cacheKey,
+    required CancelToken? cancelToken,
+    required Stopwatch deadline,
+    required int generation,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     List<YouTubeVideo> results = [];
 
     // 1. Primary: YouTube Data API v3 if configured
+    final dataApiToken = CancelToken();
+    if (cancelToken != null) {
+      unawaited(cancelToken.whenCancel.then((reason) {
+        if (!dataApiToken.isCancelled) dataApiToken.cancel(reason);
+      }));
+    }
     if (_dataSource.isConfigured) {
       try {
         debugPrint(
             'YouTubeRepository: Searching YouTube Data API v3 for "$cleanQuery" (p$page)');
-        results = await _searchWithDataApi(cleanQuery);
+        results =
+            await _searchWithDataApi(cleanQuery, cancelToken: dataApiToken)
+                .timeout(_remaining(deadline), onTimeout: () {
+          if (!dataApiToken.isCancelled) dataApiToken.cancel('Search deadline');
+          throw TimeoutException('YouTube Data API search deadline expired');
+        });
+        if (cancelToken?.isCancelled ?? false) return const [];
       } catch (e) {
+        if (cancelToken?.isCancelled ?? false) return const [];
         debugPrint(
             'YouTubeRepository: Data API search failed ($e), falling back to alternative discovery');
         results = [];
       }
     }
+    if (!dataApiToken.isCancelled) {
+      dataApiToken.cancel('Data API leg finished');
+    }
+    if (_remaining(deadline) <= Duration.zero) return const [];
 
     // 2. Secondary: WebMusicDiscoverySource on web (CORS-safe) or YoutubeExplode on native
     if (results.isEmpty) {
@@ -163,8 +240,13 @@ class YouTubeRepository {
         try {
           debugPrint(
               '[YouTubeRepository] Querying WebMusicDiscoverySource for "$cleanQuery"');
-          results = await _webDiscoverySource.searchVideos(cleanQuery);
+          results = await _webDiscoverySource.searchVideos(
+            cleanQuery,
+            cancelToken: cancelToken,
+            timeout: _boundedFallbackTimeout(deadline),
+          );
         } catch (e) {
+          if (cancelToken?.isCancelled ?? false) return const [];
           debugPrint(
               '[YouTubeRepository] WebMusicDiscoverySource search failed ($e)');
           throw YouTubeSearchFailure(
@@ -172,6 +254,7 @@ class YouTubeRepository {
         }
       } else {
         final bypassExplode = isExplodeCircuitOpen;
+        Object? primaryFailure;
         if (bypassExplode) {
           debugPrint(
               '[YouTubeRepository] Explode circuit open; bypassing to WebMusicDiscoverySource for "$cleanQuery"');
@@ -183,8 +266,14 @@ class YouTubeRepository {
           try {
             debugPrint(
                 'YouTubeRepository: Searching YouTube via YoutubeExplode for "$cleanQuery" (p$page)');
-            results = await _searchWithExplode(cleanQuery, page: page);
+            results = await _searchWithExplode(
+              cleanQuery,
+              page: page,
+              cancelToken: cancelToken,
+            );
           } catch (e, stack) {
+            if (cancelToken?.isCancelled ?? false) return const [];
+            primaryFailure = e;
             debugPrint('YouTubeRepository: YoutubeExplode search failed ($e)');
             if (kDebugMode) debugPrintStack(stackTrace: stack);
           }
@@ -193,6 +282,11 @@ class YouTubeRepository {
         // Fallback to WebMusicDiscoverySource if Explode returned 0 candidates or circuit is open
         if (results.isEmpty) {
           if (isWebDiscoveryCircuitOpen) {
+            if (primaryFailure != null) {
+              throw YouTubeSearchFailure(
+                'YouTube primary search failed: $primaryFailure',
+              );
+            }
             debugPrint(
                 '[YouTubeRepository] WebMusicDiscoverySource circuit open; skipping duplicate failing fallback for "$cleanQuery"');
           } else {
@@ -202,8 +296,25 @@ class YouTubeRepository {
             try {
               debugPrint(
                   'YouTubeRepository: Falling back to WebMusicDiscoverySource for "$cleanQuery"');
-              results = await _webDiscoverySource.searchVideos(cleanQuery);
+              final remaining = _remaining(deadline);
+              if (remaining <= Duration.zero) {
+                throw TimeoutException(
+                    'Search deadline expired before fallback');
+              }
+              results = await _webDiscoverySource.searchVideos(
+                cleanQuery,
+                cancelToken: cancelToken,
+                timeout: remaining < _webFallbackTimeout
+                    ? remaining
+                    : _webFallbackTimeout,
+              );
             } catch (e) {
+              if (cancelToken?.isCancelled ?? false) return const [];
+              if (primaryFailure != null) {
+                throw YouTubeSearchFailure(
+                  'YouTube primary search failed ($primaryFailure) and fallback failed ($e)',
+                );
+              }
               _webDiscoveryOpenUntil = _now().add(webDiscoveryCooldown);
               debugPrint(
                   'YouTubeRepository: WebMusicDiscoverySource fallback failed ($e); cooling down ${webDiscoveryCooldown.inSeconds}s');
@@ -212,6 +323,8 @@ class YouTubeRepository {
         }
       }
     }
+
+    if (cancelToken?.isCancelled ?? false) return const [];
 
     // Filter out non-music entertainment and prioritize verified music releases
     final validResults = MusicResultClassifier.filterAndRankMusicTracks(
@@ -225,10 +338,23 @@ class YouTubeRepository {
       if (_searchCache.length >= _maxCacheSize) {
         _searchCache.remove(_searchCache.keys.first);
       }
-      _searchCache[cacheKey] = validResults;
+      if (!(cancelToken?.isCancelled ?? false) &&
+          _searchGenerations[cacheKey] == generation) {
+        _searchCache[cacheKey] = validResults;
+      }
     }
 
     return validResults;
+  }
+
+  Duration _remaining(Stopwatch stopwatch) {
+    final remaining = _searchTimeout - stopwatch.elapsed;
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  Duration _boundedFallbackTimeout(Stopwatch stopwatch) {
+    final remaining = _remaining(stopwatch);
+    return remaining < _webFallbackTimeout ? remaining : _webFallbackTimeout;
   }
 
   /// Fetches an un-exhausted batch of verified music tracks for [artistName].
@@ -497,24 +623,31 @@ class YouTubeRepository {
       debugPrint(
           '[YouTubeRepository] YouTube redirect/anti-abuse failure ($error); opening Explode cooldown for ${explodeRedirectCooldown.inSeconds}s');
     } else {
-      debugPrint('[YouTubeRepository] _searchWithExplode transient error: $error');
+      debugPrint(
+          '[YouTubeRepository] _searchWithExplode transient error: $error');
     }
   }
 
   Future<List<YouTubeVideo>> _searchWithExplode(String cleanQuery,
-      {int page = 1}) async {
+      {int page = 1, CancelToken? cancelToken}) async {
     Future<List<YouTubeVideo>> runAttempt() async {
       if (_explodeSearchOverride != null) {
         return await _explodeSearchOverride!(cleanQuery, page: page);
       }
-      return await _runNativeExplodeSearch(cleanQuery, page: page);
+      return await _runNativeExplodeSearch(
+        cleanQuery,
+        page: page,
+        attemptTimeout: _explodeAttemptTimeout,
+      );
     }
 
     const maxAttempts = 2;
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (cancelToken?.isCancelled ?? false) return const [];
       try {
-        return await runAttempt();
+        return await runAttempt().timeout(_explodeAttemptTimeout);
       } catch (e) {
+        if (cancelToken?.isCancelled ?? false) return const [];
         final kind = _classifyExplodeFailure(e);
         if (kind != _ExplodeFailureKind.transient || attempt >= maxAttempts) {
           _recordExplodeFailure(e, kind);
@@ -525,6 +658,7 @@ class YouTubeRepository {
         if (explodeRetryDelay > Duration.zero) {
           await Future<void>.delayed(explodeRetryDelay);
         }
+        if (cancelToken?.isCancelled ?? false) return const [];
       }
     }
     return const [];
@@ -533,15 +667,15 @@ class YouTubeRepository {
   Future<List<YouTubeVideo>> _runNativeExplodeSearch(
     String cleanQuery, {
     required int page,
+    required Duration attemptTimeout,
   }) async {
     final candidateVideos = <YouTubeVideo>[];
     final seenVideoIds = <String>{};
 
     final activeKey = cleanQuery.toLowerCase();
     if (page <= 1) {
-      final searchList = await _yt.search
-          .search(cleanQuery)
-          .timeout(const Duration(seconds: 6));
+      final searchList =
+          await _yt.search.search(cleanQuery).timeout(attemptTimeout);
       _activeSearchLists[activeKey] = searchList;
 
       for (final video in searchList) {
@@ -573,7 +707,8 @@ class YouTubeRepository {
               matchType: verdict.confidence.name,
               score: verdict.musicScore.toDouble(),
               accepted: false,
-              rejectionReason: verdict.rejectionReason ?? 'rejected_raw_explode',
+              rejectionReason:
+                  verdict.rejectionReason ?? 'rejected_raw_explode',
               stage: 'explode_search_raw',
             ),
           );
@@ -688,8 +823,10 @@ class YouTubeRepository {
     }
   }
 
-  Future<List<YouTubeVideo>> _searchWithDataApi(String cleanQuery) async {
-    final rawItems = await _dataSource.searchVideos(cleanQuery, maxResults: 35);
+  Future<List<YouTubeVideo>> _searchWithDataApi(String cleanQuery,
+      {CancelToken? cancelToken}) async {
+    final rawItems = await _dataSource.searchVideos(cleanQuery,
+        maxResults: 35, cancelToken: cancelToken);
     if (rawItems.isEmpty) return [];
 
     // Extract video IDs to fetch duration & statistics
@@ -705,7 +842,8 @@ class YouTubeRepository {
     }
 
     // Fetch details (duration & stats)
-    final detailsMap = await _dataSource.getVideoDetails(videoIds);
+    final detailsMap =
+        await _dataSource.getVideoDetails(videoIds, cancelToken: cancelToken);
 
     final excludedKeywords = [
       'live',

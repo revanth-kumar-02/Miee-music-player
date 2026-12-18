@@ -22,7 +22,8 @@ class TestYouTubeRepository implements YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
+    dynamic priority,
   }) async {
     for (final entry in responses.entries) {
       if (query.toLowerCase().contains(entry.key.toLowerCase())) {
@@ -73,6 +74,9 @@ class TestYouTubeRepository implements YouTubeRepository {
   Future<List<String>> getSuggestions(String query) async => [];
 
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<List<ArtistModel>> searchArtists(String query) async => [];
 
   @override
@@ -81,6 +85,7 @@ class TestYouTubeRepository implements YouTubeRepository {
     int page = 1,
     int limit = 15,
     List<String> preferredLanguages = const [],
+    dynamic priority,
   }) async {
     final results = await search(artistName, page: page);
     return results

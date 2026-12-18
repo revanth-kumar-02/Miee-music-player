@@ -110,6 +110,7 @@ class _StubYouTubeRepository extends YouTubeRepository {
     int page = 1,
     bool forceFresh = false,
     NetworkPriority priority = NetworkPriority.userSearch,
+    dynamic cancelToken,
   }) async =>
       candidates;
 }

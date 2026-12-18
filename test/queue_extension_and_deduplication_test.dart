@@ -21,7 +21,7 @@ class MockPaginatedYouTubeRepository implements YouTubeRepository {
   MockPaginatedYouTubeRepository(this.paginatedResponses);
 
   @override
-  Future<List<YouTubeVideo>> search(String query, {int page = 1, bool forceFresh = false}) async {
+  Future<List<YouTubeVideo>> search(String query, {int page = 1, bool forceFresh = false, dynamic cancelToken, dynamic priority}) async {
     final clean = query.trim().toLowerCase();
     for (final entry in paginatedResponses.entries) {
       if (clean.contains(entry.key.toLowerCase())) {
@@ -37,6 +37,7 @@ class MockPaginatedYouTubeRepository implements YouTubeRepository {
     int page = 1,
     int limit = 15,
     List<String> preferredLanguages = const [],
+    dynamic priority,
   }) async {
     final clean = artistName.trim().toLowerCase();
     for (final entry in paginatedResponses.entries) {
@@ -53,6 +54,9 @@ class MockPaginatedYouTubeRepository implements YouTubeRepository {
 
   @override
   Future<List<String>> getSuggestions(String query) async => [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
   Future<List<ArtistModel>> searchArtists(String query) async => const [];

@@ -43,7 +43,7 @@ class _StubYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async =>
       const [];

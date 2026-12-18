@@ -1135,7 +1135,7 @@ class FakeYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     if (errorMessage != null) throw Exception(errorMessage);
@@ -1309,6 +1309,8 @@ class FakeSearchRepository extends SearchRepository {
     SearchRankingConfig? config,
     bool enrichSynchronously = false,
     CancelToken? cancelToken,
+    void Function(List<YouTubeVideo>)? onPartialResults,
+    List<String> preferredLanguages = const [],
   }) async {
     searchCallCount++;
     if (artificialDelay != null) {

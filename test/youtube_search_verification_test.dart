@@ -191,7 +191,8 @@ class FailingTestYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false,
+    bool forceFresh = false, dynamic cancelToken,
+    dynamic priority,
   }) async {
     throw const SocketException('Failed host lookup: www.youtube.com');
   }
