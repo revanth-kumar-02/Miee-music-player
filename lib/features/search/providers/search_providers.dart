@@ -271,7 +271,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
     final playlists =
         _repo.localSearch.searchPlaylists(library.playlists, query);
 
-    if (reqId == _searchRequestId) {
+    if (reqId == _searchRequestId && !cancelToken.isCancelled) {
       SearchDiagnostics().recordLocalQueryEnd(reqId, resultCount: songs.length);
       state = state.copyWith(
         localSongs: songs,
@@ -283,6 +283,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
     }
 
     // 2. Concurrently run independent online tasks without blocking YouTube song results
+    final progressiveEnrichmentIds = <String>{};
     final ytTask = () async {
       SearchDiagnostics().recordYouTubeRequestStart(reqId);
       final fromCache = _repo.isCached(query);
@@ -297,16 +298,30 @@ class SearchNotifier extends StateNotifier<SearchState> {
             if (reqId == _searchRequestId &&
                 !cancelToken.isCancelled &&
                 partial.isNotEmpty) {
+              final newlyReady = partial
+                  .where((video) =>
+                      !video.id.startsWith('itunes_') &&
+                      !video.id.startsWith('mb_') &&
+                      progressiveEnrichmentIds.add(video.id))
+                  .toList();
               SearchDiagnostics().recordFirstResultRendered(reqId);
               state = state.copyWith(
                 youtubeResults: partial,
                 isYouTubeLoading: false,
                 errorMessage: null,
               );
+              if (newlyReady.isNotEmpty) {
+                _enrichYouTubeMetadataProgressively(
+                  query,
+                  newlyReady,
+                  reqId,
+                  cancelToken,
+                );
+              }
             }
           },
         );
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           SearchDiagnostics().recordYouTubeRequestEnd(
             reqId,
             resultCount: youtube.length,
@@ -318,16 +333,40 @@ class SearchNotifier extends StateNotifier<SearchState> {
             reqId,
             totalResults: youtube.length,
           );
+          final stableResults = youtube.isEmpty
+              ? state.youtubeResults
+              : SearchRepository.mergeFinalResults(
+                  state.youtubeResults,
+                  youtube,
+                );
           state = state.copyWith(
-            youtubeResults: youtube,
+            youtubeResults: stableResults,
             isYouTubeLoading: false,
             errorMessage: null,
           );
-          unawaited(_enrichArtistsFromSongs(query, youtube, reqId));
-          _enrichYouTubeMetadataProgressively(query, youtube, reqId);
+          unawaited(_enrichArtistsFromSongs(
+            query,
+            stableResults,
+            reqId,
+            cancelToken,
+          ));
+          final notScheduled = stableResults
+              .where((video) =>
+                  !video.id.startsWith('itunes_') &&
+                  !video.id.startsWith('mb_') &&
+                  progressiveEnrichmentIds.add(video.id))
+              .toList();
+          if (notScheduled.isNotEmpty) {
+            _enrichYouTubeMetadataProgressively(
+              query,
+              notScheduled,
+              reqId,
+              cancelToken,
+            );
+          }
         }
       } catch (e) {
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           SearchDiagnostics().recordYouTubeRequestEnd(
             reqId,
             resultCount: 0,
@@ -344,7 +383,6 @@ class SearchNotifier extends StateNotifier<SearchState> {
               ? 'No internet connection. Please check your network and try again.'
               : e.toString().replaceFirst('Exception: ', '');
           state = state.copyWith(
-            youtubeResults: const [],
             isYouTubeLoading: false,
             errorMessage: message,
           );
@@ -356,7 +394,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
       try {
         final onlineArtists =
             await _repo.searchArtists(query, cancelToken: cancelToken);
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           state = state.copyWith(
             onlineArtists: onlineArtists,
             isArtistsLoading: false,
@@ -368,13 +406,13 @@ class SearchNotifier extends StateNotifier<SearchState> {
           matchedArtists: onlineArtists,
           cancelToken: cancelToken,
         );
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           state = state.copyWith(
             onlineAlbums: onlineAlbums,
           );
         }
       } catch (_) {
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           state = state.copyWith(isArtistsLoading: false);
         }
       }
@@ -384,14 +422,14 @@ class SearchNotifier extends StateNotifier<SearchState> {
       try {
         final playlists =
             await _repo.searchPlaylists(query, cancelToken: cancelToken);
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           state = state.copyWith(
             onlinePlaylists: playlists,
             isPlaylistsLoading: false,
           );
         }
       } catch (_) {
-        if (reqId == _searchRequestId) {
+        if (reqId == _searchRequestId && !cancelToken.isCancelled) {
           state = state.copyWith(isPlaylistsLoading: false);
         }
       }
@@ -406,13 +444,26 @@ class SearchNotifier extends StateNotifier<SearchState> {
     String query,
     List<YouTubeVideo> rawResults,
     int reqId,
+    CancelToken cancelToken,
   ) async {
-    if (reqId != _searchRequestId || rawResults.isEmpty) return;
+    if (reqId != _searchRequestId ||
+        cancelToken.isCancelled ||
+        rawResults.isEmpty) {
+      return;
+    }
     final stopwatch = Stopwatch()..start();
     try {
-      final enriched = await _repo.enrichYouTubeResults(rawResults);
+      final enriched = await _repo.enrichYouTubeResults(
+        rawResults,
+        cancelToken: cancelToken,
+      );
       stopwatch.stop();
-      if (reqId == _searchRequestId) {
+      if (reqId == _searchRequestId && !cancelToken.isCancelled) {
+        final merged = SearchRepository.mergeEnrichedResults(
+          state.youtubeResults,
+          enriched,
+        );
+        if (identical(merged, state.youtubeResults)) return;
         final enrichedCount = enriched
             .where((v) => v.albumName != null && v.albumName!.isNotEmpty)
             .length;
@@ -421,8 +472,8 @@ class SearchNotifier extends StateNotifier<SearchState> {
           durationMs: stopwatch.elapsedMilliseconds,
           enrichedCount: enrichedCount,
         );
-        _repo.updateCachedResults(query, enriched);
-        state = state.copyWith(youtubeResults: enriched);
+        _repo.updateCachedResults(query, merged);
+        state = state.copyWith(youtubeResults: merged);
       }
     } catch (_) {}
   }
@@ -430,11 +481,13 @@ class SearchNotifier extends StateNotifier<SearchState> {
   /// Automatically resolves and displays verified artists from top song results
   /// when a user searches for a song title (e.g. "Brooklyn Baby" -> Lana Del Rey).
   Future<void> _enrichArtistsFromSongs(
-    String query,
-    List<YouTubeVideo> youtube,
-    int reqId,
-  ) async {
-    if (reqId != _searchRequestId || youtube.isEmpty) return;
+      String query, List<YouTubeVideo> youtube, int reqId,
+      [CancelToken? cancelToken]) async {
+    if (reqId != _searchRequestId ||
+        (cancelToken?.isCancelled ?? false) ||
+        youtube.isEmpty) {
+      return;
+    }
 
     final existingArtists = List<ArtistModel>.from(state.onlineArtists);
 
@@ -512,7 +565,10 @@ class SearchNotifier extends StateNotifier<SearchState> {
       }
     }
 
-    if (mounted && resolvedArtists.isNotEmpty && reqId == _searchRequestId) {
+    if (mounted &&
+        resolvedArtists.isNotEmpty &&
+        reqId == _searchRequestId &&
+        !(cancelToken?.isCancelled ?? false)) {
       final merged = SearchRepository.mergeAndDeduplicateArtists(
         curatedAndDeezer: [...resolvedArtists, ...existingArtists],
         youtubeArtists: const [],

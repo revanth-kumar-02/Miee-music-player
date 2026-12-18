@@ -19,7 +19,8 @@ import '../domain/metadata_match_result.dart';
 /// Follows Miee's core architecture principle:
 /// Separation of music metadata (Apple iTunes) from audio streaming (YouTube).
 class ItunesMetadataService {
-  static final ItunesMetadataService _instance = ItunesMetadataService._internal();
+  static final ItunesMetadataService _instance =
+      ItunesMetadataService._internal();
   factory ItunesMetadataService({Dio? dio}) {
     if (dio != null) {
       return ItunesMetadataService.withDio(dio);
@@ -130,7 +131,9 @@ class ItunesMetadataService {
     String term, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final cleanTerm = term.trim();
     if (cleanTerm.isEmpty) return const [];
 
@@ -140,15 +143,23 @@ class ItunesMetadataService {
     }
 
     if (!forceRefresh && _inFlightSongSearches.containsKey(cacheKey)) {
-      return await _inFlightSongSearches[cacheKey]!;
+      final inFlight = _inFlightSongSearches[cacheKey]!;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <ItunesSong>[]),
+      ]);
     }
 
-    final future = _executeSearchSongs(cleanTerm, limit, cacheKey);
+    final future = _executeSearchSongs(cleanTerm, limit, cacheKey, cancelToken);
     _inFlightSongSearches[cacheKey] = future;
     try {
-      return await future;
+      final results = await future;
+      return (cancelToken?.isCancelled ?? false) ? const [] : results;
     } finally {
-      _inFlightSongSearches.remove(cacheKey);
+      if (identical(_inFlightSongSearches[cacheKey], future)) {
+        _inFlightSongSearches.remove(cacheKey);
+      }
     }
   }
 
@@ -156,8 +167,9 @@ class ItunesMetadataService {
     String cleanTerm,
     int limit,
     String cacheKey,
+    CancelToken? cancelToken,
   ) async {
-    if (isRateLimited) return const [];
+    if (isRateLimited || (cancelToken?.isCancelled ?? false)) return const [];
     try {
       final response = await _dio.get<dynamic>(
         'https://itunes.apple.com/search',
@@ -167,7 +179,10 @@ class ItunesMetadataService {
           'media': 'music',
           'limit': limit,
         },
+        cancelToken: cancelToken,
       );
+
+      if (cancelToken?.isCancelled ?? false) return const [];
 
       if (response.statusCode == 403 || response.statusCode == 429) {
         noteRateLimited();
@@ -202,12 +217,15 @@ class ItunesMetadataService {
       if (_termSearchCache.length >= _maxTermCache) {
         _termSearchCache.remove(_termSearchCache.keys.first);
       }
-      _termSearchCache[cacheKey] = songs;
+      if (!(cancelToken?.isCancelled ?? false)) {
+        _termSearchCache[cacheKey] = songs;
+      }
 
       return songs;
     } catch (e) {
       _checkRateLimitError(e);
-      debugPrint('[ItunesMetadataService] Search API error for "$cleanTerm": $e');
+      debugPrint(
+          '[ItunesMetadataService] Search API error for "$cleanTerm": $e');
       return const [];
     }
   }
@@ -216,7 +234,9 @@ class ItunesMetadataService {
   Future<List<ArtistModel>> searchArtists(
     String term, {
     int limit = 10,
+    CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final cleanTerm = term.trim();
     if (cleanTerm.isEmpty) return const [];
 
@@ -239,7 +259,12 @@ class ItunesMetadataService {
             'media': 'music',
             'limit': limit,
           },
+          cancelToken: cancelToken,
         );
+
+        if (cancelToken?.isCancelled ?? false) {
+          return const <ArtistModel>[];
+        }
 
         if (response.statusCode == 403 || response.statusCode == 429) {
           noteRateLimited();
@@ -296,7 +321,9 @@ class ItunesMetadataService {
         if (_artistSearchCache.length >= _maxEntityCache) {
           _artistSearchCache.remove(_artistSearchCache.keys.first);
         }
-        _artistSearchCache[cacheKey] = artists;
+        if (!(cancelToken?.isCancelled ?? false)) {
+          _artistSearchCache[cacheKey] = artists;
+        }
         return artists;
       } catch (e) {
         _checkRateLimitError(e);
@@ -315,7 +342,9 @@ class ItunesMetadataService {
   Future<List<ArtistAlbum>> searchAlbums(
     String term, {
     int limit = 10,
+    CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final cleanTerm = term.trim();
     if (cleanTerm.isEmpty) return const [];
 
@@ -338,7 +367,12 @@ class ItunesMetadataService {
             'media': 'music',
             'limit': limit,
           },
+          cancelToken: cancelToken,
         );
+
+        if (cancelToken?.isCancelled ?? false) {
+          return const <ArtistAlbum>[];
+        }
 
         if (response.statusCode == 403 || response.statusCode == 429) {
           noteRateLimited();
@@ -394,7 +428,9 @@ class ItunesMetadataService {
         if (_albumSearchCache.length >= _maxEntityCache) {
           _albumSearchCache.remove(_albumSearchCache.keys.first);
         }
-        _albumSearchCache[cacheKey] = albums;
+        if (!(cancelToken?.isCancelled ?? false)) {
+          _albumSearchCache[cacheKey] = albums;
+        }
         return albums;
       } catch (e) {
         _checkRateLimitError(e);
@@ -411,7 +447,9 @@ class ItunesMetadataService {
 
   /// Fetches verified tracks for an album/collection from Apple iTunes catalogue
   /// using the lookup endpoint (`https://itunes.apple.com/lookup?id={collectionId}&entity=song`).
-  Future<List<ItunesSong>> getAlbumTracks(String collectionId) async {
+  Future<List<ItunesSong>> getAlbumTracks(String collectionId,
+      {CancelToken? cancelToken}) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final cleanId = collectionId.trim().replaceAll(RegExp(r'[^0-9]'), '');
     if (cleanId.isEmpty) return const [];
 
@@ -420,26 +458,38 @@ class ItunesMetadataService {
     }
 
     if (_inFlightAlbumTracks.containsKey(cleanId)) {
-      return await _inFlightAlbumTracks[cleanId]!;
+      final inFlight = _inFlightAlbumTracks[cleanId]!;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <ItunesSong>[]),
+      ]);
     }
 
-    final future = _fetchAlbumTracksInternal(cleanId).whenComplete(() {
-      _inFlightAlbumTracks.remove(cleanId);
+    late final Future<List<ItunesSong>> future;
+    future = _fetchAlbumTracksInternal(cleanId, cancelToken).whenComplete(() {
+      if (identical(_inFlightAlbumTracks[cleanId], future)) {
+        _inFlightAlbumTracks.remove(cleanId);
+      }
     });
 
     _inFlightAlbumTracks[cleanId] = future;
     final results = await future;
+    if (cancelToken?.isCancelled ?? false) return const [];
 
     if (_albumTracksCache.length >= _maxAlbumTracksCache) {
       _albumTracksCache.remove(_albumTracksCache.keys.first);
     }
-    _albumTracksCache[cleanId] = results;
+    if (!(cancelToken?.isCancelled ?? false)) {
+      _albumTracksCache[cleanId] = results;
+    }
 
     return results;
   }
 
-  Future<List<ItunesSong>> _fetchAlbumTracksInternal(String collectionId) async {
-    if (isRateLimited) return const [];
+  Future<List<ItunesSong>> _fetchAlbumTracksInternal(
+      String collectionId, CancelToken? cancelToken) async {
+    if (isRateLimited || (cancelToken?.isCancelled ?? false)) return const [];
     try {
       final response = await _dio.get<dynamic>(
         'https://itunes.apple.com/lookup',
@@ -447,7 +497,10 @@ class ItunesMetadataService {
           'id': collectionId,
           'entity': 'song',
         },
+        cancelToken: cancelToken,
       );
+
+      if (cancelToken?.isCancelled ?? false) return const [];
 
       if (response.statusCode == 403 || response.statusCode == 429) {
         noteRateLimited();
@@ -487,7 +540,8 @@ class ItunesMetadataService {
       return songs;
     } catch (e) {
       _checkRateLimitError(e);
-      debugPrint('[ItunesMetadataService] getAlbumTracks error for "$collectionId": $e');
+      debugPrint(
+          '[ItunesMetadataService] getAlbumTracks error for "$collectionId": $e');
       return const [];
     }
   }
@@ -500,28 +554,48 @@ class ItunesMetadataService {
     String? durationStr,
     String? album,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
-    final cacheKey = _buildMatchCacheKey(rawTitle, rawArtist, durationStr, album);
+    if (cancelToken?.isCancelled ?? false) {
+      return MetadataMatchResult.noMatch('Metadata lookup cancelled');
+    }
+    final cacheKey =
+        _buildMatchCacheKey(rawTitle, rawArtist, durationStr, album);
     if (!forceRefresh && _matchCache.containsKey(cacheKey)) {
       return _matchCache[cacheKey]!;
     }
 
     if (!forceRefresh && _inFlightMatches.containsKey(cacheKey)) {
-      return _inFlightMatches[cacheKey]!;
+      final inFlight = _inFlightMatches[cacheKey]!;
+      if (cancelToken == null) return inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then(
+          (_) => MetadataMatchResult.noMatch('Metadata lookup cancelled'),
+        ),
+      ]);
     }
 
-    final future = _evaluateMatchInternal(
+    late final Future<MetadataMatchResult> future;
+    future = _evaluateMatchInternal(
       rawTitle: rawTitle,
       rawArtist: rawArtist,
       durationStr: durationStr,
       album: album,
       forceRefresh: forceRefresh,
+      cancelToken: cancelToken,
     ).whenComplete(() {
-      _inFlightMatches.remove(cacheKey);
+      if (identical(_inFlightMatches[cacheKey], future)) {
+        _inFlightMatches.remove(cacheKey);
+      }
     });
 
     _inFlightMatches[cacheKey] = future;
     final result = await future;
+
+    if (cancelToken?.isCancelled ?? false) {
+      return MetadataMatchResult.noMatch('Metadata lookup cancelled');
+    }
 
     if (_matchCache.length >= _maxMatchCache) {
       _matchCache.remove(_matchCache.keys.first);
@@ -537,6 +611,7 @@ class ItunesMetadataService {
     String? durationStr,
     String? album,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
     // 1. Initial cleanup using universal YouTube metadata cleaner
     final cleaned = YouTubeMetadataCleaner.clean(
@@ -548,7 +623,9 @@ class ItunesMetadataService {
     String queryTitle = cleaned.title.replaceAll(_videoFluffPattern, ' ');
     // Strip language tags from search query title (e.g. [Tamil] or (Tamil))
     queryTitle = queryTitle.replaceAll(
-      RegExp(r'\s*[\(\[]\s*(tamil|telugu|hindi|kannada|malayalam|english|punjabi)\s*[\)\]]', caseSensitive: false),
+      RegExp(
+          r'\s*[\(\[]\s*(tamil|telugu|hindi|kannada|malayalam|english|punjabi)\s*[\)\]]',
+          caseSensitive: false),
       ' ',
     );
     queryTitle = queryTitle.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -558,9 +635,11 @@ class ItunesMetadataService {
 
     // Primary artist decomposition
     final primaryArtist = queryArtist
-        .split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*', caseSensitive: false))
-        .firstOrNull
-        ?.trim() ?? queryArtist;
+            .split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*',
+                caseSensitive: false))
+            .firstOrNull
+            ?.trim() ??
+        queryArtist;
 
     // 3. Formulate search term
     String primaryTerm;
@@ -573,20 +652,29 @@ class ItunesMetadataService {
     }
 
     // 4. Query iTunes
-    var candidates = await searchSongs(primaryTerm, limit: 8, forceRefresh: forceRefresh);
+    if (cancelToken?.isCancelled ?? false) {
+      return MetadataMatchResult.noMatch('Metadata lookup cancelled');
+    }
+    var candidates = await searchSongs(primaryTerm,
+        limit: 8, forceRefresh: forceRefresh, cancelToken: cancelToken);
 
     // If no candidates, try title + primary artist
-    if (candidates.isEmpty && primaryArtist.isNotEmpty && primaryArtist != queryArtist) {
-      candidates = await searchSongs('$queryTitle $primaryArtist', limit: 8, forceRefresh: forceRefresh);
+    if (candidates.isEmpty &&
+        primaryArtist.isNotEmpty &&
+        primaryArtist != queryArtist) {
+      candidates = await searchSongs('$queryTitle $primaryArtist',
+          limit: 8, forceRefresh: forceRefresh, cancelToken: cancelToken);
     }
 
     // If still no candidates, try clean title alone
     if (candidates.isEmpty && queryTitle.isNotEmpty) {
-      candidates = await searchSongs(queryTitle, limit: 6, forceRefresh: forceRefresh);
+      candidates = await searchSongs(queryTitle,
+          limit: 6, forceRefresh: forceRefresh, cancelToken: cancelToken);
     }
 
     if (candidates.isEmpty) {
-      return MetadataMatchResult.noMatch('No candidates found in iTunes catalogue');
+      return MetadataMatchResult.noMatch(
+          'No candidates found in iTunes catalogue');
     }
 
     // 5. Evaluate candidates against confidence criteria
@@ -625,7 +713,8 @@ class ItunesMetadataService {
     return MetadataMatchResult.unconfident(
       confidence: highestScore,
       candidate: bestSong,
-      reason: bestDiagnostic ?? 'Top candidate score (${highestScore.toStringAsFixed(2)}) fell below threshold 0.80',
+      reason: bestDiagnostic ??
+          'Top candidate score (${highestScore.toStringAsFixed(2)}) fell below threshold 0.80',
     );
   }
 
@@ -639,42 +728,64 @@ class ItunesMetadataService {
     // 1. Version Compatibility Guard
     // If query has "remix" and candidate does not, or vice-versa, reject completely
     if (!_areVersionsCompatible(queryTitle, candidate.trackName)) {
-      return (score: 0.0, reason: 'Incompatible version: remix/live/acoustic mismatch');
+      return (
+        score: 0.0,
+        reason: 'Incompatible version: remix/live/acoustic mismatch'
+      );
     }
 
     final normQueryTitle = ArtworkMatchValidator.normalize(queryTitle);
     final normCandTitle = ArtworkMatchValidator.normalize(candidate.trackName);
     final normQueryArtist = ArtworkMatchValidator.normalize(queryArtist);
-    final normCandArtist = ArtworkMatchValidator.normalize(candidate.artistName);
+    final normCandArtist =
+        ArtworkMatchValidator.normalize(candidate.artistName);
 
     // 2. Title Similarity
     final titleSim = _calculateSimilarity(normQueryTitle, normCandTitle);
     if (titleSim < 0.65) {
-      return (score: 0.0, reason: 'Title similarity too low (${titleSim.toStringAsFixed(2)})');
+      return (
+        score: 0.0,
+        reason: 'Title similarity too low (${titleSim.toStringAsFixed(2)})'
+      );
     }
 
     // 3. Artist Matching
     final missingArtist = ArtworkMatchValidator.isMissingArtist(queryArtist);
-    final artistSim = _calculateArtistSimilarity(normQueryArtist, normCandArtist);
+    final artistSim =
+        _calculateArtistSimilarity(normQueryArtist, normCandArtist);
     if (!missingArtist && artistSim < 0.60) {
       // Check if candidate artist appears in the query title (common in movie/soundtrack tracks)
       final candInTitle = normQueryTitle.contains(normCandArtist) ||
-          normCandArtist.split(' ').any((t) => t.length > 3 && normQueryTitle.contains(t));
+          normCandArtist
+              .split(' ')
+              .any((t) => t.length > 3 && normQueryTitle.contains(t));
       if (!candInTitle) {
-        return (score: 0.0, reason: 'Artist mismatch ("$normQueryArtist" vs "$normCandArtist")');
+        return (
+          score: 0.0,
+          reason: 'Artist mismatch ("$normQueryArtist" vs "$normCandArtist")'
+        );
       }
     }
     if (missingArtist && titleSim < 0.85) {
-      return (score: 0.0, reason: 'Missing artist requires high title similarity (${titleSim.toStringAsFixed(2)})');
+      return (
+        score: 0.0,
+        reason:
+            'Missing artist requires high title similarity (${titleSim.toStringAsFixed(2)})'
+      );
     }
 
     // 4. Duration Check
     double durationMultiplier = 1.0;
     if (targetDurationMs != null && candidate.trackTimeMillis != null) {
-      final diffSeconds = (targetDurationMs - candidate.trackTimeMillis!).abs() / 1000;
+      final diffSeconds =
+          (targetDurationMs - candidate.trackTimeMillis!).abs() / 1000;
       if (diffSeconds > 40) {
         // Discrepancy greater than 40s strongly suggests an extended video, medley or different version
-        return (score: 0.0, reason: 'Duration discrepancy exceeds 40s (${diffSeconds.toStringAsFixed(0)}s)');
+        return (
+          score: 0.0,
+          reason:
+              'Duration discrepancy exceeds 40s (${diffSeconds.toStringAsFixed(0)}s)'
+        );
       } else if (diffSeconds > 15) {
         durationMultiplier = 0.85;
       }
@@ -697,43 +808,53 @@ class ItunesMetadataService {
 
     // Final weighted score
     final effectiveArtistSim = artistSim > 0.60 ? artistSim : 0.75;
-    double rawScore = (titleSim * 0.60) + (effectiveArtistSim * 0.40) + albumBoost;
+    double rawScore =
+        (titleSim * 0.60) + (effectiveArtistSim * 0.40) + albumBoost;
     rawScore = (rawScore * durationMultiplier).clamp(0.0, 1.0);
 
     return (
       score: rawScore,
-      reason: 'Title: ${titleSim.toStringAsFixed(2)}, Artist: ${effectiveArtistSim.toStringAsFixed(2)}',
+      reason:
+          'Title: ${titleSim.toStringAsFixed(2)}, Artist: ${effectiveArtistSim.toStringAsFixed(2)}',
     );
   }
 
   /// Matches a [YouTubeVideo] result and returns enriched metadata.
-  Future<MetadataMatchResult> matchYouTubeVideo(YouTubeVideo video) {
+  Future<MetadataMatchResult> matchYouTubeVideo(YouTubeVideo video,
+      {CancelToken? cancelToken}) {
     return matchCandidate(
       rawTitle: video.rawTitle ?? video.title,
       rawArtist: video.rawChannelTitle ?? video.channelTitle,
       durationStr: video.duration,
+      cancelToken: cancelToken,
     );
   }
 
   /// Enriches a single [YouTubeVideo] with canonical iTunes metadata if confidently matched.
-  Future<YouTubeVideo> enrichYouTubeVideo(YouTubeVideo video) async {
+  Future<YouTubeVideo> enrichYouTubeVideo(YouTubeVideo video,
+      {CancelToken? cancelToken}) async {
     try {
-      final match = await matchYouTubeVideo(video);
+      if (cancelToken?.isCancelled ?? false) return video;
+      final match = await matchYouTubeVideo(video, cancelToken: cancelToken);
+      if (cancelToken?.isCancelled ?? false) return video;
       if (match.isConfident && match.itunesSong != null) {
         final song = match.itunesSong!;
         return video.copyWith(
-          title: song.trackName,
-          channelTitle: song.artistName,
-          canonicalTitle: song.trackName,
-          canonicalArtist: song.artistName,
-          albumName: song.collectionName,
-          highResArtworkUrl: song.highResArtworkUrl,
+          canonicalTitle: _nonEmptyValue(video.canonicalTitle) ??
+              _nonEmptyValue(song.trackName),
+          canonicalArtist: _nonEmptyValue(video.canonicalArtist) ??
+              _nonEmptyValue(song.artistName),
+          albumName: _nonEmptyValue(video.albumName) ??
+              _nonEmptyValue(song.collectionName),
+          highResArtworkUrl: _nonEmptyValue(video.highResArtworkUrl) ??
+              _nonEmptyValue(song.highResArtworkUrl),
           metadataProvider: 'itunes',
           metadataIdentifier: song.trackId.toString(),
         );
       }
     } catch (e) {
-      debugPrint('[ItunesMetadataService] Enrichment error for "${video.title}": $e');
+      debugPrint(
+          '[ItunesMetadataService] Enrichment error for "${video.title}": $e');
     }
     return video;
   }
@@ -742,31 +863,44 @@ class ItunesMetadataService {
   Future<List<YouTubeVideo>> enrichYouTubeResults(
     List<YouTubeVideo> videos, {
     int maxConcurrent = 5,
+    CancelToken? cancelToken,
   }) async {
-    if (videos.isEmpty) return const [];
+    if (videos.isEmpty || (cancelToken?.isCancelled ?? false)) return videos;
 
     final enriched = List<YouTubeVideo>.from(videos);
     final chunks = <List<int>>[];
     for (int i = 0; i < videos.length; i += maxConcurrent) {
-      final end = (i + maxConcurrent < videos.length) ? i + maxConcurrent : videos.length;
+      final end = (i + maxConcurrent < videos.length)
+          ? i + maxConcurrent
+          : videos.length;
       chunks.add(List.generate(end - i, (index) => i + index));
     }
 
     for (final chunk in chunks) {
       await Future.wait(
         chunk.map((idx) async {
-          enriched[idx] = await enrichYouTubeVideo(videos[idx]);
+          if (!(cancelToken?.isCancelled ?? false)) {
+            enriched[idx] = await enrichYouTubeVideo(
+              videos[idx],
+              cancelToken: cancelToken,
+            );
+          }
         }),
       );
     }
 
-    return enriched;
+    return cancelToken?.isCancelled ?? false ? videos : enriched;
   }
+
+  static String? _nonEmptyValue(String? value) =>
+      value == null || value.trim().isEmpty ? null : value;
 
   /// Enriches an existing [Track] with iTunes canonical metadata if confidently matched.
   Future<Track> enrichTrack(Track track) async {
     // If track already has iTunes metadata, return unchanged
-    if (track.metadataProvider == 'itunes' && track.albumName != null && track.albumArtworkUrl != null) {
+    if (track.metadataProvider == 'itunes' &&
+        track.albumName != null &&
+        track.albumArtworkUrl != null) {
       return track;
     }
 
@@ -784,14 +918,19 @@ class ItunesMetadataService {
           title: song.trackName,
           artist: song.artistName,
           albumName: song.collectionName,
-          albumArtworkUrl: song.highResArtworkUrl.isNotEmpty ? song.highResArtworkUrl : null,
-          imageUrl: song.highResArtworkUrl.isNotEmpty ? song.highResArtworkUrl : track.imageUrl,
+          albumArtworkUrl:
+              song.highResArtworkUrl.isNotEmpty ? song.highResArtworkUrl : null,
+          imageUrl: song.highResArtworkUrl.isNotEmpty
+              ? song.highResArtworkUrl
+              : track.imageUrl,
           metadataProvider: 'itunes',
           metadataIdentifier: song.trackId.toString(),
           artworkSource: 'itunes',
           artworkMatchConfidence: match.confidence,
-          sourceProvider: track.sourceProvider ?? (track.isYoutube ? 'youtube' : 'local'),
-          sourceId: track.sourceId ?? (track.isYoutube ? track.id.replaceFirst('youtube_', '') : null),
+          sourceProvider:
+              track.sourceProvider ?? (track.isYoutube ? 'youtube' : 'local'),
+          sourceId: track.sourceId ??
+              (track.isYoutube ? track.id.replaceFirst('youtube_', '') : null),
         );
       }
     } catch (_) {}
@@ -835,8 +974,16 @@ class ItunesMetadataService {
     if (_matchTokens(tokensA, tokensB)) return 0.95;
 
     // Check composite artist decomposition (e.g. "Sai Abhyankkar, Tippu & Arun Srinivasan" vs "Sai Abhyankkar & Rokesh")
-    final primaryA = a.split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*')).firstOrNull?.trim() ?? a;
-    final primaryB = b.split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*')).firstOrNull?.trim() ?? b;
+    final primaryA = a
+            .split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*'))
+            .firstOrNull
+            ?.trim() ??
+        a;
+    final primaryB = b
+            .split(RegExp(r'\s*(?:,|&|\band\b|\bfeat\.?\b|\bft\.?\b|\/)\s*'))
+            .firstOrNull
+            ?.trim() ??
+        b;
     if (primaryA.isNotEmpty && primaryB.isNotEmpty && primaryA == primaryB) {
       return 0.90;
     }
@@ -907,7 +1054,8 @@ class ItunesMetadataService {
     return null;
   }
 
-  String _buildMatchCacheKey(String title, String artist, String? duration, String? album) {
+  String _buildMatchCacheKey(
+      String title, String artist, String? duration, String? album) {
     return '${title.trim().toLowerCase()}_${artist.trim().toLowerCase()}_${duration ?? ''}_${album ?? ''}';
   }
 

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
@@ -17,7 +16,7 @@ import '../../onboarding/data/artist_discovery_repository.dart';
 /// - Descriptive User-Agent header with application name, version, and maintainer contact.
 /// - Bounded LRU in-memory caching with TTL expiration.
 /// - In-flight query deduplication.
-/// - Resilient HTTP 503 backoff and graceful error recovery.
+/// - Shared circuit breaker for provider 503s and network timeouts.
 class MusicBrainzService {
   static final MusicBrainzService _instance = MusicBrainzService._internal();
   factory MusicBrainzService({Dio? dio, MusicBrainzRateLimiter? rateLimiter}) {
@@ -43,18 +42,54 @@ class MusicBrainzService {
             maxRedirects: 5,
           ),
         ),
-        _rateLimiter = MusicBrainzRateLimiter();
+        _rateLimiter = MusicBrainzRateLimiter(),
+        _failureThreshold = 2,
+        _circuitCooldown = const Duration(seconds: 35),
+        _now = DateTime.now;
 
   @visibleForTesting
   MusicBrainzService.withClient(Dio dio, MusicBrainzRateLimiter rateLimiter)
       : _dio = dio,
-        _rateLimiter = rateLimiter;
+        _rateLimiter = rateLimiter,
+        _failureThreshold = 2,
+        _circuitCooldown = const Duration(seconds: 35),
+        _now = DateTime.now;
+
+  @visibleForTesting
+  MusicBrainzService.withTestOptions(
+    Dio dio,
+    MusicBrainzRateLimiter rateLimiter, {
+    int failureThreshold = 2,
+    Duration circuitCooldown = const Duration(seconds: 35),
+    DateTime Function()? now,
+  })  : _dio = dio,
+        _rateLimiter = rateLimiter,
+        _failureThreshold = failureThreshold,
+        _circuitCooldown = circuitCooldown,
+        _now = now ?? DateTime.now;
 
   final Dio _dio;
   final MusicBrainzRateLimiter _rateLimiter;
+  final int _failureThreshold;
+  final Duration _circuitCooldown;
+  final DateTime Function() _now;
+  int _consecutiveProviderFailures = 0;
+  DateTime? _circuitOpenUntil;
+  bool _halfOpenProbeInFlight = false;
+
+  @visibleForTesting
+  int get consecutiveProviderFailures => _consecutiveProviderFailures;
+
+  @visibleForTesting
+  bool get isCircuitOpen =>
+      _circuitOpenUntil != null && _now().isBefore(_circuitOpenUntil!);
+
+  @visibleForTesting
+  bool get isHalfOpenProbeInFlight => _halfOpenProbeInFlight;
 
   /// Bounded LRU in-memory cache for recording searches.
-  final Map<String, _CachedEntry<List<MusicBrainzRecording>>> _recordingCache = {};
+  final Map<String, _CachedEntry<List<MusicBrainzRecording>>> _recordingCache =
+      {};
   static const int _maxRecordingCache = 250;
   static const Duration _recordingTtl = Duration(minutes: 15);
 
@@ -68,7 +103,8 @@ class MusicBrainzService {
   static const int _maxCoverCache = 500;
 
   /// In-flight request deduplication map.
-  final Map<String, Future<List<MusicBrainzRecording>>> _inFlightRecordings = {};
+  final Map<String, Future<List<MusicBrainzRecording>>> _inFlightRecordings =
+      {};
   final Map<String, Future<List<MusicBrainzArtist>>> _inFlightArtists = {};
 
   /// Searches MusicBrainz for recordings matching [query] using the Lucene query syntax.
@@ -76,7 +112,9 @@ class MusicBrainzService {
     String query, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final clean = _sanitizeQuery(query);
     if (clean.isEmpty) return const [];
 
@@ -90,16 +128,26 @@ class MusicBrainzService {
     }
 
     if (!forceRefresh && _inFlightRecordings.containsKey(cacheKey)) {
-      return await _inFlightRecordings[cacheKey]!;
+      final inFlight = _inFlightRecordings[cacheKey]!;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <MusicBrainzRecording>[]),
+      ]);
     }
 
-    final future = _executeRecordingSearch(clean, limit).whenComplete(() {
-      _inFlightRecordings.remove(cacheKey);
+    late final Future<List<MusicBrainzRecording>> future;
+    future =
+        _executeRecordingSearch(clean, limit, cancelToken).whenComplete(() {
+      if (identical(_inFlightRecordings[cacheKey], future)) {
+        _inFlightRecordings.remove(cacheKey);
+      }
     });
 
     _inFlightRecordings[cacheKey] = future;
     final results = await future;
 
+    if ((cancelToken?.isCancelled ?? false)) return const [];
     if (results.isNotEmpty) {
       if (_recordingCache.length >= _maxRecordingCache) {
         _recordingCache.remove(_recordingCache.keys.first);
@@ -110,83 +158,49 @@ class MusicBrainzService {
     return results;
   }
 
-  Future<List<MusicBrainzRecording>> _executeRecordingSearch(String clean, int limit) async {
-    return _rateLimiter.schedule(() async {
-      final luceneQuery = _buildLuceneRecordingQuery(clean);
-      try {
-        final response = await _dio.get<dynamic>(
-          'https://musicbrainz.org/ws/2/recording',
-          queryParameters: {
-            'query': luceneQuery,
-            'fmt': 'json',
-            'limit': limit,
-          },
-        );
-
-        if (response.statusCode != 200 || response.data == null) {
-          return const <MusicBrainzRecording>[];
-        }
-
-        final Map<String, dynamic> data;
-        if (response.data is String) {
-          data = jsonDecode(response.data as String) as Map<String, dynamic>;
-        } else if (response.data is Map) {
-          data = Map<String, dynamic>.from(response.data as Map);
-        } else {
-          return const <MusicBrainzRecording>[];
-        }
-
-        final rawRecordings = data['recordings'] as List<dynamic>? ?? const [];
-        final recordings = <MusicBrainzRecording>[];
-
-        for (final item in rawRecordings) {
-          if (item is Map) {
-            final rec = MusicBrainzRecording.fromJson(Map<String, dynamic>.from(item));
-            if (rec.mbid.isNotEmpty && rec.title.isNotEmpty) {
-              recordings.add(rec);
-            }
-          }
-        }
-
-        return _rankRecordings(recordings, clean);
-      } on DioException catch (e) {
-        if (e.response?.statusCode == 503) {
-          debugPrint('[MusicBrainzService] 503 Server busy. Waiting 1500ms before retry...');
-          await Future<void>.delayed(const Duration(milliseconds: 1500));
-          return _retryRecordingSearchOnce(luceneQuery, limit);
-        }
-        debugPrint('[MusicBrainzService] Recording search error for "$clean": $e');
-        return const <MusicBrainzRecording>[];
-      } catch (e) {
-        debugPrint('[MusicBrainzService] Unexpected error for "$clean": $e');
-        return const <MusicBrainzRecording>[];
-      }
-    });
-  }
-
-  Future<List<MusicBrainzRecording>> _retryRecordingSearchOnce(String luceneQuery, int limit) async {
+  Future<List<MusicBrainzRecording>> _executeRecordingSearch(
+    String clean,
+    int limit,
+    CancelToken? cancelToken,
+  ) async {
     try {
-      final response = await _dio.get<dynamic>(
-        'https://musicbrainz.org/ws/2/recording',
-        queryParameters: {
-          'query': luceneQuery,
+      final response = await _providerGet(
+        'recording',
+        {
+          'query': _buildLuceneRecordingQuery(clean),
           'fmt': 'json',
           'limit': limit,
         },
+        cancelToken,
       );
-      if (response.statusCode == 200 && response.data != null) {
-        final Map<String, dynamic> data = (response.data is String)
-            ? jsonDecode(response.data as String) as Map<String, dynamic>
-            : Map<String, dynamic>.from(response.data as Map);
-        final rawRecordings = data['recordings'] as List<dynamic>? ?? const [];
-        return rawRecordings
-            .whereType<Map<dynamic, dynamic>>()
-            .map((m) => MusicBrainzRecording.fromJson(Map<String, dynamic>.from(m)))
-            .where((r) => r.mbid.isNotEmpty && r.title.isNotEmpty)
-            .toList();
+      if (response == null || response.data == null) return const [];
+
+      final Map<String, dynamic> data;
+      if (response.data is String) {
+        data = jsonDecode(response.data as String) as Map<String, dynamic>;
+      } else if (response.data is Map) {
+        data = Map<String, dynamic>.from(response.data as Map);
+      } else {
+        return const [];
       }
-    } catch (_) {}
-    return const [];
+
+      final rawRecordings = data['recordings'] as List<dynamic>? ?? const [];
+      final recordings = <MusicBrainzRecording>[];
+      for (final item in rawRecordings) {
+        if (item is Map) {
+          final recording =
+              MusicBrainzRecording.fromJson(Map<String, dynamic>.from(item));
+          if (recording.mbid.isNotEmpty && recording.title.isNotEmpty) {
+            recordings.add(recording);
+          }
+        }
+      }
+      return _rankRecordings(recordings, clean);
+    } catch (error) {
+      debugPrint(
+          '[MusicBrainzService] Recording search error for "$clean": $error');
+      return const [];
+    }
   }
 
   /// Searches MusicBrainz for artist entities matching [query].
@@ -194,7 +208,9 @@ class MusicBrainzService {
     String query, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
     final clean = _sanitizeQuery(query);
     if (clean.isEmpty) return const [];
 
@@ -208,16 +224,25 @@ class MusicBrainzService {
     }
 
     if (!forceRefresh && _inFlightArtists.containsKey(cacheKey)) {
-      return await _inFlightArtists[cacheKey]!;
+      final inFlight = _inFlightArtists[cacheKey]!;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <MusicBrainzArtist>[]),
+      ]);
     }
 
-    final future = _executeArtistSearch(clean, limit).whenComplete(() {
-      _inFlightArtists.remove(cacheKey);
+    late final Future<List<MusicBrainzArtist>> future;
+    future = _executeArtistSearch(clean, limit, cancelToken).whenComplete(() {
+      if (identical(_inFlightArtists[cacheKey], future)) {
+        _inFlightArtists.remove(cacheKey);
+      }
     });
 
     _inFlightArtists[cacheKey] = future;
     final results = await future;
 
+    if ((cancelToken?.isCancelled ?? false)) return const [];
     if (results.isNotEmpty) {
       if (_artistCache.length >= _maxArtistCache) {
         _artistCache.remove(_artistCache.keys.first);
@@ -228,50 +253,50 @@ class MusicBrainzService {
     return results;
   }
 
-  Future<List<MusicBrainzArtist>> _executeArtistSearch(String clean, int limit) async {
-    return _rateLimiter.schedule(() async {
-      try {
-        final luceneQuery = 'artist:"$clean"^3 OR artist:$clean';
-        final response = await _dio.get<dynamic>(
-          'https://musicbrainz.org/ws/2/artist',
-          queryParameters: {
-            'query': luceneQuery,
-            'fmt': 'json',
-            'limit': limit,
-          },
-        );
+  Future<List<MusicBrainzArtist>> _executeArtistSearch(
+    String clean,
+    int limit,
+    CancelToken? cancelToken,
+  ) async {
+    try {
+      final response = await _providerGet(
+        'artist',
+        {
+          'query': 'artist:"$clean"^3 OR artist:$clean',
+          'fmt': 'json',
+          'limit': limit,
+        },
+        cancelToken,
+      );
+      if (response == null || response.data == null) return const [];
 
-        if (response.statusCode != 200 || response.data == null) {
-          return const <MusicBrainzArtist>[];
-        }
-
-        final Map<String, dynamic> data = (response.data is String)
-            ? jsonDecode(response.data as String) as Map<String, dynamic>
-            : Map<String, dynamic>.from(response.data as Map);
-
-        final rawArtists = data['artists'] as List<dynamic>? ?? const [];
-        final artists = <MusicBrainzArtist>[];
-
-        for (final item in rawArtists) {
-          if (item is Map) {
-            final a = MusicBrainzArtist.fromJson(Map<String, dynamic>.from(item));
-            if (a.mbid.isNotEmpty && a.name.isNotEmpty) {
-              artists.add(a);
-            }
+      final Map<String, dynamic> data = response.data is String
+          ? jsonDecode(response.data as String) as Map<String, dynamic>
+          : Map<String, dynamic>.from(response.data as Map);
+      final rawArtists = data['artists'] as List<dynamic>? ?? const [];
+      final artists = <MusicBrainzArtist>[];
+      for (final item in rawArtists) {
+        if (item is Map) {
+          final artist =
+              MusicBrainzArtist.fromJson(Map<String, dynamic>.from(item));
+          if (artist.mbid.isNotEmpty && artist.name.isNotEmpty) {
+            artists.add(artist);
           }
         }
-
-        return artists;
-      } catch (e) {
-        debugPrint('[MusicBrainzService] Artist search error for "$clean": $e');
-        return const <MusicBrainzArtist>[];
       }
-    });
+      return artists;
+    } catch (error) {
+      debugPrint(
+          '[MusicBrainzService] Artist search error for "$clean": $error');
+      return const [];
+    }
   }
 
   /// Converts MusicBrainz artists to Miee's core [ArtistModel], enriching with curated portraits.
-  Future<List<ArtistModel>> searchArtistsAsArtistModels(String query, {int limit = 10}) async {
-    final mbArtists = await searchArtists(query, limit: limit);
+  Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
+      {int limit = 10, CancelToken? cancelToken}) async {
+    final mbArtists =
+        await searchArtists(query, limit: limit, cancelToken: cancelToken);
     final models = <ArtistModel>[];
     final cleanQuery = query.trim().toLowerCase();
 
@@ -287,7 +312,8 @@ class MusicBrainzService {
 
       final imageUrl = curated?.imageUrl ?? '';
       // Never fabricate fanCount from Lucene match score (e.g. score * 100 -> "10K fans")
-      final fanCount = curated != null && curated.fanCount > 0 ? curated.fanCount : 0;
+      final fanCount =
+          curated != null && curated.fanCount > 0 ? curated.fanCount : 0;
       final languages = curated?.languages ?? const <String>[];
 
       models.add(
@@ -310,6 +336,85 @@ class MusicBrainzService {
     return models;
   }
 
+  Future<Response<dynamic>?> _providerGet(
+    String entity,
+    Map<String, Object?> queryParameters,
+    CancelToken? cancelToken,
+  ) async {
+    try {
+      return await _rateLimiter.schedule(() async {
+        if (cancelToken?.isCancelled ?? false) return null;
+        final permit = _acquireCircuitPermit();
+        if (permit == null) return null;
+
+        try {
+          final response = await _dio.get<dynamic>(
+            'https://musicbrainz.org/ws/2/$entity',
+            queryParameters: queryParameters,
+            cancelToken: cancelToken,
+          );
+          if (cancelToken?.isCancelled ?? false) return null;
+          if (response.statusCode != null &&
+              response.statusCode! >= 200 &&
+              response.statusCode! < 300) {
+            _recordProviderSuccess();
+          } else if (response.statusCode == 503) {
+            _recordProviderFailure();
+          }
+          return response;
+        } on DioException catch (error) {
+          if (!_isCallerCancellation(error, cancelToken) &&
+              _isProviderFailure(error)) {
+            _recordProviderFailure();
+          }
+          rethrow;
+        } finally {
+          if (permit.isHalfOpen) _halfOpenProbeInFlight = false;
+        }
+      });
+    } catch (error) {
+      if (error is! DioException ||
+          !_isCallerCancellation(error, cancelToken)) {
+        debugPrint('[MusicBrainzService] $entity request failed: $error');
+      }
+      return null;
+    }
+  }
+
+  _CircuitPermit? _acquireCircuitPermit() {
+    final openUntil = _circuitOpenUntil;
+    if (openUntil == null) return const _CircuitPermit(false);
+    if (_now().isBefore(openUntil)) return null;
+    if (_halfOpenProbeInFlight) return null;
+    _halfOpenProbeInFlight = true;
+    return const _CircuitPermit(true);
+  }
+
+  bool _isCallerCancellation(DioException error, CancelToken? cancelToken) =>
+      CancelToken.isCancel(error) || (cancelToken?.isCancelled ?? false);
+
+  bool _isProviderFailure(DioException error) {
+    if (error.response?.statusCode == 503) return true;
+    return error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout;
+  }
+
+  void _recordProviderSuccess() {
+    _consecutiveProviderFailures = 0;
+    _circuitOpenUntil = null;
+  }
+
+  void _recordProviderFailure() {
+    _consecutiveProviderFailures++;
+    if (_consecutiveProviderFailures >= _failureThreshold) {
+      _circuitOpenUntil = _now().add(_circuitCooldown);
+      debugPrint(
+        '[MusicBrainzService] Provider circuit opened for ${_circuitCooldown.inSeconds}s after $_consecutiveProviderFailures consecutive failures',
+      );
+    }
+  }
+
   /// Generates the standard Cover Art Archive front cover image URL.
   String? buildCoverArtArchiveUrl({
     String? releaseMbid,
@@ -330,16 +435,19 @@ class MusicBrainzService {
     final candidateReleaseMbid = recording.releaseMbid;
     final candidateRgMbid = recording.releaseGroupMbid;
 
-    if (candidateReleaseMbid != null && _coverArtCache.containsKey(candidateReleaseMbid)) {
+    if (candidateReleaseMbid != null &&
+        _coverArtCache.containsKey(candidateReleaseMbid)) {
       return _coverArtCache[candidateReleaseMbid];
     }
-    if (candidateRgMbid != null && _coverArtCache.containsKey(candidateRgMbid)) {
+    if (candidateRgMbid != null &&
+        _coverArtCache.containsKey(candidateRgMbid)) {
       return _coverArtCache[candidateRgMbid];
     }
 
     // Try Release Front Cover
     if (candidateReleaseMbid != null && candidateReleaseMbid.isNotEmpty) {
-      final url = 'https://coverartarchive.org/release/$candidateReleaseMbid/front-500';
+      final url =
+          'https://coverartarchive.org/release/$candidateReleaseMbid/front-500';
       final isValid = await _verifyImageAvailability(url);
       if (isValid) {
         _cacheCover(candidateReleaseMbid, url);
@@ -349,7 +457,8 @@ class MusicBrainzService {
 
     // Try Release Group Front Cover
     if (candidateRgMbid != null && candidateRgMbid.isNotEmpty) {
-      final url = 'https://coverartarchive.org/release-group/$candidateRgMbid/front-500';
+      final url =
+          'https://coverartarchive.org/release-group/$candidateRgMbid/front-500';
       final isValid = await _verifyImageAvailability(url);
       if (isValid) {
         _cacheCover(candidateRgMbid, url);
@@ -366,7 +475,8 @@ class MusicBrainzService {
         url,
         options: Options(
           followRedirects: true,
-          validateStatus: (status) => status != null && status >= 200 && status < 400,
+          validateStatus: (status) =>
+              status != null && status >= 200 && status < 400,
         ),
       );
       return res.statusCode == 200 || res.statusCode == 307;
@@ -401,7 +511,8 @@ class MusicBrainzService {
     return 'recording:"$clean"^3 OR "$clean"';
   }
 
-  List<MusicBrainzRecording> _rankRecordings(List<MusicBrainzRecording> list, String query) {
+  List<MusicBrainzRecording> _rankRecordings(
+      List<MusicBrainzRecording> list, String query) {
     final qLower = query.toLowerCase().trim();
     final tributeBands = [
       'vitamin string quartet',
@@ -475,4 +586,10 @@ class _CachedEntry<T> {
   const _CachedEntry(this.data, this.timestamp);
 
   bool isExpired(Duration ttl) => DateTime.now().difference(timestamp) > ttl;
+}
+
+class _CircuitPermit {
+  const _CircuitPermit(this.isHalfOpen);
+
+  final bool isHalfOpen;
 }

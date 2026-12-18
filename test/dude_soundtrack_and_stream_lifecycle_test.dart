@@ -39,7 +39,8 @@ class _StubYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     return searchResponses[query] ??
@@ -88,19 +89,24 @@ class _StubItunesService implements ItunesMetadataService {
 
   @override
   Future<List<ItunesSong>> searchSongs(String term,
-          {int limit = 10, bool forceRefresh = false}) async =>
+          {int limit = 10,
+          bool forceRefresh = false,
+          CancelToken? cancelToken}) async =>
       songs;
 
   @override
-  Future<List<ArtistModel>> searchArtists(String term, {int limit = 10}) async =>
+  Future<List<ArtistModel>> searchArtists(String term,
+          {int limit = 10, CancelToken? cancelToken}) async =>
       artists;
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String term, {int limit = 10}) async =>
+  Future<List<ArtistAlbum>> searchAlbums(String term,
+          {int limit = 10, CancelToken? cancelToken}) async =>
       albums;
 
   @override
-  Future<List<ItunesSong>> getAlbumTracks(String collectionId) async =>
+  Future<List<ItunesSong>> getAlbumTracks(String collectionId,
+          {CancelToken? cancelToken}) async =>
       albumTracks[collectionId] ?? const [];
 
   @override
@@ -110,6 +116,7 @@ class _StubItunesService implements ItunesMetadataService {
     String? durationStr,
     String? album,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async =>
       const MetadataMatchResult(isConfident: false, confidence: 0.0);
 
@@ -126,12 +133,14 @@ class _StubItunesService implements ItunesMetadataService {
 class _StubMusicBrainzService implements MusicBrainzService {
   @override
   Future<List<MusicBrainzRecording>> searchRecordings(String query,
-          {int limit = 20, bool forceRefresh = false}) async =>
+          {int limit = 20,
+          bool forceRefresh = false,
+          CancelToken? cancelToken}) async =>
       const [];
 
   @override
   Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
-          {int limit = 10}) async =>
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 
   @override
@@ -293,7 +302,8 @@ class _RateLimitedAdapter implements HttpClientAdapter {
     if (statusCode >= 400) {
       return ResponseBody.fromString('Forbidden', statusCode);
     }
-    final json = '{"resultCount":${(payload?['results'] as List?)?.length ?? 0},"results":${payload?['raw'] ?? '[]'}}';
+    final json =
+        '{"resultCount":${(payload?['results'] as List?)?.length ?? 0},"results":${payload?['raw'] ?? '[]'}}';
     return ResponseBody.fromString(
       json,
       statusCode,
@@ -325,7 +335,9 @@ void main() {
     }
   });
 
-  group('Phase 1 & 2 — Result merging, English homonyms, and soundtrack filtering', () {
+  group(
+      'Phase 1 & 2 — Result merging, English homonyms, and soundtrack filtering',
+      () {
     late _StubYouTubeRepo ytRepo;
     late _StubItunesService itunes;
     late SearchRepository repo;
@@ -342,13 +354,60 @@ void main() {
       SearchDiagnostics().clearDecisions();
     });
 
-    test('1. >= 5 English iTunes homonyms do NOT suppress regional YouTube Dude tracks, and Tamil preference elevates them', () async {
+    test(
+        '1. >= 5 English iTunes homonyms do NOT suppress regional YouTube Dude tracks, and Tamil preference elevates them',
+        () async {
       itunes.songs = const [
-        ItunesSong(trackId: 1, trackName: 'Dude (feat. Ms. Thing)', artistName: 'Beenie Man', collectionName: 'Back to Basics', artworkUrl100: 'https://img/1.jpg', trackTimeMillis: 255000, releaseDate: '2004-01-01', primaryGenreName: 'Reggae', isrc: ''),
-        ItunesSong(trackId: 2, trackName: 'Dude', artistName: 'Lake Street Dive', collectionName: 'Bad Self Portraits', artworkUrl100: 'https://img/2.jpg', trackTimeMillis: 333000, releaseDate: '2014-01-01', primaryGenreName: 'Pop', isrc: ''),
-        ItunesSong(trackId: 3, trackName: 'Dude', artistName: 'Circle Jerks', collectionName: 'Group Sex', artworkUrl100: 'https://img/3.jpg', trackTimeMillis: 144000, releaseDate: '1980-01-01', primaryGenreName: 'Punk', isrc: ''),
-        ItunesSong(trackId: 4, trackName: 'Dude (Looks Like a Lady)', artistName: 'Aerosmith', collectionName: 'Permanent Vacation', artworkUrl100: 'https://img/4.jpg', trackTimeMillis: 264000, releaseDate: '1987-01-01', primaryGenreName: 'Rock', isrc: ''),
-        ItunesSong(trackId: 5, trackName: 'Dude (I Totally Miss You)', artistName: 'Tenacious D', collectionName: 'Pick of Destiny', artworkUrl100: 'https://img/5.jpg', trackTimeMillis: 173000, releaseDate: '2006-01-01', primaryGenreName: 'Rock', isrc: ''),
+        ItunesSong(
+            trackId: 1,
+            trackName: 'Dude (feat. Ms. Thing)',
+            artistName: 'Beenie Man',
+            collectionName: 'Back to Basics',
+            artworkUrl100: 'https://img/1.jpg',
+            trackTimeMillis: 255000,
+            releaseDate: '2004-01-01',
+            primaryGenreName: 'Reggae',
+            isrc: ''),
+        ItunesSong(
+            trackId: 2,
+            trackName: 'Dude',
+            artistName: 'Lake Street Dive',
+            collectionName: 'Bad Self Portraits',
+            artworkUrl100: 'https://img/2.jpg',
+            trackTimeMillis: 333000,
+            releaseDate: '2014-01-01',
+            primaryGenreName: 'Pop',
+            isrc: ''),
+        ItunesSong(
+            trackId: 3,
+            trackName: 'Dude',
+            artistName: 'Circle Jerks',
+            collectionName: 'Group Sex',
+            artworkUrl100: 'https://img/3.jpg',
+            trackTimeMillis: 144000,
+            releaseDate: '1980-01-01',
+            primaryGenreName: 'Punk',
+            isrc: ''),
+        ItunesSong(
+            trackId: 4,
+            trackName: 'Dude (Looks Like a Lady)',
+            artistName: 'Aerosmith',
+            collectionName: 'Permanent Vacation',
+            artworkUrl100: 'https://img/4.jpg',
+            trackTimeMillis: 264000,
+            releaseDate: '1987-01-01',
+            primaryGenreName: 'Rock',
+            isrc: ''),
+        ItunesSong(
+            trackId: 5,
+            trackName: 'Dude (I Totally Miss You)',
+            artistName: 'Tenacious D',
+            collectionName: 'Pick of Destiny',
+            artworkUrl100: 'https://img/5.jpg',
+            trackTimeMillis: 173000,
+            releaseDate: '2006-01-01',
+            primaryGenreName: 'Rock',
+            isrc: ''),
       ];
 
       ytRepo.searchResponses['Dude'] = [
@@ -362,7 +421,8 @@ void main() {
         ),
         _cleanedYt(
           id: '4Bsc2uI_LsM',
-          rawTitle: 'Oorum Blood | Dude | Pradeep Ranganathan, Mamitha | Sai Abhyankkar| Keerthiswaran|Paal Dabba| Mythri',
+          rawTitle:
+              'Oorum Blood | Dude | Pradeep Ranganathan, Mamitha | Sai Abhyankkar| Keerthiswaran|Paal Dabba| Mythri',
           rawChannel: 'Think Music India',
           duration: '4:29',
           views: '287M views',
@@ -374,7 +434,8 @@ void main() {
       final globalResults = await repo.searchYouTube('Dude');
       expect(globalResults.any((r) => r.id == 'CdwNrYUVs9Q'), isTrue);
       expect(globalResults.any((r) => r.id == '4Bsc2uI_LsM'), isTrue);
-      expect(globalResults.any((r) => r.canonicalArtist == 'Beenie Man'), isTrue);
+      expect(
+          globalResults.any((r) => r.canonicalArtist == 'Beenie Man'), isTrue);
 
       // With Tamil preferred language: Dude regional tracks outrank unrelated English homonyms
       final tamilResults = await repo.searchYouTube(
@@ -387,10 +448,13 @@ void main() {
       );
     });
 
-    test('2. Cleaned pipe-delimited soundtrack tracks survive relevance across Dude queries & record diagnostics', () async {
+    test(
+        '2. Cleaned pipe-delimited soundtrack tracks survive relevance across Dude queries & record diagnostics',
+        () async {
       final oorumBlood = _cleanedYt(
         id: '4Bsc2uI_LsM',
-        rawTitle: 'Oorum Blood | Dude | Pradeep Ranganathan, Mamitha | Sai Abhyankkar| Keerthiswaran|Paal Dabba| Mythri',
+        rawTitle:
+            'Oorum Blood | Dude | Pradeep Ranganathan, Mamitha | Sai Abhyankkar| Keerthiswaran|Paal Dabba| Mythri',
         rawChannel: 'Think Music India',
         duration: '4:29',
         views: '287M views',
@@ -398,7 +462,8 @@ void main() {
       );
       final nallaruPo = _cleanedYt(
         id: 'QxWoYkrgpJE',
-        rawTitle: 'Nallaru Po | Dude | Pradeep Ranganathan | @SaiAbhyankkar | Tippu | Mohit Chauhan | Keerthiswaran',
+        rawTitle:
+            'Nallaru Po | Dude | Pradeep Ranganathan | @SaiAbhyankkar | Tippu | Mohit Chauhan | Keerthiswaran',
         rawChannel: 'Think Music India',
         duration: '4:01',
         views: '74M views',
@@ -406,7 +471,8 @@ void main() {
       );
       final jukebox = _cleanedYt(
         id: 'a7essAiXYLk',
-        rawTitle: 'Dude - Jukebox | Pradeep Ranganathan, Mamitha Baiju | @SaiAbhyankkar | Keerthiswaran',
+        rawTitle:
+            'Dude - Jukebox | Pradeep Ranganathan, Mamitha Baiju | @SaiAbhyankkar | Keerthiswaran',
         rawChannel: 'Think Music India',
         duration: '28:50',
         views: '4.3M views',
@@ -435,7 +501,8 @@ void main() {
         individualOnly: true,
         traceDiagnostics: true,
       );
-      expect(classified.map((v) => v.id), containsAll(['4Bsc2uI_LsM', 'QxWoYkrgpJE']));
+      expect(classified.map((v) => v.id),
+          containsAll(['4Bsc2uI_LsM', 'QxWoYkrgpJE']));
       expect(classified.map((v) => v.id), isNot(contains('a7essAiXYLk')));
       expect(classified.map((v) => v.id), isNot(contains('rNkUDAFaFbM')));
 
@@ -449,12 +516,14 @@ void main() {
         'Dude title song',
       ]) {
         expect(
-          QueryRelevanceEvaluator.evaluateSongRelevance(oorumBlood, query: q).accepted,
+          QueryRelevanceEvaluator.evaluateSongRelevance(oorumBlood, query: q)
+              .accepted,
           isTrue,
           reason: 'Expected Oorum Blood to match "$q"',
         );
         expect(
-          QueryRelevanceEvaluator.evaluateSongRelevance(unrelated, query: q).accepted,
+          QueryRelevanceEvaluator.evaluateSongRelevance(unrelated, query: q)
+              .accepted,
           isFalse,
           reason: 'Unrelated track must be rejected for "$q"',
         );
@@ -483,7 +552,9 @@ void main() {
       );
     });
 
-    test('Expands high-confidence soundtrack playlists when direct songs < 5 and validates every track individually', () async {
+    test(
+        'Expands high-confidence soundtrack playlists when direct songs < 5 and validates every track individually',
+        () async {
       ytRepo.searchResponses['Dude title song'] = const [];
       ytRepo.playlistSearchResults = const [
         OnlinePlaylist(
@@ -556,7 +627,9 @@ void main() {
       expect(results.map((r) => r.id), isNot(contains('pl_unrelated')));
     });
 
-    test('Does NOT run playlist expansion when direct search already found >= 5 tracks', () async {
+    test(
+        'Does NOT run playlist expansion when direct search already found >= 5 tracks',
+        () async {
       ytRepo.searchResponses['Dude Tamil songs'] = List.generate(
         5,
         (i) => _cleanedYt(
@@ -599,7 +672,9 @@ void main() {
       service.dispose();
     });
 
-    test('Active client is never closed prematurely during concurrent resolution + forceRefresh recycle', () async {
+    test(
+        'Active client is never closed prematurely during concurrent resolution + forceRefresh recycle',
+        () async {
       final clients = <_FakeExplodeClient>[];
       final vid1Gate = Completer<void>();
 
@@ -635,7 +710,8 @@ void main() {
       expect(service.activeExplodeRefsForTesting, equals(1));
 
       // Failing forceRefresh call triggers client recycle while vid1Future is STILL active
-      final failResult = await service.getAudioStream('vidFailing2', forceRefresh: true);
+      final failResult =
+          await service.getAudioStream('vidFailing2', forceRefresh: true);
       expect(failResult, isNull);
       expect(clients.length, equals(2));
       // Old client must remain OPEN until vid1Future releases its ref!
@@ -655,7 +731,9 @@ void main() {
   });
 
   group('Phase 5 — iTunes HTTP 403 Cooldown, Cache & Deduplication', () {
-    test('HTTP 403 activates cooldown and skips flooding iTunes across artists/albums/songs', () async {
+    test(
+        'HTTP 403 activates cooldown and skips flooding iTunes across artists/albums/songs',
+        () async {
       final adapter = _RateLimitedAdapter(statusCode: 403);
       final dio = Dio()..httpClientAdapter = adapter;
       final itunes = ItunesMetadataService(dio: dio);
@@ -690,8 +768,12 @@ void main() {
     });
   });
 
-  group('Phase 6B & Local Regression — Multilingual songs & LocalSearchService intact', () {
-    test('Global & multilingual songs (Brooklyn Baby, Munbe Vaa, Aathiram, Tum Hi Ho) + LocalSearchService behave normally', () {
+  group(
+      'Phase 6B & Local Regression — Multilingual songs & LocalSearchService intact',
+      () {
+    test(
+        'Global & multilingual songs (Brooklyn Baby, Munbe Vaa, Aathiram, Tum Hi Ho) + LocalSearchService behave normally',
+        () {
       const queries = [
         ('Brooklyn Baby', 'Lana Del Rey', 'Brooklyn Baby'),
         ('Munbe Vaa', 'A.R. Rahman', 'Munbe Vaa (From "Sillunu Oru Kaadhal")'),
@@ -706,7 +788,8 @@ void main() {
           duration: '4:05',
           views: '50M views',
         );
-        expect(QueryRelevanceEvaluator.isCandidateRelevant(v, query: item.$1), isTrue);
+        expect(QueryRelevanceEvaluator.isCandidateRelevant(v, query: item.$1),
+            isTrue);
       }
 
       final localService = LocalSearchService();
@@ -729,7 +812,9 @@ void main() {
       expect(localHits.first.title, equals('The Metro Proposal'));
     });
 
-    test('Cancelled in-flight search is never joined by subsequent searchNow call', () async {
+    test(
+        'Cancelled in-flight search is never joined by subsequent searchNow call',
+        () async {
       final slowYt = _SlowCancelAwareYouTubeRepo();
       final itunes = _SlowItunesService();
       final repo = SearchRepository(
@@ -767,7 +852,9 @@ void main() {
 class _SlowItunesService extends _StubItunesService {
   @override
   Future<List<ItunesSong>> searchSongs(String term,
-      {int limit = 10, bool forceRefresh = false}) async {
+      {int limit = 10,
+      bool forceRefresh = false,
+      CancelToken? cancelToken}) async {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     return const [
       ItunesSong(
@@ -792,7 +879,8 @@ class _SlowCancelAwareYouTubeRepo extends _StubYouTubeRepo {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;

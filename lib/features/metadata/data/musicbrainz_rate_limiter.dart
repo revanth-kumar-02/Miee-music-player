@@ -1,13 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-/// Thread-safe asynchronous rate limiter ensuring compliance with MusicBrainz's
-/// strict public web service policy: maximum 1 request per second (1000ms interval).
+/// Reserves globally spaced MusicBrainz request-start slots.
 ///
-/// Prevents HTTP 503 ("The MusicBrainz web server is currently busy") by queuing
-/// concurrent calls and executing them sequentially with a guaranteed spacing.
+/// Reservation scheduling is serialized, but [action] runs independently after
+/// its slot begins. Slow HTTP lifetimes therefore do not block later slots.
 class MusicBrainzRateLimiter {
-  static final MusicBrainzRateLimiter _instance = MusicBrainzRateLimiter._internal();
+  static final MusicBrainzRateLimiter _instance =
+      MusicBrainzRateLimiter._internal();
+
   factory MusicBrainzRateLimiter({Duration? minInterval}) {
     if (minInterval != null) {
       return MusicBrainzRateLimiter.withInterval(minInterval);
@@ -15,44 +17,84 @@ class MusicBrainzRateLimiter {
     return _instance;
   }
 
-  MusicBrainzRateLimiter._internal() : _minInterval = const Duration(milliseconds: 1050);
+  MusicBrainzRateLimiter._internal()
+      : _minInterval = const Duration(milliseconds: 1050),
+        _maxPendingRequests = 64,
+        _now = DateTime.now,
+        _sleep = Future<void>.delayed;
 
   @visibleForTesting
-  MusicBrainzRateLimiter.withInterval(Duration interval) : _minInterval = interval;
+  MusicBrainzRateLimiter.withInterval(
+    Duration interval, {
+    int maxPendingRequests = 64,
+    DateTime Function()? now,
+    Future<void> Function(Duration)? sleep,
+  })  : _minInterval = interval,
+        _maxPendingRequests = maxPendingRequests,
+        _now = now ?? DateTime.now,
+        _sleep = sleep ?? Future<void>.delayed;
 
   final Duration _minInterval;
-  DateTime _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
-  Future<void> _lastFuture = Future<void>.value();
+  final int _maxPendingRequests;
+  final DateTime Function() _now;
+  final Future<void> Function(Duration) _sleep;
+  DateTime? _nextStartAt;
+  Future<void> _reservationChain = Future<void>.value();
+  int _pendingReservations = 0;
 
-  /// Enqueues [action] and executes it once the rate-limit window has cleared.
+  /// Schedules [action] at a reserved start time, rejecting excessive backlog.
   Future<T> schedule<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
+    if (_pendingReservations >= _maxPendingRequests) {
+      return Future<T>.error(
+        StateError('MusicBrainz request queue is full'),
+      );
+    }
+    _pendingReservations++;
+    final result = Completer<T>();
 
-    _lastFuture = _lastFuture.then((_) async {
-      final now = DateTime.now();
-      final elapsed = now.difference(_lastRequestTime);
-
-      if (elapsed < _minInterval) {
-        final waitDuration = _minInterval - elapsed;
-        await Future<void>.delayed(waitDuration);
-      }
-
-      _lastRequestTime = DateTime.now();
-
+    final reservation = _reservationChain.then((_) async {
       try {
-        final result = await action();
-        completer.complete(result);
-      } catch (e, st) {
-        completer.completeError(e, st);
+        final now = _now();
+        final startAt = _nextStartAt == null || _nextStartAt!.isBefore(now)
+            ? now
+            : _nextStartAt!;
+        final wait = startAt.difference(now);
+        if (wait > Duration.zero) await _sleep(wait);
+        // Base the next slot on the actual start boundary. If the scheduler
+        // wakes late, subsequent requests must not bunch up to catch up.
+        _nextStartAt = _now().add(_minInterval);
+        _pendingReservations--;
+
+        // Invoke synchronously at the reserved start boundary, then detach
+        // its lifetime from the reservation chain.
+        unawaited(Future<T>.sync(action).then(
+          result.complete,
+          onError: result.completeError,
+        ));
+      } catch (error, stackTrace) {
+        _pendingReservations--;
+        if (!result.isCompleted) result.completeError(error, stackTrace);
+        rethrow;
       }
     });
 
-    return completer.future;
+    // Keep reservation scheduling healthy after a scheduler error. The action
+    // itself is deliberately not part of this chain.
+    _reservationChain = reservation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+
+    return result.future;
   }
 
   @visibleForTesting
+  int get pendingReservations => _pendingReservations;
+
+  @visibleForTesting
   void reset() {
-    _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
-    _lastFuture = Future<void>.value();
+    _nextStartAt = null;
+    _reservationChain = Future<void>.value();
+    _pendingReservations = 0;
   }
 }

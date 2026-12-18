@@ -40,6 +40,7 @@ class _FastItunes implements ItunesMetadataService {
     String term, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     return songs;
@@ -47,11 +48,12 @@ class _FastItunes implements ItunesMetadataService {
 
   @override
   Future<List<ArtistModel>> searchArtists(String term,
-          {int limit = 10}) async =>
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String term, {int limit = 10}) async =>
+  Future<List<ArtistAlbum>> searchAlbums(String term,
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 
   @override
@@ -64,7 +66,9 @@ class _FailingItunes implements ItunesMetadataService {
 
   @override
   Future<List<ItunesSong>> searchSongs(String term,
-      {int limit = 10, bool forceRefresh = false}) async {
+      {int limit = 10,
+      bool forceRefresh = false,
+      CancelToken? cancelToken}) async {
     throw DioException(
       requestOptions: RequestOptions(path: '/itunes'),
       response: Response<dynamic>(
@@ -77,11 +81,12 @@ class _FailingItunes implements ItunesMetadataService {
 
   @override
   Future<List<ArtistModel>> searchArtists(String term,
-          {int limit = 10}) async =>
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String term, {int limit = 10}) async =>
+  Future<List<ArtistAlbum>> searchAlbums(String term,
+          {int limit = 10, CancelToken? cancelToken}) async =>
       const [];
 
   @override
@@ -91,7 +96,7 @@ class _FailingItunes implements ItunesMetadataService {
 class _SlowMb implements MusicBrainzService {
   @override
   Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
-      {int limit = 10}) async {
+      {int limit = 10, CancelToken? cancelToken}) async {
     await Future<void>.delayed(const Duration(seconds: 5));
     return const [];
   }

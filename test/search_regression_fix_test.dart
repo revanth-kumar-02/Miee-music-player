@@ -41,25 +41,58 @@ class _FakeItunesService implements ItunesMetadataService {
     String query, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async =>
       songs;
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String query, {int limit = 6}) async =>
+  Future<List<ArtistAlbum>> searchAlbums(String query,
+          {int limit = 6, CancelToken? cancelToken}) async =>
       albums;
 
   @override
-  Future<List<ItunesSong>> getAlbumTracks(String collectionId) async {
+  Future<List<ItunesSong>> getAlbumTracks(String collectionId,
+      {CancelToken? cancelToken}) async {
     getAlbumTracksCalls++;
     return albumTracks[collectionId] ?? const [];
   }
 
   @override
-  Future<List<ArtistModel>> searchArtists(String query, {int limit = 6}) async =>
+  Future<List<ArtistModel>> searchArtists(String query,
+          {int limit = 6, CancelToken? cancelToken}) async =>
       const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PendingItunesService extends _FakeItunesService {
+  final Completer<List<ItunesSong>> songsCompleter = Completer();
+
+  @override
+  Future<List<ItunesSong>> searchSongs(String query,
+          {int limit = 10,
+          bool forceRefresh = false,
+          CancelToken? cancelToken}) =>
+      songsCompleter.future;
+}
+
+class _PendingMusicBrainzService extends _FakeMusicBrainzService {
+  final Completer<List<ArtistModel>> artistsCompleter = Completer();
+
+  @override
+  Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
+          {int limit = 10, CancelToken? cancelToken}) =>
+      artistsCompleter.future;
+}
+
+class _FailingItunesService extends _FakeItunesService {
+  @override
+  Future<List<ItunesSong>> searchSongs(String query,
+          {int limit = 10,
+          bool forceRefresh = false,
+          CancelToken? cancelToken}) =>
+      Future.error(StateError('iTunes unavailable'));
 }
 
 class _FakeMusicBrainzService implements MusicBrainzService {
@@ -68,6 +101,7 @@ class _FakeMusicBrainzService implements MusicBrainzService {
     String query, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -76,6 +110,7 @@ class _FakeMusicBrainzService implements MusicBrainzService {
     String query, {
     int limit = 6,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -83,6 +118,7 @@ class _FakeMusicBrainzService implements MusicBrainzService {
   Future<List<ArtistModel>> searchArtistsAsArtistModels(
     String query, {
     int limit = 10,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
@@ -116,7 +152,8 @@ class _FakeYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     searchCalls++;
@@ -173,12 +210,190 @@ class _FakeSearchRepo extends SearchRepository {
 }
 
 void main() {
+  group('Progressive search aggregation', () {
+    test('publishes valid YouTube results before iTunes completes', () async {
+      final itunes = _PendingItunesService();
+      final youtube = _FakeYouTubeRepo(responses: {
+        'imagine': const [
+          YouTubeVideo(
+            id: 'yt_imagine',
+            title: 'Imagine',
+            channelTitle: 'John Lennon - Topic',
+            thumbnailUrl: '',
+            duration: '3:03',
+            viewCount: '1M',
+          ),
+        ],
+      });
+      final repo = SearchRepository(
+        youtubeRepository: youtube,
+        itunesMetadataService: itunes,
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+      final partials = <List<YouTubeVideo>>[];
+      final search = repo.searchYouTube(
+        'Imagine',
+        onPartialResults: partials.add,
+      );
+
+      await Future<void>.delayed(Duration.zero);
+      expect(partials, isNotEmpty);
+      expect(partials.last.single.id, 'yt_imagine');
+      expect(itunes.songsCompleter.isCompleted, isFalse);
+
+      itunes.songsCompleter.complete(const []);
+      await search;
+    });
+
+    test('publishes YouTube results before MusicBrainz artist lookup completes',
+        () async {
+      final musicBrainz = _PendingMusicBrainzService();
+      final repo = SearchRepository(
+        youtubeRepository: _FakeYouTubeRepo(responses: {
+          'imagine': const [
+            YouTubeVideo(
+              id: 'yt_imagine_mb',
+              title: 'Imagine',
+              channelTitle: 'John Lennon - Topic',
+              thumbnailUrl: '',
+              duration: '3:03',
+              viewCount: '1M',
+            ),
+          ],
+        }),
+        itunesMetadataService: _FakeItunesService(),
+        musicBrainzService: musicBrainz,
+        artistRepository: _FakeArtistRepo(),
+      );
+      final partials = <List<YouTubeVideo>>[];
+      final search =
+          repo.searchYouTube('Imagine', onPartialResults: partials.add);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(partials, isNotEmpty);
+      expect(partials.last.single.id, 'yt_imagine_mb');
+      musicBrainz.artistsCompleter.completeError(
+        StateError('MusicBrainz unavailable'),
+      );
+      await search;
+    });
+
+    test('iTunes failure does not suppress valid YouTube results', () async {
+      final repo = SearchRepository(
+        youtubeRepository: _FakeYouTubeRepo(responses: {
+          'imagine': const [
+            YouTubeVideo(
+              id: 'yt_imagine_after_error',
+              title: 'Imagine',
+              channelTitle: 'John Lennon - Topic',
+              thumbnailUrl: '',
+              duration: '3:03',
+              viewCount: '1M',
+            ),
+          ],
+        }),
+        itunesMetadataService: _FailingItunesService(),
+        musicBrainzService: _FakeMusicBrainzService(),
+        artistRepository: _FakeArtistRepo(),
+      );
+      final partials = <List<YouTubeVideo>>[];
+
+      final results = await repo.searchYouTube(
+        'Imagine',
+        onPartialResults: partials.add,
+      );
+
+      expect(partials, isNotEmpty);
+      expect(
+          results.any((video) => video.id == 'yt_imagine_after_error'), isTrue);
+    });
+
+    test('enrichment merge preserves order and existing metadata by video ID',
+        () {
+      const first = YouTubeVideo(
+        id: 'yt_1',
+        title: 'One',
+        channelTitle: 'Uploader',
+        thumbnailUrl: '',
+        duration: '3:00',
+        viewCount: '1K',
+        albumName: 'Known Album',
+      );
+      const second = YouTubeVideo(
+        id: 'yt_2',
+        title: 'Two',
+        channelTitle: 'Uploader',
+        thumbnailUrl: '',
+        duration: '3:00',
+        viewCount: '1K',
+      );
+      const enrichedSecond = YouTubeVideo(
+        id: 'yt_2',
+        title: 'Changed title must not replace identity',
+        channelTitle: 'Changed uploader',
+        thumbnailUrl: '',
+        duration: '3:00',
+        viewCount: '1K',
+        albumName: 'Album Two',
+        canonicalArtist: 'Artist Two',
+      );
+      final merged = SearchRepository.mergeEnrichedResults(
+        const [first, second],
+        const [enrichedSecond],
+      );
+
+      expect(merged.map((video) => video.id), ['yt_1', 'yt_2']);
+      expect(merged.first.albumName, 'Known Album');
+      expect(merged.last.title, 'Two');
+      expect(merged.last.channelTitle, 'Uploader');
+      expect(merged.last.albumName, 'Album Two');
+      expect(merged.last.canonicalArtist, 'Artist Two');
+    });
+
+    test('late metadata duplicate keeps one playable YouTube entry', () {
+      const itunesOnly = YouTubeVideo(
+        id: 'itunes_22',
+        title: 'Imagine',
+        channelTitle: 'John Lennon',
+        thumbnailUrl: 'itunes-art',
+        duration: '3:03',
+        viewCount: '0',
+        metadataProvider: 'itunes',
+        albumName: 'Imagine',
+      );
+      const youtube = YouTubeVideo(
+        id: 'youtube_22',
+        title: 'Imagine',
+        channelTitle: 'John Lennon - Topic',
+        thumbnailUrl: 'youtube-art',
+        duration: '3:03',
+        viewCount: '1M',
+      );
+
+      final merged = SearchRepository.mergeProgressiveResults(
+        const [itunesOnly],
+        const [youtube],
+      );
+
+      expect(merged, hasLength(1));
+      expect(merged.single.id, 'youtube_22');
+      expect(merged.single.albumName, 'Imagine');
+    });
+  });
+
   group('Movie & Album Search Discovery', () {
-    test('QueryRelevanceEvaluator treats movie/soundtrack terms as collection stopwords', () {
-      expect(QueryRelevanceEvaluator.isCollectionQuery('Scene movie songs'), isTrue);
-      expect(QueryRelevanceEvaluator.isCollectionQuery('Vikram soundtrack'), isTrue);
-      expect(QueryRelevanceEvaluator.extractCoreEntity('Scene movie songs'), 'scene');
-      expect(QueryRelevanceEvaluator.extractCoreEntity('Vikram movie songs'), 'vikram');
+    test(
+        'QueryRelevanceEvaluator treats movie/soundtrack terms as collection stopwords',
+        () {
+      expect(QueryRelevanceEvaluator.isCollectionQuery('Scene movie songs'),
+          isTrue);
+      expect(QueryRelevanceEvaluator.isCollectionQuery('Vikram soundtrack'),
+          isTrue);
+      expect(QueryRelevanceEvaluator.extractCoreEntity('Scene movie songs'),
+          'scene');
+      expect(QueryRelevanceEvaluator.extractCoreEntity('Vikram movie songs'),
+          'vikram');
 
       const track = YouTubeVideo(
         id: 'yt_1',
@@ -200,7 +415,9 @@ void main() {
       );
     });
 
-    test('SearchRepository bridges album tracks for movie queries without targetedArtist', () async {
+    test(
+        'SearchRepository bridges album tracks for movie queries without targetedArtist',
+        () async {
       final itunes = _FakeItunesService(
         songs: const [],
         albums: const [
@@ -242,11 +459,13 @@ void main() {
 
       final results = await repo.searchYouTube('Scene movie songs');
       expect(itunes.getAlbumTracksCalls, 1);
-      expect(results.map((r) => r.title), containsAll(['Aathiram', "Killin' 'em"]));
+      expect(results.map((r) => r.title),
+          containsAll(['Aathiram', "Killin' 'em"]));
     });
   });
 
-  group('Trailing Space, Whitespace Normalization & Stale Response Protection', () {
+  group('Trailing Space, Whitespace Normalization & Stale Response Protection',
+      () {
     test('LocalSearchService collapses repeated internal spaces', () {
       final service = LocalSearchService();
       const songs = [
@@ -275,11 +494,19 @@ void main() {
         duration: '1:34',
         viewCount: '1M',
       );
-      expect(QueryRelevanceEvaluator.isCandidateRelevant(track, query: 'killin em'), isTrue);
-      expect(QueryRelevanceEvaluator.isCandidateRelevant(track, query: "Killin 'em "), isTrue);
+      expect(
+          QueryRelevanceEvaluator.isCandidateRelevant(track,
+              query: 'killin em'),
+          isTrue);
+      expect(
+          QueryRelevanceEvaluator.isCandidateRelevant(track,
+              query: "Killin 'em "),
+          isTrue);
     });
 
-    test('SearchNotifier preserves results on trailing/repeated spaces without re-querying', () async {
+    test(
+        'SearchNotifier preserves results on trailing/repeated spaces without re-querying',
+        () async {
       final repo = _FakeSearchRepo(
         youtubeRepository: _FakeYouTubeRepo(
           responses: {
@@ -326,7 +553,8 @@ void main() {
       expect(repo.youtubeSearchCalls, callsBeforeSpace);
     });
 
-    test('Stale out-of-order responses do not overwrite newer queries', () async {
+    test('Stale out-of-order responses do not overwrite newer queries',
+        () async {
       final slowCompleter = Completer<List<YouTubeVideo>>();
       final fastCompleter = Completer<List<YouTubeVideo>>();
       final repo = _FakeSearchRepo(
@@ -375,14 +603,17 @@ void main() {
       ]);
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      final finalResults = container.read(searchNotifierProvider).youtubeResults;
+      final finalResults =
+          container.read(searchNotifierProvider).youtubeResults;
       expect(finalResults.length, 1);
       expect(finalResults.first.id, 'new_1');
     });
   });
 
   group('Category-Aware Relevance & False-Positive Elimination', () {
-    test('Rejects unrelated fuzzy albums (e.g. Athiran for aathiram/athiram) while keeping matching albums', () async {
+    test(
+        'Rejects unrelated fuzzy albums (e.g. Athiran for aathiram/athiram) while keeping matching albums',
+        () async {
       SearchDiagnostics().clearDecisions();
       final itunes = _FakeItunesService(
         albums: const [
@@ -426,7 +657,9 @@ void main() {
       );
     });
 
-    test('Rejects food/ambiguous single-token playlists without music cues while keeping genuine music playlists', () {
+    test(
+        'Rejects food/ambiguous single-token playlists without music cues while keeping genuine music playlists',
+        () {
       SearchDiagnostics().clearDecisions();
       final playlists = [
         const OnlinePlaylist(
@@ -466,7 +699,9 @@ void main() {
       );
     });
 
-    test('aeroplane regression: exact song match beats unrelated artist-name match and preserves live suggestions', () async {
+    test(
+        'aeroplane regression: exact song match beats unrelated artist-name match and preserves live suggestions',
+        () async {
       const aeroplaneSong = YouTubeVideo(
         id: 'scene_aero_1',
         title: 'Aeroplane (From "Scene")',
@@ -526,7 +761,9 @@ void main() {
 
       // 3. Live music suggestions must not drop "Aeroplane (From \"Scene\")" due to homonym artist
       final ytRepo = _FakeYouTubeRepo(
-        responses: {'aeroplane': const [aeroplaneSong]},
+        responses: {
+          'aeroplane': const [aeroplaneSong]
+        },
       );
       final artistRepo = _FakeArtistRepo(
         artists: const [unrelatedArtist22k],
@@ -538,22 +775,24 @@ void main() {
         artistRepository: artistRepo,
       );
 
-      final suggestions = await repo.getLiveMusicSuggestions(query: 'aeroplane');
+      final suggestions =
+          await repo.getLiveMusicSuggestions(query: 'aeroplane');
       expect(
         suggestions.any((s) =>
-            s.type == SuggestionType.song &&
-            s.title.contains('Aeroplane')),
+            s.type == SuggestionType.song && s.title.contains('Aeroplane')),
         isTrue,
       );
       // Legitimate artist whose name matches song title is still preserved
       expect(
-        suggestions.any((s) =>
-            s.type == SuggestionType.artist && s.title == 'Aeroplane'),
+        suggestions.any(
+            (s) => s.type == SuggestionType.artist && s.title == 'Aeroplane'),
         isTrue,
       );
     });
 
-    test('aeroplane regression: deduplicates cross-provider duplicates while preserving distinct same-name artists and provider IDs', () {
+    test(
+        'aeroplane regression: deduplicates cross-provider duplicates while preserving distinct same-name artists and provider IDs',
+        () {
       // Cross-provider same artist: Deezer + imageless MusicBrainz + iTunes -> merges to 1, preserves all provider IDs
       const deezerAero = ArtistModel(
         id: '123456',

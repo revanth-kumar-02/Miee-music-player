@@ -33,7 +33,8 @@ class _StubYouTubeRepo extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     calls++;
@@ -78,23 +79,27 @@ class _StubItunesService implements ItunesMetadataService {
 
   @override
   Future<List<ItunesSong>> searchSongs(String term,
-      {int limit = 10, bool forceRefresh = false}) async {
+      {int limit = 10,
+      bool forceRefresh = false,
+      CancelToken? cancelToken}) async {
     return songs;
   }
 
   @override
-  Future<List<ArtistModel>> searchArtists(String term, {int limit = 10}) async {
+  Future<List<ArtistModel>> searchArtists(String term,
+      {int limit = 10, CancelToken? cancelToken}) async {
     return artists;
   }
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String term, {int limit = 10}) async {
+  Future<List<ArtistAlbum>> searchAlbums(String term,
+      {int limit = 10, CancelToken? cancelToken}) async {
     return albums;
   }
 
   @override
   Future<List<ItunesSong>> getAlbumTracks(String collectionId,
-      {int limit = 50}) async {
+      {int limit = 50, CancelToken? cancelToken}) async {
     return albumTracks[collectionId] ?? const [];
   }
 
@@ -108,13 +113,15 @@ class _StubMusicBrainzService implements MusicBrainzService {
 
   @override
   Future<List<MusicBrainzRecording>> searchRecordings(String query,
-      {int limit = 10, bool forceRefresh = false}) async {
+      {int limit = 10,
+      bool forceRefresh = false,
+      CancelToken? cancelToken}) async {
     return recordings;
   }
 
   @override
   Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
-      {int limit = 10}) async {
+      {int limit = 10, CancelToken? cancelToken}) async {
     return artists;
   }
 

@@ -60,7 +60,9 @@ class SearchRepository {
       _inFlightPartialCallbacks = {};
   final Map<String, List<YouTubeVideo>> _inFlightPartialResults = {};
   final Map<String, Future<List<ArtistModel>>> _inFlightArtistSearches = {};
+  final Map<String, CancelToken?> _inFlightArtistCancelTokens = {};
   final Map<String, Future<List<ArtistAlbum>>> _inFlightAlbumSearches = {};
+  final Map<String, CancelToken?> _inFlightAlbumCancelTokens = {};
   final Map<String, Future<List<OnlinePlaylist>>> _inFlightPlaylistSearches =
       {};
 
@@ -82,6 +84,144 @@ class SearchRepository {
 
   static String _normalizeWhitespace(String query) =>
       query.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  static CancelToken _childCancelToken(CancelToken? parent) {
+    final child = CancelToken();
+    if (parent != null) {
+      unawaited(parent.whenCancel.then((reason) {
+        if (!child.isCancelled) child.cancel(reason);
+      }));
+    }
+    return child;
+  }
+
+  /// Merges progressive provider results while keeping the first published
+  /// order. A playable YouTube result replaces its metadata-only duplicate in
+  /// place; later iTunes-only candidates never replace playable IDs.
+  static List<YouTubeVideo> mergeProgressiveResults(
+    List<YouTubeVideo> current,
+    List<YouTubeVideo> incoming,
+  ) {
+    if (incoming.isEmpty) return current;
+    final merged = List<YouTubeVideo>.from(current);
+    var changed = false;
+    for (final candidate in incoming) {
+      final sameId = merged.indexWhere((video) => video.id == candidate.id);
+      if (sameId >= 0) {
+        final updated = _mergeMissingVideoMetadata(merged[sameId], candidate);
+        if (!identical(updated, merged[sameId])) {
+          merged[sameId] = updated;
+          changed = true;
+        }
+        continue;
+      }
+
+      final canonicalDuplicate = merged.indexWhere(
+        (video) => SearchDeduplicator.isSameCanonicalSong(video, candidate),
+      );
+      if (canonicalDuplicate >= 0) {
+        final existing = merged[canonicalDuplicate];
+        if (_isPlayableYoutubeResult(candidate) &&
+            !_isPlayableYoutubeResult(existing)) {
+          merged[canonicalDuplicate] =
+              _mergeMissingVideoMetadata(candidate, existing);
+          changed = true;
+        } else {
+          final updated = _mergeMissingVideoMetadata(existing, candidate);
+          if (!identical(updated, existing)) {
+            merged[canonicalDuplicate] = updated;
+            changed = true;
+          }
+        }
+      } else {
+        merged.add(candidate);
+        changed = true;
+      }
+    }
+    return changed ? merged : current;
+  }
+
+  /// Applies enrichment only to the same stable YouTube IDs and preserves the
+  /// displayed ordering and playback identity.
+  static List<YouTubeVideo> mergeEnrichedResults(
+    List<YouTubeVideo> current,
+    List<YouTubeVideo> enriched,
+  ) {
+    if (current.isEmpty || enriched.isEmpty) return current;
+    final byId = {for (final video in enriched) video.id: video};
+    var changed = false;
+    final merged = <YouTubeVideo>[];
+    for (final video in current) {
+      final enrichment = byId[video.id];
+      if (enrichment == null) {
+        merged.add(video);
+        continue;
+      }
+      final updated = _mergeMissingVideoMetadata(video, enrichment);
+      merged.add(updated);
+      if (!identical(updated, video)) changed = true;
+    }
+    return changed ? merged : current;
+  }
+
+  /// Reconciles an authoritative final list against already-visible partials.
+  /// Surviving rows keep their displayed position; rejected partials are
+  /// removed and newly confirmed rows append in final ranking order.
+  static List<YouTubeVideo> mergeFinalResults(
+    List<YouTubeVideo> visible,
+    List<YouTubeVideo> finalResults,
+  ) {
+    if (visible.isEmpty) return finalResults;
+    if (finalResults.isEmpty) return visible;
+    final remaining = List<YouTubeVideo>.from(finalResults);
+    final merged = <YouTubeVideo>[];
+    for (final shown in visible) {
+      final matchIndex = remaining.indexWhere((candidate) =>
+          candidate.id == shown.id ||
+          SearchDeduplicator.isSameCanonicalSong(shown, candidate));
+      if (matchIndex < 0) continue;
+      final confirmed = remaining.removeAt(matchIndex);
+      if (_isPlayableYoutubeResult(shown) ||
+          !_isPlayableYoutubeResult(confirmed)) {
+        merged.add(_mergeMissingVideoMetadata(shown, confirmed));
+      } else {
+        merged.add(_mergeMissingVideoMetadata(confirmed, shown));
+      }
+    }
+    merged.addAll(remaining);
+    return merged;
+  }
+
+  static YouTubeVideo _mergeMissingVideoMetadata(
+    YouTubeVideo existing,
+    YouTubeVideo incoming,
+  ) {
+    final album =
+        _nonEmpty(existing.albumName) ?? _nonEmpty(incoming.albumName);
+    final artwork = _nonEmpty(existing.highResArtworkUrl) ??
+        _nonEmpty(incoming.highResArtworkUrl);
+    final artist = _nonEmpty(existing.canonicalArtist) ??
+        _nonEmpty(incoming.canonicalArtist);
+    final nextAlbum = album ?? existing.albumName;
+    final nextArtwork = artwork ?? existing.highResArtworkUrl;
+    final nextArtist = artist ?? existing.canonicalArtist;
+    if (nextAlbum == existing.albumName &&
+        nextArtwork == existing.highResArtworkUrl &&
+        nextArtist == existing.canonicalArtist) {
+      return existing;
+    }
+    return existing.copyWith(
+      albumName: nextAlbum,
+      highResArtworkUrl: nextArtwork,
+      canonicalArtist: nextArtist,
+    );
+  }
+
+  static String? _nonEmpty(String? value) =>
+      value == null || value.trim().isEmpty ? null : value;
+
+  static bool _isPlayableYoutubeResult(YouTubeVideo video) =>
+      !video.id.startsWith('itunes_') && !video.id.startsWith('mb_');
 
   /// Checks if valid unexpired search results are cached for [query].
   bool isCached(String query) {
@@ -214,12 +354,16 @@ class SearchRepository {
     void dispatchPartial(List<YouTubeVideo> partial) {
       if (partial.isEmpty) return;
       if (cancelToken?.isCancelled ?? false) return;
-      _inFlightPartialResults[cacheKey] = partial;
+      final cumulative = mergeProgressiveResults(
+        _inFlightPartialResults[cacheKey] ?? const <YouTubeVideo>[],
+        partial,
+      );
+      _inFlightPartialResults[cacheKey] = cumulative;
       final callbacks = _inFlightPartialCallbacks[cacheKey];
       if (callbacks != null) {
         for (final cb
             in List<void Function(List<YouTubeVideo>)>.from(callbacks)) {
-          cb(partial);
+          cb(cumulative);
         }
       }
     }
@@ -276,38 +420,75 @@ class SearchRepository {
     final isDescriptive =
         QueryRelevanceEvaluator.isDescriptiveMusicQuery(clean);
 
+    final itunesCancelToken = _childCancelToken(cancelToken);
     final itunesFuture = isDescriptive
         ? Future<List<ItunesSong>>.value(const <ItunesSong>[])
         : itunesMetadataService
-            .searchSongs(clean, limit: 15)
+            .searchSongs(clean, limit: 15, cancelToken: itunesCancelToken)
             .timeout(
-              const Duration(seconds: 5),
-              onTimeout: () => <ItunesSong>[],
-            )
-            .catchError((_) => <ItunesSong>[]);
+            const Duration(seconds: 5),
+            onTimeout: () {
+              if (!itunesCancelToken.isCancelled) {
+                itunesCancelToken.cancel('iTunes search deadline expired');
+              }
+              return <ItunesSong>[];
+            },
+          ).catchError((_) => <ItunesSong>[]);
     final ytFuture = youtubeRepository
         .search(
           clean,
           cancelToken: cancelToken,
         )
         .catchError((_) => <YouTubeVideo>[]);
-    final artistsFuture = searchArtists(clean)
-        .timeout(
-          const Duration(milliseconds: 1500),
-          onTimeout: () => <ArtistModel>[],
-        )
-        .catchError((_) => <ArtistModel>[]);
+    final artistsCancelToken = _childCancelToken(cancelToken);
+    final artistsFuture =
+        searchArtists(clean, cancelToken: artistsCancelToken).timeout(
+      const Duration(milliseconds: 1500),
+      onTimeout: () {
+        if (!artistsCancelToken.isCancelled) {
+          artistsCancelToken.cancel('Artist aggregation deadline expired');
+        }
+        return <ArtistModel>[];
+      },
+    ).catchError((_) => <ArtistModel>[]);
     final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(clean);
-    final albumsFuture = itunesMetadataService
-        .searchAlbums(
+    final albumSearchCancelToken = _childCancelToken(cancelToken);
+    Future<List<ArtistAlbum>> loadAlbums() =>
+        itunesMetadataService.searchAlbums(
           coreAlbumQuery.isNotEmpty ? coreAlbumQuery : clean,
           limit: 4,
-        )
-        .timeout(
-          const Duration(milliseconds: 1500),
-          onTimeout: () => <ArtistAlbum>[],
-        )
-        .catchError((_) => <ArtistAlbum>[]);
+          cancelToken: albumSearchCancelToken,
+        );
+
+    // Publish independently validated YouTube results as soon as that provider
+    // finishes, without waiting for iTunes, MusicBrainz artist lookup, or albums.
+    if (onPartialResults != null) {
+      unawaited(ytFuture.then((videos) {
+        if ((cancelToken?.isCancelled ?? false) || videos.isEmpty) return;
+        final validVideos = videos
+            .where((video) =>
+                MusicResultClassifier.isValidMusicTrack(video, query: clean))
+            .where((video) => QueryRelevanceEvaluator.evaluateSongRelevance(
+                  video,
+                  query: clean,
+                  expectedArtist: curatedTarget,
+                ).accepted)
+            .toList();
+        if (validVideos.isEmpty) return;
+        final ranked = _filterToRealSongs(
+          CanonicalMusicRanker.rankVideos(
+            validVideos,
+            query: clean,
+            canonicalArtist: curatedTarget,
+          ),
+          query: clean,
+          preferredLanguages: preferredLanguages,
+        );
+        if (ranked.isNotEmpty && !(cancelToken?.isCancelled ?? false)) {
+          onPartialResults(ranked);
+        }
+      }));
+    }
 
     // Emit fast iTunes results immediately while YouTube finishes
     if (onPartialResults != null) {
@@ -350,16 +531,21 @@ class SearchRepository {
 
     // Only query MusicBrainz lazily when both iTunes and YouTube returned nothing,
     // avoiding MusicBrainz 1 req/s rate-limiter contention on normal song searches.
-    final List<MusicBrainzRecording> mbRecordings =
-        (itunesSongs.isEmpty && ytVideos.isEmpty)
-            ? await musicBrainzService
-                .searchRecordings(clean, limit: 15)
-                .timeout(
-                  const Duration(milliseconds: 1500),
-                  onTimeout: () => <MusicBrainzRecording>[],
-                )
-                .catchError((_) => <MusicBrainzRecording>[])
-            : const <MusicBrainzRecording>[];
+    final mbCancelToken = _childCancelToken(cancelToken);
+    final List<MusicBrainzRecording> mbRecordings = (itunesSongs.isEmpty &&
+            ytVideos.isEmpty)
+        ? await musicBrainzService
+            .searchRecordings(clean, limit: 15, cancelToken: mbCancelToken)
+            .timeout(
+            const Duration(milliseconds: 1500),
+            onTimeout: () {
+              if (!mbCancelToken.isCancelled) {
+                mbCancelToken.cancel('MusicBrainz recording deadline expired');
+              }
+              return <MusicBrainzRecording>[];
+            },
+          ).catchError((_) => <MusicBrainzRecording>[])
+        : const <MusicBrainzRecording>[];
 
     // Detect whether the user query specifically targets a verified, prominent artist entity
     final targetedArtist =
@@ -375,10 +561,15 @@ class SearchRepository {
         (targetedArtist != null ||
             isCollectionOrMovie ||
             (coreLower.length >= 3 && itunesSongs.length < 5))) {
-      final albums = await albumsFuture.timeout(
+      final albums = await loadAlbums().timeout(
         const Duration(milliseconds: 1200),
-        onTimeout: () => <ArtistAlbum>[],
-      );
+        onTimeout: () {
+          if (!albumSearchCancelToken.isCancelled) {
+            albumSearchCancelToken.cancel('Album metadata deadline expired');
+          }
+          return <ArtistAlbum>[];
+        },
+      ).catchError((_) => <ArtistAlbum>[]);
       if (cancelToken?.isCancelled ?? false) return const [];
       final stronglyRelevantAlbums = <ArtistAlbum>[];
       for (final alb in albums) {
@@ -419,12 +610,23 @@ class SearchRepository {
 
         if (collectionIds.isNotEmpty) {
           try {
-            final trackFutures = collectionIds
-                .map((id) => itunesMetadataService.getAlbumTracks(id));
+            final albumTracksCancelToken = _childCancelToken(cancelToken);
+            final trackFutures =
+                collectionIds.map((id) => itunesMetadataService.getAlbumTracks(
+                      id,
+                      cancelToken: albumTracksCancelToken,
+                    ));
             final trackLists = await Future.wait(trackFutures).timeout(
               const Duration(milliseconds: 1500),
-              onTimeout: () => <List<ItunesSong>>[],
+              onTimeout: () {
+                if (!albumTracksCancelToken.isCancelled) {
+                  albumTracksCancelToken
+                      .cancel('Album track lookup deadline expired');
+                }
+                return <List<ItunesSong>>[];
+              },
             );
+            if (cancelToken?.isCancelled ?? false) return const [];
             for (final tracks in trackLists) {
               for (final song in tracks) {
                 if (targetedArtist != null &&
@@ -482,11 +684,17 @@ class SearchRepository {
               query: clean,
               expectedArtist: targetedArtist,
             ).accepted) {
-          final alreadyRepresented = candidatePool.any(
+          final representedIndex = candidatePool.indexWhere(
             (existing) => SearchDeduplicator.isSameCanonicalSong(yt, existing),
           );
-          if (!alreadyRepresented) {
+          if (representedIndex < 0) {
             candidatePool.add(yt);
+          } else if (_isPlayableYoutubeResult(yt) &&
+              !_isPlayableYoutubeResult(candidatePool[representedIndex])) {
+            candidatePool[representedIndex] = _mergeMissingVideoMetadata(
+              yt,
+              candidatePool[representedIndex],
+            );
           }
         }
       }
@@ -553,12 +761,16 @@ class SearchRepository {
           _enrichRecordingsWithCoverArt(clean, mbRecordings, rankedRecordings);
         }
 
-        return _filterToRealSongs(
+        final rankedResults = _filterToRealSongs(
           rankedRecordings,
           query: clean,
           prominentArtists: artists,
           preferredLanguages: preferredLanguages,
         );
+        if (!(cancelToken?.isCancelled ?? false) && rankedResults.isNotEmpty) {
+          onPartialResults?.call(rankedResults);
+        }
+        return rankedResults;
       }
     }
 
@@ -601,8 +813,12 @@ class SearchRepository {
         preferredLanguages: preferredLanguages,
       );
 
+      if (!(cancelToken?.isCancelled ?? false) && ranked.isNotEmpty) {
+        onPartialResults?.call(ranked);
+      }
+
       if (enrichSynchronously) {
-        return await enrichYouTubeResults(ranked);
+        return await enrichYouTubeResults(ranked, cancelToken: cancelToken);
       }
       return ranked;
     }
@@ -1045,12 +1261,17 @@ class SearchRepository {
 
   /// Asynchronously enriches top YouTube results with studio iTunes metadata and 600x600 artwork.
   Future<List<YouTubeVideo>> enrichYouTubeResults(
-      List<YouTubeVideo> videos) async {
-    if (videos.isEmpty) return videos;
+    List<YouTubeVideo> videos, {
+    CancelToken? cancelToken,
+  }) async {
+    if (videos.isEmpty || (cancelToken?.isCancelled ?? false)) return videos;
     try {
       final topToEnrich = videos.take(15).toList();
-      final enrichedTop =
-          await itunesMetadataService.enrichYouTubeResults(topToEnrich);
+      final enrichedTop = await itunesMetadataService.enrichYouTubeResults(
+        topToEnrich,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled ?? false) return videos;
       return [...enrichedTop, ...videos.skip(15)];
     } catch (_) {
       return videos;
@@ -1075,27 +1296,43 @@ class SearchRepository {
       return cached.data;
     }
 
-    if (_inFlightArtistSearches.containsKey(cacheKey)) {
-      return await _inFlightArtistSearches[cacheKey]!;
+    final existingArtistFuture = _inFlightArtistSearches[cacheKey];
+    final existingArtistToken = _inFlightArtistCancelTokens[cacheKey];
+    if (existingArtistFuture != null &&
+        !(existingArtistToken?.isCancelled ?? false)) {
+      final inFlight = existingArtistFuture;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <ArtistModel>[]),
+      ]);
     }
 
-    final future = _executeSearchArtists(cleanQuery);
-    _inFlightArtistSearches[cacheKey] = future;
-    try {
-      final results = await future;
-      if (results.isNotEmpty) {
-        if (_artistSearchCache.length >= _maxCacheEntries) {
-          _artistSearchCache.remove(_artistSearchCache.keys.first);
-        }
-        _artistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
+    late final Future<List<ArtistModel>> future;
+    future = _executeSearchArtists(cleanQuery, cancelToken).whenComplete(() {
+      if (identical(_inFlightArtistSearches[cacheKey], future)) {
+        _inFlightArtistSearches.remove(cacheKey);
+        _inFlightArtistCancelTokens.remove(cacheKey);
       }
-      return results;
-    } finally {
-      _inFlightArtistSearches.remove(cacheKey);
+    });
+    _inFlightArtistSearches[cacheKey] = future;
+    _inFlightArtistCancelTokens[cacheKey] = cancelToken;
+    final results = await future;
+    if ((cancelToken?.isCancelled ?? false)) return const [];
+    if (results.isNotEmpty) {
+      if (_artistSearchCache.length >= _maxCacheEntries) {
+        _artistSearchCache.remove(_artistSearchCache.keys.first);
+      }
+      _artistSearchCache[cacheKey] = (data: results, ts: DateTime.now());
     }
+    return results;
   }
 
-  Future<List<ArtistModel>> _executeSearchArtists(String cleanQuery) async {
+  Future<List<ArtistModel>> _executeSearchArtists(
+      String cleanQuery, CancelToken? cancelToken) async {
+    if (cancelToken?.isCancelled ?? false) return const [];
+    final mbCancelToken = _childCancelToken(cancelToken);
+    final itunesArtistCancelToken = _childCancelToken(cancelToken);
     final results = await Future.wait([
       artistRepository
           .searchArtists(cleanQuery)
@@ -1105,20 +1342,29 @@ class SearchRepository {
           )
           .catchError((_) => <ArtistModel>[]),
       musicBrainzService
-          .searchArtistsAsArtistModels(cleanQuery)
+          .searchArtistsAsArtistModels(cleanQuery, cancelToken: mbCancelToken)
           .timeout(
-            const Duration(milliseconds: 1500),
-            onTimeout: () => <ArtistModel>[],
-          )
-          .catchError((_) => <ArtistModel>[]),
+        const Duration(milliseconds: 1500),
+        onTimeout: () {
+          if (!mbCancelToken.isCancelled) {
+            mbCancelToken.cancel('MusicBrainz artist deadline expired');
+          }
+          return <ArtistModel>[];
+        },
+      ).catchError((_) => <ArtistModel>[]),
       itunesMetadataService
-          .searchArtists(cleanQuery)
+          .searchArtists(cleanQuery, cancelToken: itunesArtistCancelToken)
           .timeout(
-            const Duration(milliseconds: 2000),
-            onTimeout: () => <ArtistModel>[],
-          )
-          .catchError((_) => <ArtistModel>[]),
+        const Duration(milliseconds: 2000),
+        onTimeout: () {
+          if (!itunesArtistCancelToken.isCancelled) {
+            itunesArtistCancelToken.cancel('iTunes artist deadline expired');
+          }
+          return <ArtistModel>[];
+        },
+      ).catchError((_) => <ArtistModel>[]),
     ]);
+    if (cancelToken?.isCancelled ?? false) return const [];
 
     final deezerCurated = results[0];
     final mbArtists = results[1];
@@ -1131,8 +1377,9 @@ class SearchRepository {
 
     if (!QueryRelevanceEvaluator.isCollectionQuery(cleanQuery)) {
       try {
-        final itunesTop =
-            await itunesMetadataService.searchSongs(cleanQuery, limit: 3);
+        final itunesSongsToken = _childCancelToken(cancelToken);
+        final itunesTop = await itunesMetadataService.searchSongs(cleanQuery,
+            limit: 3, cancelToken: itunesSongsToken);
         for (final song in itunesTop) {
           final itVideo = YouTubeVideo.fromItunesSong(song);
           if (song.artistName.isNotEmpty &&
@@ -1478,36 +1725,51 @@ class SearchRepository {
       return cached.data;
     }
 
-    if (_inFlightAlbumSearches.containsKey(cleanQuery)) {
-      return await _inFlightAlbumSearches[cleanQuery]!;
+    final existingAlbumFuture = _inFlightAlbumSearches[cleanQuery];
+    final existingAlbumToken = _inFlightAlbumCancelTokens[cleanQuery];
+    if (existingAlbumFuture != null &&
+        !(existingAlbumToken?.isCancelled ?? false)) {
+      final inFlight = existingAlbumFuture;
+      if (cancelToken == null) return await inFlight;
+      return await Future.any([
+        inFlight,
+        cancelToken.whenCancel.then((_) => const <ArtistAlbum>[]),
+      ]);
     }
 
-    final future = _executeSearchAlbums(
+    late final Future<List<ArtistAlbum>> future;
+    future = _executeSearchAlbums(
       cleanQuery,
       matchedArtists: matchedArtists,
-    );
-    _inFlightAlbumSearches[cleanQuery] = future;
-    try {
-      final results = await future;
-      if (results.isNotEmpty) {
-        if (_albumSearchCache.length >= _maxCacheEntries) {
-          _albumSearchCache.remove(_albumSearchCache.keys.first);
-        }
-        _albumSearchCache[cleanQuery] = (data: results, ts: DateTime.now());
+      cancelToken: cancelToken,
+    ).whenComplete(() {
+      if (identical(_inFlightAlbumSearches[cleanQuery], future)) {
+        _inFlightAlbumSearches.remove(cleanQuery);
+        _inFlightAlbumCancelTokens.remove(cleanQuery);
       }
-      return results;
-    } finally {
-      _inFlightAlbumSearches.remove(cleanQuery);
+    });
+    _inFlightAlbumSearches[cleanQuery] = future;
+    _inFlightAlbumCancelTokens[cleanQuery] = cancelToken;
+    final results = await future;
+    if (cancelToken?.isCancelled ?? false) return const [];
+    if (results.isNotEmpty) {
+      if (_albumSearchCache.length >= _maxCacheEntries) {
+        _albumSearchCache.remove(_albumSearchCache.keys.first);
+      }
+      _albumSearchCache[cleanQuery] = (data: results, ts: DateTime.now());
     }
+    return results;
   }
 
   Future<List<ArtistAlbum>> _executeSearchAlbums(
     String cleanQuery, {
     List<ArtistModel>? matchedArtists,
+    CancelToken? cancelToken,
   }) async {
     final artists = (matchedArtists != null && matchedArtists.isNotEmpty)
         ? matchedArtists
-        : await searchArtists(cleanQuery);
+        : await searchArtists(cleanQuery, cancelToken: cancelToken);
+    if (cancelToken?.isCancelled ?? false) return const [];
 
     final targetedArtist =
         QueryRelevanceEvaluator.detectTargetedArtist(cleanQuery, artists);
@@ -1528,7 +1790,9 @@ class SearchRepository {
       final itunesAlbums = await itunesMetadataService.searchAlbums(
         coreAlbumQuery.isNotEmpty ? coreAlbumQuery : cleanQuery,
         limit: 6,
+        cancelToken: cancelToken,
       );
+      if (cancelToken?.isCancelled ?? false) return const [];
       for (final alb in itunesAlbums) {
         final eval = QueryRelevanceEvaluator.evaluateAlbumRelevance(
           alb,

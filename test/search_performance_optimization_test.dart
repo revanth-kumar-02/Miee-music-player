@@ -118,19 +118,22 @@ class _StubItunesService implements ItunesMetadataService {
     String query, {
     int limit = 10,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async {
     songSearchCalls++;
     return const [];
   }
 
   @override
-  Future<List<ArtistModel>> searchArtists(String query, {int limit = 5}) async {
+  Future<List<ArtistModel>> searchArtists(String query,
+      {int limit = 5, CancelToken? cancelToken}) async {
     artistSearchCalls++;
     return const [];
   }
 
   @override
-  Future<List<ArtistAlbum>> searchAlbums(String query, {int limit = 5}) async {
+  Future<List<ArtistAlbum>> searchAlbums(String query,
+      {int limit = 5, CancelToken? cancelToken}) async {
     albumSearchCalls++;
     return [
       ArtistAlbum(
@@ -153,12 +156,13 @@ class _StubMusicBrainzService implements MusicBrainzService {
     String query, {
     int limit = 15,
     bool forceRefresh = false,
+    CancelToken? cancelToken,
   }) async =>
       const [];
 
   @override
   Future<List<ArtistModel>> searchArtistsAsArtistModels(String query,
-          {int limit = 5}) async =>
+          {int limit = 5, CancelToken? cancelToken}) async =>
       const [];
 
   @override
