@@ -60,6 +60,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
       _searchRequestId++;
       state = state.copyWith(
         query: '',
+        normalizedQuery: '',
         suggestions: const [],
         liveSuggestions: const [],
         localSongs: const [],
@@ -159,6 +160,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
 
     state = state.copyWith(
       query: query,
+      normalizedQuery: normalized,
       localSongs: instantLocalSongs,
       localAlbums: instantLocalAlbums,
       localArtists: instantLocalArtists,
@@ -222,6 +224,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
     _activeSuggestionCancelToken?.cancel('Superseded by immediate search');
     _activeSuggestionCancelToken = null;
 
+    final originalQuery = query.trim();
     final normalized = normalizeQuery(query);
     if (normalized.isEmpty) {
       _lastNormalizedQuery = '';
@@ -232,11 +235,12 @@ class SearchNotifier extends StateNotifier<SearchState> {
 
     _lastNormalizedQuery = normalized;
     final currentReqId = ++_searchRequestId;
-    SearchDiagnostics().recordInput(query: normalized, reqId: currentReqId);
+    SearchDiagnostics().recordInput(query: originalQuery, reqId: currentReqId);
     SearchDiagnostics().recordDebounceComplete(currentReqId);
 
     state = state.copyWith(
-      query: normalized,
+      query: originalQuery,
+      normalizedQuery: normalized,
       liveSuggestions: const [],
       localSongs: const [],
       localAlbums: const [],
@@ -255,7 +259,7 @@ class SearchNotifier extends StateNotifier<SearchState> {
     );
 
     _runSearch(normalized, currentReqId);
-    addHistory(normalized);
+    addHistory(originalQuery);
   }
 
   Future<void> _runSearch(String query, int reqId) async {

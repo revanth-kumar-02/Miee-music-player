@@ -6,7 +6,17 @@ import '../domain/youtube_model.dart';
 import '../domain/youtube_metadata_cleaner.dart';
 import '../domain/music_result_classifier.dart';
 import '../../../core/audio/youtube_audio_service.dart';
+import '../../../core/network/shared_in_flight.dart';
 import '../../metadata/data/itunes_metadata_service.dart';
+
+class _CachedDiscoveryEntry {
+  final List<YouTubeVideo> videos;
+  final DateTime timestamp;
+
+  const _CachedDiscoveryEntry(this.videos, this.timestamp);
+
+  bool isExpired(DateTime now, Duration ttl) => now.difference(timestamp) > ttl;
+}
 
 /// Supported, policy-compliant music discovery source for web and fallback environments.
 ///
@@ -18,11 +28,18 @@ class WebMusicDiscoverySource {
   static final WebMusicDiscoverySource _instance =
       WebMusicDiscoverySource._internal();
   factory WebMusicDiscoverySource() => _instance;
-  WebMusicDiscoverySource._internal() : _dio = _createDio();
+  WebMusicDiscoverySource._internal()
+      : _dio = _createDio(),
+        _now = DateTime.now;
 
   final Dio _dio;
+  final DateTime Function() _now;
 
-  WebMusicDiscoverySource.withDio({Dio? dio}) : _dio = dio ?? _createDio();
+  WebMusicDiscoverySource.withDio({
+    Dio? dio,
+    DateTime Function()? now,
+  })  : _dio = dio ?? _createDio(),
+        _now = now ?? DateTime.now;
 
   static Dio _createDio() => Dio(
         BaseOptions(
@@ -32,11 +49,13 @@ class WebMusicDiscoverySource {
         ),
       );
 
-  /// In-memory cache for discovery searches (bounded to 50 entries)
-  final Map<String, List<YouTubeVideo>> _cache = {};
-  final Map<String, Future<List<YouTubeVideo>>> _inFlight = {};
-  final Map<String, CancelToken?> _inFlightTokens = {};
+  /// In-memory cache for discovery searches (bounded to 50 entries, 10-min TTL)
+  final Map<String, _CachedDiscoveryEntry> _cache = {};
+  final SharedInFlightCoordinator<List<YouTubeVideo>> _searchInFlight =
+      SharedInFlightCoordinator<List<YouTubeVideo>>();
   static const int _maxCacheSize = 50;
+  static const Duration _cacheTtl = Duration(minutes: 10);
+  bool _disposed = false;
 
   /// Cache for resolved audio preview stream URLs (title+artist -> url)
   final Map<String, String> _streamCache = {};
@@ -49,92 +68,104 @@ class WebMusicDiscoverySource {
     Duration retryDelay = const Duration(milliseconds: 250),
     CancelToken? cancelToken,
     Duration timeout = const Duration(seconds: 7),
+    bool forceRefresh = false,
   }) async {
     final cleanQuery = query.trim();
-    if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) return [];
+    if (cleanQuery.isEmpty ||
+        _disposed ||
+        (cancelToken?.isCancelled ?? false)) {
+      return [];
+    }
 
     final cacheKey = cleanQuery.toLowerCase();
-    if (_cache.containsKey(cacheKey)) {
-      debugPrint('[WebMusicDiscovery] Cache hit for "$cleanQuery"');
-      return _cache[cacheKey]!;
-    }
-
-    if (_inFlight.containsKey(cacheKey) &&
-        !(_inFlightTokens[cacheKey]?.isCancelled ?? false)) {
-      final existing = _inFlight[cacheKey]!;
-      if (cancelToken == null) return await existing;
-      return await Future.any<List<YouTubeVideo>>([
-        existing,
-        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
-      ]);
-    }
-
-    final requestToken = CancelToken();
-    if (cancelToken != null) {
-      unawaited(cancelToken.whenCancel.then((reason) {
-        if (!requestToken.isCancelled) requestToken.cancel(reason);
-      }));
-    }
-    final future = () async {
-      try {
-        return await _fetchFromProvider(
-          cleanQuery,
-          limit: limit,
-          cacheKey: cacheKey,
-          cancelToken: requestToken,
-        );
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e) || requestToken.isCancelled) {
-          rethrow;
+    if (!forceRefresh) {
+      final cached = _cache[cacheKey];
+      if (cached != null) {
+        if (!cached.isExpired(_now(), _cacheTtl)) {
+          debugPrint('[WebMusicDiscovery] Cache hit for "$cleanQuery"');
+          return cached.videos;
         }
-        final code = e.response?.statusCode ?? 0;
-        if (code == 400 || code == 403 || code == 404) {
-          rethrow;
-        }
-        debugPrint(
-            '[WebMusicDiscovery] First attempt failed ($e), backing off ${retryDelay.inMilliseconds}ms before retry...');
-        if (retryDelay > Duration.zero) {
-          await Future<void>.delayed(retryDelay);
-        }
-        if (requestToken.isCancelled) return const <YouTubeVideo>[];
-        return await _fetchFromProvider(
-          cleanQuery,
-          limit: limit,
-          cacheKey: cacheKey,
-          cancelToken: requestToken,
-        );
-      } catch (e) {
-        if (requestToken.isCancelled) return const <YouTubeVideo>[];
-        debugPrint(
-            '[WebMusicDiscovery] First attempt failed ($e), backing off ${retryDelay.inMilliseconds}ms before retry...');
-        if (retryDelay > Duration.zero) {
-          await Future<void>.delayed(retryDelay);
-        }
-        if (requestToken.isCancelled) return const <YouTubeVideo>[];
-        return await _fetchFromProvider(
-          cleanQuery,
-          limit: limit,
-          cacheKey: cacheKey,
-          cancelToken: requestToken,
-        );
+        _cache.remove(cacheKey);
       }
-    }();
+    }
 
-    _inFlight[cacheKey] = future;
-    _inFlightTokens[cacheKey] = requestToken;
+    return _searchInFlight.run(
+      key: cacheKey,
+      forceRefresh: forceRefresh,
+      cancelToken: cancelToken,
+      timeout: timeout,
+      onCancel: () {
+        if (_disposed || (cancelToken?.isCancelled ?? false)) {
+          return const <YouTubeVideo>[];
+        }
+        throw TimeoutException('Discovery search timed out after $timeout');
+      },
+      operation: (transportToken) => _executeSearchWithRetry(
+        cleanQuery,
+        limit: limit,
+        cacheKey: cacheKey,
+        retryDelay: retryDelay,
+        transportToken: transportToken,
+      ),
+      onSuccess: (candidateVideos) {
+        if (candidateVideos.isNotEmpty) {
+          if (!_cache.containsKey(cacheKey) && _cache.length >= _maxCacheSize) {
+            _cache.remove(_cache.keys.first);
+          }
+          _cache[cacheKey] = _CachedDiscoveryEntry(candidateVideos, _now());
+        }
+      },
+    );
+  }
+
+  Future<List<YouTubeVideo>> _executeSearchWithRetry(
+    String cleanQuery, {
+    required int limit,
+    required String cacheKey,
+    required Duration retryDelay,
+    required CancelToken transportToken,
+  }) async {
     try {
-      return await future.timeout(timeout);
-    } catch (e2) {
-      debugPrint('[WebMusicDiscovery] Search failed after bounded retry: $e2');
-      rethrow;
-    } finally {
-      if (!requestToken.isCancelled) {
-        requestToken.cancel('Discovery search finished or timed out');
+      return await _fetchFromProvider(
+        cleanQuery,
+        limit: limit,
+        cacheKey: cacheKey,
+        cancelToken: transportToken,
+      );
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e) || transportToken.isCancelled) {
+        rethrow;
       }
-      if (identical(_inFlight[cacheKey], future)) {
-        _inFlight.remove(cacheKey);
-        _inFlightTokens.remove(cacheKey);
+      final code = e.response?.statusCode ?? 0;
+      if (code == 400 || code == 403 || code == 404) {
+        rethrow;
       }
+      debugPrint(
+          '[WebMusicDiscovery] First attempt failed ($e), backing off ${retryDelay.inMilliseconds}ms before retry...');
+      if (retryDelay > Duration.zero) {
+        await Future<void>.delayed(retryDelay);
+      }
+      if (transportToken.isCancelled) return const <YouTubeVideo>[];
+      return await _fetchFromProvider(
+        cleanQuery,
+        limit: limit,
+        cacheKey: cacheKey,
+        cancelToken: transportToken,
+      );
+    } catch (e) {
+      if (transportToken.isCancelled) return const <YouTubeVideo>[];
+      debugPrint(
+          '[WebMusicDiscovery] First attempt failed ($e), backing off ${retryDelay.inMilliseconds}ms before retry...');
+      if (retryDelay > Duration.zero) {
+        await Future<void>.delayed(retryDelay);
+      }
+      if (transportToken.isCancelled) return const <YouTubeVideo>[];
+      return await _fetchFromProvider(
+        cleanQuery,
+        limit: limit,
+        cacheKey: cacheKey,
+        cancelToken: transportToken,
+      );
     }
   }
 
@@ -329,13 +360,7 @@ class WebMusicDiscoverySource {
         );
       }
 
-      if (candidateVideos.isNotEmpty) {
-        if (cancelToken?.isCancelled ?? false) return const [];
-        if (_cache.length >= _maxCacheSize) {
-          _cache.remove(_cache.keys.first);
-        }
-        _cache[cacheKey] = candidateVideos;
-      }
+      if (cancelToken?.isCancelled ?? false) return const [];
 
       debugPrint(
           '[WebMusicDiscovery] Discovered ${candidateVideos.length} genuine songs for "$cleanQuery"');
@@ -378,4 +403,17 @@ class WebMusicDiscoverySource {
 
   String _streamKey(String title, String artist) =>
       '${title.trim().toLowerCase()}|${artist.trim().toLowerCase()}';
+
+  void clearCache() {
+    _cache.clear();
+    _streamCache.clear();
+    _searchInFlight.invalidateAll(cancelTransports: false);
+  }
+
+  void dispose() {
+    _disposed = true;
+    _searchInFlight.dispose();
+    clearCache();
+    _dio.close(force: true);
+  }
 }

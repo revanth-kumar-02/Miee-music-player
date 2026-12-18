@@ -9,8 +9,11 @@ export 'music_suggestion.dart';
 
 /// Immutable typed container representing the unified search page state.
 class SearchState {
-  /// The active text search query.
+  /// The active text search query (user's original input).
   final String query;
+
+  /// Whitespace-normalized query used for internal matching/caching.
+  final String normalizedQuery;
 
   /// The active category filter tab: 'All', 'Songs', 'Artists', 'Albums', or 'Playlists'.
   final String activeFilter;
@@ -68,6 +71,7 @@ class SearchState {
 
   const SearchState({
     this.query = '',
+    this.normalizedQuery = '',
     this.activeFilter = 'All',
     this.suggestions = const [],
     this.liveSuggestions = const [],
@@ -90,6 +94,7 @@ class SearchState {
 
   SearchState copyWith({
     String? query,
+    String? normalizedQuery,
     String? activeFilter,
     List<String>? suggestions,
     List<MusicSuggestion>? liveSuggestions,
@@ -111,6 +116,7 @@ class SearchState {
   }) {
     return SearchState(
       query: query ?? this.query,
+      normalizedQuery: normalizedQuery ?? this.normalizedQuery,
       activeFilter: activeFilter ?? this.activeFilter,
       suggestions: suggestions ?? this.suggestions,
       liveSuggestions: liveSuggestions ?? this.liveSuggestions,
@@ -134,7 +140,10 @@ class SearchState {
 
   /// Combined loading state indicator.
   bool get isLoading =>
-      isLocalLoading || isYouTubeLoading || isArtistsLoading || isPlaylistsLoading;
+      isLocalLoading ||
+      isYouTubeLoading ||
+      isArtistsLoading ||
+      isPlaylistsLoading;
 
   /// Convenience helper checking query presence.
   bool get hasQuery => query.trim().isNotEmpty;

@@ -169,7 +169,11 @@ class SharedInFlightCoordinator<T> {
       unawaited(cancelToken.whenCancel.then((_) {
         unsubscribe();
         if (!cancelRace.isCompleted) {
-          cancelRace.complete(onCancel());
+          try {
+            cancelRace.complete(onCancel());
+          } catch (error, st) {
+            cancelRace.completeError(error, st);
+          }
         }
       }));
     }

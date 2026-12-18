@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yte;
 import '../../../core/network/network_request_coordinator.dart';
+import '../../../core/network/shared_in_flight.dart';
 import '../domain/youtube_model.dart';
 import '../domain/youtube_metadata_cleaner.dart';
 import '../domain/youtube_failures.dart';
@@ -32,9 +33,8 @@ class YouTubeRepository {
 
   /// In-memory search cache (bounded to 50 queries, keyed lowercase)
   final Map<String, List<YouTubeVideo>> _searchCache = {};
-  final Map<String, Future<List<YouTubeVideo>>> _inFlightSearches = {};
-  final Map<String, CancelToken?> _inFlightCancelTokens = {};
-  final Map<String, int> _searchGenerations = {};
+  final SharedInFlightCoordinator<List<YouTubeVideo>> _searchInFlight =
+      SharedInFlightCoordinator<List<YouTubeVideo>>();
   // YoutubeExplode has no transport cancellation handle. Keep unresolved
   // timed-out operations bounded across queries and caller cancellations.
   int _activeExplodeOperations = 0;
@@ -42,9 +42,8 @@ class YouTubeRepository {
   final Map<String, List<ArtistModel>> _artistSearchCache = {};
   final Map<String, List<OnlinePlaylist>> _playlistSearchCache = {};
   final Map<String, List<YouTubeVideo>> _playlistVideosCache = {};
-  final Map<String, Future<List<YouTubeVideo>>> _inFlightPlaylistVideoFetches =
-      {};
-  final Map<String, CancelToken?> _inFlightPlaylistVideoCancelTokens = {};
+  final SharedInFlightCoordinator<List<YouTubeVideo>> _playlistVideosInFlight =
+      SharedInFlightCoordinator<List<YouTubeVideo>>();
   static const int _maxCacheSize = 50;
   int _activePlaylistExplodeOperations = 0;
   static const int _maxActivePlaylistExplodeOperations = 2;
@@ -180,80 +179,38 @@ class YouTubeRepository {
       }
     }
 
-    final currentInFlight = _inFlightSearches[cacheKey];
-    final currentToken = _inFlightCancelTokens[cacheKey];
-    if (!forceFresh &&
-        currentInFlight != null &&
-        !(currentToken?.isCancelled ?? false)) {
-      if (cancelToken == null) return await currentInFlight;
-      return await Future.any<List<YouTubeVideo>>([
-        currentInFlight,
-        cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
-      ]);
-    }
-
-    final stopwatch = Stopwatch()..start();
-    final generation = (_searchGenerations[cacheKey] ?? 0) + 1;
-    _searchGenerations[cacheKey] = generation;
-    final requestToken = CancelToken();
-    if (cancelToken != null) {
-      unawaited(cancelToken.whenCancel.then((reason) {
-        if (!requestToken.isCancelled) requestToken.cancel(reason);
-      }));
-    }
-    final future = NetworkRequestCoordinator.instance.run<List<YouTubeVideo>>(
-      () => _executeSearch(cleanQuery,
+    return _searchInFlight.run(
+      key: cacheKey,
+      forceRefresh: forceFresh,
+      cancelToken: cancelToken,
+      timeout: _searchTimeout,
+      onCancel: () => const <YouTubeVideo>[],
+      operation: (transportToken) =>
+          NetworkRequestCoordinator.instance.run<List<YouTubeVideo>>(
+        () => _executeSearch(
+          cleanQuery,
           page: page,
-          cacheKey: cacheKey,
-          cancelToken: requestToken,
-          deadline: stopwatch,
-          generation: generation),
-      priority: priority,
+          cancelToken: transportToken,
+          deadline: Stopwatch()..start(),
+        ),
+        priority: priority,
+      ),
+      onSuccess: (validResults) {
+        if (validResults.isNotEmpty) {
+          if (_searchCache.length >= _maxCacheSize) {
+            _searchCache.remove(_searchCache.keys.first);
+          }
+          _searchCache[cacheKey] = validResults;
+        }
+      },
     );
-    _inFlightSearches[cacheKey] = future;
-    _inFlightCancelTokens[cacheKey] = requestToken;
-
-    try {
-      final boundedFuture = future.timeout(_searchTimeout, onTimeout: () {
-        if (!requestToken.isCancelled) {
-          requestToken.cancel('YouTube search deadline expired');
-        }
-        throw TimeoutException('YouTube search deadline expired');
-      });
-      final results = cancelToken == null
-          ? await boundedFuture
-          : await Future.any<List<YouTubeVideo>>([
-              boundedFuture,
-              cancelToken.whenCancel.then((_) => const <YouTubeVideo>[]),
-            ]);
-      if (requestToken.isCancelled || stopwatch.elapsed >= _searchTimeout) {
-        return const [];
-      }
-      return results;
-    } on TimeoutException {
-      return const [];
-    } finally {
-      if (!requestToken.isCancelled) {
-        requestToken.cancel('YouTube search finished');
-      }
-      if (identical(_inFlightSearches[cacheKey], future)) {
-        // ignore: unawaited_futures
-        _inFlightSearches.remove(cacheKey);
-        _inFlightCancelTokens.remove(cacheKey);
-        if (_searchGenerations[cacheKey] == generation) {
-          _searchGenerations.remove(cacheKey);
-        }
-      }
-    }
   }
 
   Future<List<YouTubeVideo>> _executeSearch(
     String cleanQuery, {
     required int page,
-    required String cacheKey,
     required CancelToken? cancelToken,
     required Stopwatch deadline,
-    required int generation,
   }) async {
     if (cancelToken?.isCancelled ?? false) return const [];
     List<YouTubeVideo> results = [];
@@ -389,16 +346,6 @@ class YouTubeRepository {
       individualOnly: true,
       traceDiagnostics: true,
     );
-
-    if (validResults.isNotEmpty) {
-      if (_searchCache.length >= _maxCacheSize) {
-        _searchCache.remove(_searchCache.keys.first);
-      }
-      if (!(cancelToken?.isCancelled ?? false) &&
-          _searchGenerations[cacheKey] == generation) {
-        _searchCache[cacheKey] = validResults;
-      }
-    }
 
     return validResults;
   }
@@ -1414,28 +1361,22 @@ class YouTubeRepository {
     final cached = _playlistVideosCache[cleanId];
     if (cached != null) return cached;
 
-    final existing = _inFlightPlaylistVideoFetches[cleanId];
-    final existingToken = _inFlightPlaylistVideoCancelTokens[cleanId];
-    if (existing != null && !(existingToken?.isCancelled ?? false)) {
-      if (cancelToken == null) return await existing;
-      return await Future.any([
-        existing,
-        cancelToken.whenCancel.then<List<YouTubeVideo>>((error) => throw error),
-      ]);
-    }
-
-    final requestToken = _playlistChildToken(cancelToken);
-    late final Future<List<YouTubeVideo>> future;
-    future = _getPlaylistVideosBounded(cleanId, limit, requestToken)
-        .whenComplete(() {
-      if (identical(_inFlightPlaylistVideoFetches[cleanId], future)) {
-        _inFlightPlaylistVideoFetches.remove(cleanId);
-        _inFlightPlaylistVideoCancelTokens.remove(cleanId);
-      }
-    });
-    _inFlightPlaylistVideoFetches[cleanId] = future;
-    _inFlightPlaylistVideoCancelTokens[cleanId] = requestToken;
-    return await future;
+    return _playlistVideosInFlight.run(
+      key: cleanId,
+      cancelToken: cancelToken,
+      timeout: _playlistVideosTimeout,
+      onCancel: () {
+        _throwIfPlaylistCancelled(cancelToken);
+        throw DioException.requestCancelled(
+          requestOptions: RequestOptions(path: 'playlist:$cleanId'),
+          reason: TimeoutException(
+            'Playlist video retrieval exceeded $_playlistVideosTimeout',
+          ),
+        );
+      },
+      operation: (transportToken) =>
+          _getPlaylistVideosBounded(cleanId, limit, transportToken),
+    );
   }
 
   Future<List<YouTubeVideo>> _getPlaylistVideosBounded(
@@ -1664,5 +1605,13 @@ class YouTubeRepository {
     _playlistSearchCache.clear();
     _playlistVideosCache.clear();
     _activeSearchLists.clear();
+    _searchInFlight.invalidateAll(cancelTransports: false);
+    _playlistVideosInFlight.invalidateAll(cancelTransports: false);
+  }
+
+  void dispose() {
+    _searchInFlight.dispose();
+    _playlistVideosInFlight.dispose();
+    clearCache();
   }
 }

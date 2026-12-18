@@ -24,6 +24,30 @@ import '../../metadata/domain/musicbrainz_models.dart';
 import 'playback_source_resolver.dart';
 import 'local_search_service.dart';
 
+enum _SuggestionCacheTier {
+  localOnly,
+  partialOnline,
+  fullOnline,
+}
+
+class _CachedLiveSuggestions {
+  final List<MusicSuggestion> suggestions;
+  final DateTime timestamp;
+  final Duration ttl;
+  final _SuggestionCacheTier tier;
+  final int generation;
+
+  const _CachedLiveSuggestions({
+    required this.suggestions,
+    required this.timestamp,
+    required this.ttl,
+    required this.tier,
+    required this.generation,
+  });
+
+  bool isExpired(DateTime now) => now.difference(timestamp) > ttl;
+}
+
 class _CachedSearchResults {
   final List<YouTubeVideo> results;
   final DateTime timestamp;
@@ -45,8 +69,12 @@ class SearchRepository {
   final ItunesMetadataService itunesMetadataService;
   final MusicBrainzService musicBrainzService;
   final PlaybackSourceResolver playbackSourceResolver;
+  final DateTime Function() _now;
 
   static const Duration _cacheTtl = Duration(minutes: 10);
+  static const Duration _liveOnlineCacheTtl = Duration(minutes: 5);
+  static const Duration _livePartialOnlineCacheTtl = Duration(minutes: 1);
+  static const Duration _liveLocalFallbackCacheTtl = Duration(seconds: 30);
   static const int _maxCacheEntries = 100;
 
   /// In-memory LRU cache for online search results with 10-minute TTL.
@@ -70,6 +98,10 @@ class SearchRepository {
       SharedInFlightCoordinator<List<ArtistAlbum>>();
   final SharedInFlightCoordinator<List<OnlinePlaylist>> _playlistInFlight =
       SharedInFlightCoordinator<List<OnlinePlaylist>>();
+  final SharedInFlightCoordinator<List<MusicSuggestion>>
+      _liveSuggestionsInFlight =
+      SharedInFlightCoordinator<List<MusicSuggestion>>();
+  int _liveSuggestionGeneration = 0;
 
   SearchRepository({
     LocalSearchService? localSearch,
@@ -78,6 +110,7 @@ class SearchRepository {
     ItunesMetadataService? itunesMetadataService,
     MusicBrainzService? musicBrainzService,
     PlaybackSourceResolver? playbackSourceResolver,
+    DateTime Function()? now,
   })  : localSearch = localSearch ?? LocalSearchService(),
         youtubeRepository = youtubeRepository ?? YouTubeRepository(),
         artistRepository = artistRepository ?? DeezerArtistRepository(),
@@ -85,7 +118,8 @@ class SearchRepository {
             itunesMetadataService ?? ItunesMetadataService(),
         musicBrainzService = musicBrainzService ?? MusicBrainzService(),
         playbackSourceResolver =
-            playbackSourceResolver ?? PlaybackSourceResolver();
+            playbackSourceResolver ?? PlaybackSourceResolver(),
+        _now = now ?? DateTime.now;
 
   static String _normalizeWhitespace(String query) =>
       query.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -93,9 +127,13 @@ class SearchRepository {
   static CancelToken _childCancelToken(CancelToken? parent) {
     final child = CancelToken();
     if (parent != null) {
-      unawaited(parent.whenCancel.then((reason) {
-        if (!child.isCancelled) child.cancel(reason);
-      }));
+      if (parent.isCancelled) {
+        child.cancel(parent.cancelError);
+      } else {
+        unawaited(parent.whenCancel.then((reason) {
+          if (!child.isCancelled) child.cancel(reason);
+        }));
+      }
     }
     return child;
   }
@@ -451,14 +489,27 @@ class SearchRepository {
         return <ArtistModel>[];
       },
     ).catchError((_) => <ArtistModel>[]);
-    final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(clean);
     final albumSearchCancelToken = _childCancelToken(cancelToken);
-    Future<List<ArtistAlbum>> loadAlbums() =>
-        itunesMetadataService.searchAlbums(
-          coreAlbumQuery.isNotEmpty ? coreAlbumQuery : clean,
+    Future<List<ArtistAlbum>> loadAlbums() async {
+      final primary = await itunesMetadataService.searchAlbums(
+        clean,
+        limit: 4,
+        cancelToken: albumSearchCancelToken,
+      );
+      if (primary.isNotEmpty || (albumSearchCancelToken.isCancelled)) {
+        return primary;
+      }
+      final coreAlbumQuery = QueryRelevanceEvaluator.extractCoreEntity(clean);
+      if (coreAlbumQuery.isNotEmpty &&
+          coreAlbumQuery.toLowerCase() != clean.toLowerCase()) {
+        return itunesMetadataService.searchAlbums(
+          coreAlbumQuery,
           limit: 4,
           cancelToken: albumSearchCancelToken,
         );
+      }
+      return primary;
+    }
 
     // Publish independently validated YouTube results as soon as that provider
     // finishes, without waiting for iTunes, MusicBrainz artist lookup, or albums.
@@ -1453,6 +1504,7 @@ class SearchRepository {
         final itunesTop = await itunesMetadataService.searchSongs(cleanQuery,
             limit: 3, cancelToken: itunesSongsToken);
         for (final song in itunesTop) {
+          if (cancelToken?.isCancelled ?? false) break;
           final itVideo = YouTubeVideo.fromItunesSong(song);
           if (song.artistName.isNotEmpty &&
               MusicResultClassifier.isValidMusicTrack(itVideo,
@@ -1787,22 +1839,23 @@ class SearchRepository {
     List<ArtistModel>? matchedArtists,
     CancelToken? cancelToken,
   }) async {
-    final cleanQuery = _normalizeWhitespace(query).toLowerCase();
-    if (cleanQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
+    final normalizedQuery = _normalizeWhitespace(query);
+    final cacheKey = normalizedQuery.toLowerCase();
+    if (normalizedQuery.isEmpty || (cancelToken?.isCancelled ?? false)) {
       return const [];
     }
 
-    final cached = _albumSearchCache[cleanQuery];
+    final cached = _albumSearchCache[cacheKey];
     if (cached != null && DateTime.now().difference(cached.ts) <= _cacheTtl) {
       return cached.data;
     }
 
     return _albumInFlight.run(
-      key: cleanQuery,
+      key: cacheKey,
       cancelToken: cancelToken,
       onCancel: () => const <ArtistAlbum>[],
       operation: (transportToken) => _executeSearchAlbums(
-        cleanQuery,
+        normalizedQuery,
         matchedArtists: matchedArtists,
         cancelToken: transportToken,
       ),
@@ -1811,7 +1864,7 @@ class SearchRepository {
           if (_albumSearchCache.length >= _maxCacheEntries) {
             _albumSearchCache.remove(_albumSearchCache.keys.first);
           }
-          _albumSearchCache[cleanQuery] = (data: results, ts: DateTime.now());
+          _albumSearchCache[cacheKey] = (data: results, ts: DateTime.now());
         }
       },
     );
@@ -1841,13 +1894,23 @@ class SearchRepository {
     // 1. Direct Apple iTunes Album Search for verified studio releases,
     // strictly filtered for category-aware album relevance.
     try {
-      final coreAlbumQuery =
-          QueryRelevanceEvaluator.extractCoreEntity(cleanQuery);
-      final itunesAlbums = await itunesMetadataService.searchAlbums(
-        coreAlbumQuery.isNotEmpty ? coreAlbumQuery : cleanQuery,
+      var itunesAlbums = await itunesMetadataService.searchAlbums(
+        cleanQuery,
         limit: 6,
         cancelToken: cancelToken,
       );
+      if (itunesAlbums.isEmpty && !(cancelToken?.isCancelled ?? false)) {
+        final coreAlbumQuery =
+            QueryRelevanceEvaluator.extractCoreEntity(cleanQuery);
+        if (coreAlbumQuery.isNotEmpty &&
+            coreAlbumQuery.toLowerCase() != cleanQuery.toLowerCase()) {
+          itunesAlbums = await itunesMetadataService.searchAlbums(
+            coreAlbumQuery,
+            limit: 6,
+            cancelToken: cancelToken,
+          );
+        }
+      }
       if (cancelToken?.isCancelled ?? false) return const [];
       for (final alb in itunesAlbums) {
         final eval = QueryRelevanceEvaluator.evaluateAlbumRelevance(
@@ -1867,6 +1930,7 @@ class SearchRepository {
     // an artist, or when an album passes strict album relevance).
     if (targetedArtist != null) {
       for (final artist in artists.take(2)) {
+        if (cancelToken?.isCancelled ?? false) break;
         try {
           final deezerId = (int.tryParse(artist.id) != null)
               ? artist.id
@@ -1959,9 +2023,26 @@ class SearchRepository {
     return results;
   }
 
-  /// In-memory cache for live music suggestions (query -> suggestions).
-  final Map<String, List<MusicSuggestion>> _liveSuggestionsCache = {};
+  /// In-memory cache for live music suggestions (cacheKey -> timestamped entry).
+  final Map<String, _CachedLiveSuggestions> _liveSuggestionsCache = {};
   static const int _maxLiveCache = 50;
+
+  static String _buildLiveSuggestionsCacheKey(
+    String cleanQuery, {
+    required List<MediaSong> localSongs,
+    required List<MediaArtist> localArtists,
+    required List<MediaAlbum> localAlbums,
+    required List<MediaPlaylist> localPlaylists,
+  }) {
+    final base = cleanQuery.toLowerCase();
+    if (localSongs.isEmpty &&
+        localArtists.isEmpty &&
+        localAlbums.isEmpty &&
+        localPlaylists.isEmpty) {
+      return base;
+    }
+    return '$base::l=${localSongs.length}:${localArtists.length}:${localAlbums.length}:${localPlaylists.length}';
+  }
 
   /// Fetches Spotify-inspired music entity live suggestions (Artists, Songs, Albums, Playlists).
   Future<List<MusicSuggestion>> getLiveMusicSuggestions({
@@ -1977,10 +2058,51 @@ class SearchRepository {
       return const [];
     }
 
-    final cacheKey = cleanQuery.toLowerCase();
-    if (_liveSuggestionsCache.containsKey(cacheKey)) {
-      return _liveSuggestionsCache[cacheKey]!;
+    final cacheKey = _buildLiveSuggestionsCacheKey(
+      cleanQuery,
+      localSongs: localSongs,
+      localArtists: localArtists,
+      localAlbums: localAlbums,
+      localPlaylists: localPlaylists,
+    );
+    final now = _now();
+    final cached = _liveSuggestionsCache[cacheKey];
+    if (cached != null) {
+      if (!cached.isExpired(now)) {
+        return cached.suggestions;
+      }
+      _liveSuggestionsCache.remove(cacheKey);
     }
+
+    final requestGeneration = ++_liveSuggestionGeneration;
+    return _liveSuggestionsInFlight.run(
+      key: cacheKey,
+      cancelToken: cancelToken,
+      onCancel: () => const <MusicSuggestion>[],
+      operation: (transportToken) => _executeLiveMusicSuggestions(
+        cleanQuery: cleanQuery,
+        cacheKey: cacheKey,
+        requestGeneration: requestGeneration,
+        localSongs: localSongs,
+        localArtists: localArtists,
+        localAlbums: localAlbums,
+        localPlaylists: localPlaylists,
+        cancelToken: transportToken,
+      ),
+    );
+  }
+
+  Future<List<MusicSuggestion>> _executeLiveMusicSuggestions({
+    required String cleanQuery,
+    required String cacheKey,
+    required int requestGeneration,
+    required List<MediaSong> localSongs,
+    required List<MediaArtist> localArtists,
+    required List<MediaAlbum> localAlbums,
+    required List<MediaPlaylist> localPlaylists,
+    required CancelToken cancelToken,
+  }) async {
+    if (cancelToken.isCancelled) return const [];
 
     final lowerQuery = cleanQuery.toLowerCase();
     final normQuery = lowerQuery.replaceAll(RegExp(r'[^a-z0-9]'), '');
@@ -2052,50 +2174,96 @@ class SearchRepository {
       }
     }
 
-    // 2. Fetch Online Candidates in Parallel (fast search with timeouts)
+    // 2. Fetch Online Candidates in Parallel (fast search with timeouts & isolated child tokens)
     List<ArtistModel> onlineArtists = const [];
     List<YouTubeVideo> onlineVideos = const [];
     List<OnlinePlaylist> onlinePlaylists = const [];
 
+    bool artistsFailed = false;
+    bool videosFailed = false;
+    bool playlistsFailed = false;
+    bool albumsFailed = false;
+
+    final artistsToken = _childCancelToken(cancelToken);
+    final videosToken = _childCancelToken(cancelToken);
+    final playlistsToken = _childCancelToken(cancelToken);
+
     try {
       final results = await Future.wait([
-        searchArtists(cleanQuery, cancelToken: cancelToken)
-            .timeout(
-              const Duration(milliseconds: 2500),
-              onTimeout: () => <ArtistModel>[],
-            )
-            .catchError((_) => <ArtistModel>[]),
-        youtubeRepository
-            .search(cleanQuery, cancelToken: cancelToken)
-            .timeout(
-              const Duration(milliseconds: 3000),
-              onTimeout: () => <YouTubeVideo>[],
-            )
-            .catchError((_) => <YouTubeVideo>[]),
-        searchPlaylists(cleanQuery, cancelToken: cancelToken)
-            .timeout(
-              const Duration(milliseconds: 2000),
-              onTimeout: () => <OnlinePlaylist>[],
-            )
-            .catchError((_) => <OnlinePlaylist>[]),
+        searchArtists(cleanQuery, cancelToken: artistsToken).timeout(
+          const Duration(milliseconds: 2500),
+          onTimeout: () {
+            if (!artistsToken.isCancelled) {
+              artistsToken.cancel('Suggestion artists timeout');
+            }
+            artistsFailed = true;
+            return <ArtistModel>[];
+          },
+        ).catchError((_) {
+          artistsFailed = true;
+          return <ArtistModel>[];
+        }),
+        youtubeRepository.search(cleanQuery, cancelToken: videosToken).timeout(
+          const Duration(milliseconds: 3000),
+          onTimeout: () {
+            if (!videosToken.isCancelled) {
+              videosToken.cancel('Suggestion YouTube timeout');
+            }
+            videosFailed = true;
+            return <YouTubeVideo>[];
+          },
+        ).catchError((_) {
+          videosFailed = true;
+          return <YouTubeVideo>[];
+        }),
+        searchPlaylists(cleanQuery, cancelToken: playlistsToken).timeout(
+          const Duration(milliseconds: 2000),
+          onTimeout: () {
+            if (!playlistsToken.isCancelled) {
+              playlistsToken.cancel('Suggestion playlists timeout');
+            }
+            playlistsFailed = true;
+            return <OnlinePlaylist>[];
+          },
+        ).catchError((_) {
+          playlistsFailed = true;
+          return <OnlinePlaylist>[];
+        }),
       ]);
 
       onlineArtists = results[0] as List<ArtistModel>;
       onlineVideos = results[1] as List<YouTubeVideo>;
       onlinePlaylists = results[2] as List<OnlinePlaylist>;
-    } catch (_) {}
+    } catch (_) {
+      artistsFailed = true;
+      videosFailed = true;
+      playlistsFailed = true;
+    }
+
+    if (cancelToken.isCancelled) return const [];
 
     // Fetch albums for top artist if available and artist matches
     List<ArtistAlbum> onlineAlbums = const [];
-    if (onlineArtists.isNotEmpty && !(cancelToken?.isCancelled ?? false)) {
+    if (onlineArtists.isNotEmpty && !cancelToken.isCancelled) {
+      final albumsToken = _childCancelToken(cancelToken);
       try {
         onlineAlbums = await searchAlbums(
           cleanQuery,
           matchedArtists: onlineArtists.take(1).toList(),
-          cancelToken: cancelToken,
-        ).timeout(const Duration(milliseconds: 1500),
-            onTimeout: () => <ArtistAlbum>[]);
-      } catch (_) {}
+          cancelToken: albumsToken,
+        ).timeout(
+          const Duration(milliseconds: 1500),
+          onTimeout: () {
+            if (!albumsToken.isCancelled) {
+              albumsToken.cancel('Suggestion albums timeout');
+            }
+            albumsFailed = true;
+            return <ArtistAlbum>[];
+          },
+        );
+      } catch (_) {
+        albumsFailed = true;
+      }
     }
 
     // 3. Determine Query Intent & Map Online Candidates
@@ -2141,7 +2309,7 @@ class SearchRepository {
             DeezerArtistRepository.findCuratedByName(topArtist.name) != null);
     final targetedArtist = isArtistQuery ? topArtist.name : null;
 
-    if (cancelToken?.isCancelled ?? false) return const [];
+    if (cancelToken.isCancelled) return const [];
 
     final onlineArtistSuggestions = <MusicSuggestion>[];
     if (topArtist != null) {
@@ -2312,13 +2480,59 @@ class SearchRepository {
       entity: cleanQuery,
     ));
 
-    if (cancelToken?.isCancelled ?? false) return const [];
+    if (cancelToken.isCancelled) return const [];
 
-    // Cache the result
-    if (_liveSuggestionsCache.length >= _maxLiveCache) {
-      _liveSuggestionsCache.remove(_liveSuggestionsCache.keys.first);
+    final entitySuggestions =
+        capped.where((s) => s.type != SuggestionType.searchQuery).toList();
+    final hasOnlineEntities = entitySuggestions.any((s) => s.isOnline);
+    final hasLocalEntities = entitySuggestions.any((s) => !s.isOnline);
+    final anyOnlineFailed =
+        artistsFailed || videosFailed || playlistsFailed || albumsFailed;
+
+    // Cache eligibility:
+    // - Cancelled operations: never cache (checked above + SharedInFlightCoordinator).
+    // - Empty results (0 music entities): do not cache.
+    // - Transient failure with no online entities: do not cache degraded fallback.
+    // - Local-only fallback with no provider failure: short-lived TTL.
+    // - Partial online results (some provider failed): partial TTL.
+    // - Full online / mixed online+local results: normal TTL.
+    Duration? cacheTtl;
+    _SuggestionCacheTier? tier;
+    if (entitySuggestions.isNotEmpty) {
+      if (hasOnlineEntities) {
+        tier = anyOnlineFailed
+            ? _SuggestionCacheTier.partialOnline
+            : _SuggestionCacheTier.fullOnline;
+        cacheTtl =
+            anyOnlineFailed ? _livePartialOnlineCacheTtl : _liveOnlineCacheTtl;
+      } else if (hasLocalEntities && !anyOnlineFailed) {
+        tier = _SuggestionCacheTier.localOnly;
+        cacheTtl = _liveLocalFallbackCacheTtl;
+      }
     }
-    _liveSuggestionsCache[cacheKey] = capped;
+
+    if (cacheTtl != null && tier != null) {
+      final now = _now();
+      final existing = _liveSuggestionsCache[cacheKey];
+      final existingValid = existing != null && !existing.isExpired(now);
+      final canWrite = !existingValid ||
+          (tier.index >= existing.tier.index &&
+              requestGeneration >= existing.generation);
+
+      if (canWrite) {
+        if (!_liveSuggestionsCache.containsKey(cacheKey) &&
+            _liveSuggestionsCache.length >= _maxLiveCache) {
+          _liveSuggestionsCache.remove(_liveSuggestionsCache.keys.first);
+        }
+        _liveSuggestionsCache[cacheKey] = _CachedLiveSuggestions(
+          suggestions: List<MusicSuggestion>.unmodifiable(capped),
+          timestamp: now,
+          ttl: cacheTtl,
+          tier: tier,
+          generation: requestGeneration,
+        );
+      }
+    }
 
     return capped;
   }
@@ -2351,6 +2565,7 @@ class SearchRepository {
     _artistInFlight.dispose();
     _albumInFlight.dispose();
     _playlistInFlight.dispose();
+    _liveSuggestionsInFlight.dispose();
     _inFlightPartialCallbacks.clear();
     _inFlightPartialResults.clear();
     _liveSuggestionsCache.clear();
