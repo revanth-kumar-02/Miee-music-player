@@ -65,5 +65,27 @@ void main() {
       );
       expect(MusicResultClassifier.isValidMusicTrack(interview), isFalse);
     });
+
+    test('rejects sports auction and discussion clips while keeping anthems', () {
+      const discussion = YouTubeVideo(
+        id: 'ipl00000001',
+        title: 'IPL 2027 CSK auction discussion',
+        channelTitle: 'Syed WTF',
+        thumbnailUrl: '',
+        duration: '12:40',
+        viewCount: '45000',
+      );
+      expect(MusicResultClassifier.isValidIndividualSong(discussion), isFalse);
+
+      const anthem = YouTubeVideo(
+        id: 'ipl00000002',
+        title: 'CSK Official Anthem Song',
+        channelTitle: 'Chennai Super Kings',
+        thumbnailUrl: '',
+        duration: '3:15',
+        viewCount: '1200000',
+      );
+      expect(MusicResultClassifier.isValidIndividualSong(anthem), isTrue);
+    });
   });
 }
