@@ -110,9 +110,44 @@ class _ExplodeClientHandle {
   }
 }
 
+/// Classified failure reason for a YouTube stream-resolution attempt.
+enum StreamFailureReason {
+  unplayable,
+  timeout,
+  rateLimited,
+  forbidden,
+  networkError,
+  noAudioStreams,
+  validationFailed,
+  cancelled,
+  unknown,
+}
+
 class _ResolveCancellationToken {
   bool isCancelled = false;
-  void cancel() => isCancelled = true;
+  final List<void Function()> _listeners = [];
+
+  void addListener(void Function() listener) {
+    if (isCancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+
+  void cancel() {
+    if (isCancelled) return;
+    isCancelled = true;
+    final copy = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in copy) {
+      listener();
+    }
+  }
 }
 
 class _CachedStream {
@@ -159,8 +194,11 @@ class YouTubeAudioService {
   final Map<String, _CachedStream> _urlCache = {};
   final Map<String, Future<ResolvedYouTubeStream?>> _inFlight = {};
   final Map<String, _ResolveCancellationToken> _inFlightTokens = {};
+  final Map<String, Set<Object>> _inFlightOwners = {};
+  final Map<String, int> _inFlightUnownedCounts = {};
   final Map<String, YouTubeVideo> _queryCandidateCache = {};
   final Map<String, DateTime> _failedVideoIds = {};
+  final Map<String, StreamFailureReason> _lastFailureReasons = {};
   static const Duration _failedVideoTtl = Duration(minutes: 5);
 
   /// Records [videoIdOrUrl] as recently failed so alternate resolution paths
@@ -170,6 +208,61 @@ class YouTubeAudioService {
     if (videoId == null || videoId.isEmpty) return;
     _failedVideoIds[videoId] = DateTime.now().add(_failedVideoTtl);
     _urlCache.remove(videoId);
+  }
+
+  /// Returns the classified failure reason from the most recent failed
+  /// resolution attempt for [videoIdOrUrl], if any.
+  StreamFailureReason? getLastFailureReason(String videoIdOrUrl) {
+    final videoId = _extractVideoId(videoIdOrUrl);
+    if (videoId == null || videoId.isEmpty) return null;
+    return _lastFailureReasons[videoId];
+  }
+
+  /// Returns true when the last failure for [videoIdOrUrl] indicates a
+  /// non-transient failure where immediately retrying the same video ID is
+  /// unlikely to succeed (e.g. `VideoUnplayableException` or HTTP 403/410).
+  bool isLastFailurePermanent(String videoIdOrUrl) {
+    final reason = getLastFailureReason(videoIdOrUrl);
+    return reason == StreamFailureReason.unplayable ||
+        reason == StreamFailureReason.forbidden;
+  }
+
+  /// Cancels any active in-flight stream resolution for [videoIdOrUrl]
+  /// unconditionally (for direct/unowned callers or teardown).
+  void cancelResolution(String videoIdOrUrl) {
+    final videoId = _extractVideoId(videoIdOrUrl);
+    if (videoId == null || videoId.isEmpty) return;
+    _inFlightOwners.remove(videoId);
+    _inFlightUnownedCounts.remove(videoId);
+    _inFlightTokens.remove(videoId)?.cancel();
+    _inFlight.remove(videoId);
+  }
+
+  /// Releases [owner]'s interest in the in-flight resolution for
+  /// [videoIdOrUrl]. Only cancels the underlying network operation when no
+  /// other owned or unowned subscribers remain active.
+  ///
+  /// Returns `true` if the underlying resolution was cancelled.
+  bool releaseResolution(String videoIdOrUrl, {required Object owner}) {
+    final videoId = _extractVideoId(videoIdOrUrl);
+    if (videoId == null || videoId.isEmpty) return false;
+    final owners = _inFlightOwners[videoId];
+    if (owners == null || !owners.remove(owner)) {
+      return false;
+    }
+    final remainingUnowned = _inFlightUnownedCounts[videoId] ?? 0;
+    if (owners.isNotEmpty || remainingUnowned > 0) {
+      debugPrint(
+          '[YouTubeAudioService] Released owner for $videoId (still active: owners=${owners.length}, unowned=$remainingUnowned)');
+      return false;
+    }
+    _inFlightOwners.remove(videoId);
+    _inFlightUnownedCounts.remove(videoId);
+    _inFlightTokens.remove(videoId)?.cancel();
+    _inFlight.remove(videoId);
+    debugPrint(
+        '[YouTubeAudioService] Cancelled unreferenced in-flight resolution for $videoId');
+    return true;
   }
 
   /// Returns true if [videoIdOrUrl] recently failed stream resolution or playback.
@@ -209,6 +302,9 @@ class YouTubeAudioService {
 
   @visibleForTesting
   int get activeExplodeRefsForTesting => _ytHandle?.activeRefs ?? 0;
+
+  @visibleForTesting
+  int get activeInFlightCountForTesting => _inFlight.length;
 
   @visibleForTesting
   Future<StreamManifest?> Function(
@@ -286,6 +382,7 @@ class YouTubeAudioService {
     bool forceRefresh = false,
     String? title,
     String? artist,
+    Object? owner,
   }) {
     final videoId = _extractVideoId(videoIdOrUrl);
     if (videoId == null || videoId.isEmpty) {
@@ -295,6 +392,8 @@ class YouTubeAudioService {
 
     // A forced refresh supersedes older work so retries cannot reuse its result.
     if (forceRefresh) {
+      _inFlightOwners.remove(videoId);
+      _inFlightUnownedCounts.remove(videoId);
       _inFlightTokens.remove(videoId)?.cancel();
       _inFlight.remove(videoId);
     }
@@ -316,13 +415,22 @@ class YouTubeAudioService {
       _urlCache.remove(videoId);
     }
 
-    // Deduplicate concurrent in-flight resolution calls
+    // Deduplicate concurrent in-flight resolution calls while tracking
+    // active subscriber ownership so releasing one caller never aborts
+    // shared work needed by another caller or prefetcher.
     if (!forceRefresh && _inFlight.containsKey(videoId)) {
+      if (owner != null) {
+        _inFlightOwners.putIfAbsent(videoId, () => <Object>{}).add(owner);
+      } else {
+        _inFlightUnownedCounts[videoId] =
+            (_inFlightUnownedCounts[videoId] ?? 0) + 1;
+      }
       debugPrint('[YouTubeAudioService] In-flight dedup for $videoId');
       return _inFlight[videoId]!;
     }
 
     final cancelToken = _ResolveCancellationToken();
+    _lastFailureReasons.remove(videoId);
     late final Future<ResolvedYouTubeStream?> future;
     future = _resolveStream(
       videoId,
@@ -333,30 +441,44 @@ class YouTubeAudioService {
       overallTimeoutForTesting,
       onTimeout: () {
         cancelToken.cancel();
+        _lastFailureReasons.putIfAbsent(
+            videoId, () => StreamFailureReason.timeout);
         debugPrint(
             '[YouTubeAudioService] Overall stream resolution timed out for $videoId');
         return null;
       },
     ).then((resolved) {
-      if ((resolved == null || resolved.url.isEmpty) && forceRefresh) {
+      final succeeded = resolved != null && resolved.url.isNotEmpty;
+      if (succeeded) {
+        _lastFailureReasons.remove(videoId);
+      } else if (forceRefresh) {
         cancelToken.cancel();
         _recycleExplodeClient();
       }
       PlaybackDiagnostics().recordStreamResolutionEnd(
         videoId,
         fromCache: false,
-        success: resolved != null && resolved.url.isNotEmpty,
+        success: succeeded,
       );
       return resolved;
     }).whenComplete(() {
       if (identical(_inFlight[videoId], future)) {
         _inFlight.remove(videoId);
         _inFlightTokens.remove(videoId);
+        _inFlightOwners.remove(videoId);
+        _inFlightUnownedCounts.remove(videoId);
       }
     });
 
     _inFlight[videoId] = future;
     _inFlightTokens[videoId] = cancelToken;
+    if (owner != null) {
+      _inFlightOwners[videoId] = <Object>{owner};
+      _inFlightUnownedCounts[videoId] = 0;
+    } else {
+      _inFlightOwners[videoId] = <Object>{};
+      _inFlightUnownedCounts[videoId] = 1;
+    }
     return future;
   }
 
@@ -420,9 +542,12 @@ class YouTubeAudioService {
   /// Evicts [videoIdOrUrl] from the URL cache.
   void invalidateCache(String videoIdOrUrl) {
     final videoId = _extractVideoId(videoIdOrUrl);
-    if (videoId != null && _urlCache.containsKey(videoId)) {
-      _urlCache.remove(videoId);
-      debugPrint('[StreamCache] INVALIDATED $videoId');
+    if (videoId != null) {
+      _lastFailureReasons.remove(videoId);
+      if (_urlCache.containsKey(videoId)) {
+        _urlCache.remove(videoId);
+        debugPrint('[StreamCache] INVALIDATED $videoId');
+      }
     }
   }
 
@@ -433,8 +558,11 @@ class YouTubeAudioService {
     }
     _inFlightTokens.clear();
     _inFlight.clear();
+    _inFlightOwners.clear();
+    _inFlightUnownedCounts.clear();
     _queryCandidateCache.clear();
     _failedVideoIds.clear();
+    _lastFailureReasons.clear();
     debugPrint('[StreamCache] Cache cleared');
   }
 
@@ -697,27 +825,89 @@ class YouTubeAudioService {
         .timeout(timeout);
   }
 
+  StreamFailureReason _classifyFailure(Object error) {
+    if (error is VideoUnplayableException ||
+        error is VideoUnavailableException) {
+      return StreamFailureReason.unplayable;
+    }
+    if (error is TimeoutException) {
+      return StreamFailureReason.timeout;
+    }
+    if (error is DioException) {
+      if (error.type == DioExceptionType.cancel) {
+        return StreamFailureReason.cancelled;
+      }
+      final status = error.response?.statusCode;
+      if (status == 429) return StreamFailureReason.rateLimited;
+      if (status == 403 || status == 410) return StreamFailureReason.forbidden;
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        return StreamFailureReason.timeout;
+      }
+      return StreamFailureReason.networkError;
+    }
+    final text = error.toString().toLowerCase();
+    if (text.contains('429') || text.contains('too many requests')) {
+      return StreamFailureReason.rateLimited;
+    }
+    if (text.contains('403') || text.contains('410')) {
+      return StreamFailureReason.forbidden;
+    }
+    if (text.contains('socketexception') ||
+        text.contains('handshakeexception') ||
+        text.contains('network')) {
+      return StreamFailureReason.networkError;
+    }
+    return StreamFailureReason.unknown;
+  }
+
   Future<bool> _validateFallbackStreamUrl(
     String url, {
     required String userAgent,
     required String clientName,
+    Duration? timeout,
+    _ResolveCancellationToken? cancelToken,
+    void Function(StreamFailureReason reason)? onFailure,
   }) async {
-    if (!isUrlValid(url)) return false;
+    if (!isUrlValid(url)) {
+      onFailure?.call(StreamFailureReason.validationFailed);
+      return false;
+    }
     if (fallbackReadabilityValidatorForTesting != null) {
-      return fallbackReadabilityValidatorForTesting!(url, userAgent);
+      final ok = await fallbackReadabilityValidatorForTesting!(url, userAgent);
+      if (!ok) onFailure?.call(StreamFailureReason.validationFailed);
+      return ok;
     }
     if (kIsWeb) return true;
+    final budget = timeout != null && timeout < const Duration(seconds: 5)
+        ? (timeout > Duration.zero ? timeout : const Duration(milliseconds: 1))
+        : const Duration(seconds: 5);
+    final dioCancel = CancelToken();
+    void cancelDio() {
+      if (!dioCancel.isCancelled) {
+        dioCancel.cancel('Stream validation cancelled');
+      }
+    }
+
+    cancelToken?.addListener(cancelDio);
+    final deadlineTimer = Timer(budget, cancelDio);
     final dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 5),
+      connectTimeout: budget,
+      receiveTimeout: budget,
       followRedirects: false,
       validateStatus: (_) => true,
     ));
     try {
       var currentUrl = url;
       for (var hop = 0; hop < 5; hop++) {
+        if (dioCancel.isCancelled) {
+          onFailure?.call(StreamFailureReason.timeout);
+          return false;
+        }
         final res = await dio.get<ResponseBody>(
           currentUrl,
+          cancelToken: dioCancel,
           options: Options(
             responseType: ResponseType.stream,
             headers: {
@@ -741,24 +931,42 @@ class YouTubeAudioService {
           currentUrl = Uri.parse(currentUrl).resolve(location).toString();
           continue;
         }
+        if (status == 429) {
+          debugPrint(
+            '[YouTubeAudioService] Rejected $clientName fallback stream: HTTP $status',
+          );
+          onFailure?.call(StreamFailureReason.rateLimited);
+          return false;
+        }
         if (status == 403 || status == 410 || status < 200 || status >= 400) {
           debugPrint(
             '[YouTubeAudioService] Rejected $clientName fallback stream: HTTP $status',
           );
+          onFailure?.call(
+            (status == 403 || status == 410)
+                ? StreamFailureReason.forbidden
+                : StreamFailureReason.validationFailed,
+          );
           return false;
         }
-        return status == 200 || status == 206;
+        final ok = status == 200 || status == 206;
+        if (!ok) onFailure?.call(StreamFailureReason.validationFailed);
+        return ok;
       }
       debugPrint(
         '[YouTubeAudioService] Rejected $clientName fallback stream: too many redirects',
       );
+      onFailure?.call(StreamFailureReason.validationFailed);
       return false;
     } catch (e) {
       debugPrint(
         '[YouTubeAudioService] $clientName fallback readability check failed: $e',
       );
+      onFailure?.call(_classifyFailure(e));
       return false;
     } finally {
+      deadlineTimer.cancel();
+      cancelToken?.removeListener(cancelDio);
       dio.close();
     }
   }
@@ -799,7 +1007,9 @@ class YouTubeAudioService {
                 ? jsonDecode(res.data as String) as Map<String, dynamic>
                 : Map<String, dynamic>.from(res.data as Map);
             final streamUrl = data['streamUrl'] as String?;
-            if (streamUrl != null && streamUrl.isNotEmpty) {
+            if (streamUrl != null &&
+                streamUrl.isNotEmpty &&
+                isUrlValid(streamUrl)) {
               final ua = inferUserAgentForUrl(streamUrl);
               debugPrint(
                   '[YouTubeAudioService] Resolved stream via web proxy ($baseUrl) for $videoId');
@@ -867,13 +1077,20 @@ class YouTubeAudioService {
         (null, 'DEFAULT_MANIFEST', null, clientTimeoutForTesting),
       ];
 
+      final attemptFailures = <StreamFailureReason>[];
       for (final attempt in fallbackAttempts) {
         final rem = remainingBudget();
         if (rem == null) {
           debugPrint(
               '[YouTubeAudioService] Stopping fallback attempts for $videoId (cancelled or budget exhausted)');
+          if (cancelToken?.isCancelled ?? false) {
+            attemptFailures.add(StreamFailureReason.cancelled);
+          } else {
+            attemptFailures.add(StreamFailureReason.timeout);
+          }
           break;
         }
+        StreamFailureReason? attemptFailure;
         final fallback = await _tryFallbackClient(
           videoId,
           ytClients: attempt.$1,
@@ -882,12 +1099,43 @@ class YouTubeAudioService {
           timeout: clampTimeout(attempt.$4, rem),
           handle: handle,
           cancelToken: cancelToken,
+          onFailure: (reason) => attemptFailure = reason,
         );
-        if (cancelToken?.isCancelled ?? false) break;
-        if (fallback != null) return fallback;
+        if (cancelToken?.isCancelled ?? false) {
+          attemptFailures.add(StreamFailureReason.cancelled);
+          break;
+        }
+        if (fallback != null) {
+          _lastFailureReasons.remove(videoId);
+          return fallback;
+        }
+        if (attemptFailure != null) {
+          attemptFailures.add(attemptFailure!);
+        }
       }
 
-      debugPrint('[YouTubeAudioService] Stream resolution failed for $videoId');
+      if (attemptFailures.isNotEmpty) {
+        // Record unplayable/forbidden only if no client hit a transient
+        // failure (timeout/network/rateLimited), or record unplayable when
+        // every observed failure was unplayable/forbidden.
+        final allPermanent = attemptFailures.every(
+          (r) =>
+              r == StreamFailureReason.unplayable ||
+              r == StreamFailureReason.forbidden,
+        );
+        if (allPermanent ||
+            attemptFailures.contains(StreamFailureReason.unplayable)) {
+          _lastFailureReasons[videoId] =
+              attemptFailures.contains(StreamFailureReason.unplayable)
+                  ? StreamFailureReason.unplayable
+                  : StreamFailureReason.forbidden;
+        } else {
+          _lastFailureReasons[videoId] = attemptFailures.last;
+        }
+      }
+
+      debugPrint(
+          '[YouTubeAudioService] Stream resolution failed for $videoId (reason=${_lastFailureReasons[videoId]?.name ?? "unknown"})');
       return null;
     } finally {
       handle.release();
@@ -902,6 +1150,7 @@ class YouTubeAudioService {
     required _ExplodeClientHandle handle,
     required _ResolveCancellationToken? cancelToken,
     String? explicitUserAgent,
+    void Function(StreamFailureReason reason)? onFailure,
   }) async {
     final attemptDeadline = DateTime.now().add(timeout);
     try {
@@ -910,20 +1159,38 @@ class YouTubeAudioService {
       final manifest =
           await _fetchManifest(videoId, ytClients, timeout, handle: handle);
       final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
-      if (streamUrl == null || streamUrl.isEmpty) return null;
+      if (streamUrl == null || streamUrl.isEmpty) {
+        onFailure?.call(StreamFailureReason.noAudioStreams);
+        return null;
+      }
 
       final ua = explicitUserAgent ?? inferUserAgentForUrl(streamUrl);
       final remaining = attemptDeadline.difference(DateTime.now());
-      if (remaining <= Duration.zero) return null;
+      if (remaining <= Duration.zero) {
+        onFailure?.call(StreamFailureReason.timeout);
+        return null;
+      }
       final readable = await _validateFallbackStreamUrl(
         streamUrl,
         userAgent: ua,
         clientName: clientName,
-      ).timeout(remaining, onTimeout: () => false);
+        timeout: remaining,
+        cancelToken: cancelToken,
+        onFailure: onFailure,
+      ).timeout(remaining, onTimeout: () {
+        onFailure?.call(StreamFailureReason.timeout);
+        return false;
+      });
       if (!readable) return null;
 
-      if (DateTime.now().isAfter(attemptDeadline)) return null;
-      if (cancelToken?.isCancelled ?? false) return null;
+      if (DateTime.now().isAfter(attemptDeadline)) {
+        onFailure?.call(StreamFailureReason.timeout);
+        return null;
+      }
+      if (cancelToken?.isCancelled ?? false) {
+        onFailure?.call(StreamFailureReason.cancelled);
+        return null;
+      }
 
       debugPrint(
           '[YouTubeAudioService] Resolved readable stream via $clientName for $videoId');
@@ -939,8 +1206,10 @@ class YouTubeAudioService {
         clientName: clientName,
       );
     } catch (e) {
+      final reason = _classifyFailure(e);
+      onFailure?.call(reason);
       debugPrint(
-          '[YouTubeAudioService] Client failure videoId=$videoId client=$clientName reason=${e.runtimeType}: $e');
+          '[YouTubeAudioService] Client failure videoId=$videoId client=$clientName reason=${e.runtimeType} (${reason.name}): $e');
       return null;
     }
   }
@@ -969,7 +1238,7 @@ class YouTubeAudioService {
     String userAgent = kYouTubeVisionOsUserAgent,
     String clientName = 'VISIONOS',
   }) {
-    if (_urlCache.length >= _maxCacheSize) {
+    if (!_urlCache.containsKey(videoId) && _urlCache.length >= _maxCacheSize) {
       final oldest = _urlCache.keys.first;
       _urlCache.remove(oldest);
     }

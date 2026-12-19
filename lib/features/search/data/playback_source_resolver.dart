@@ -1189,9 +1189,18 @@ class PlaybackSourceResolver {
     required String cleanArtist,
     String? album,
   }) {
-    final cleanTargetCore = extractCoreTitle(targetTitle);
-    final effectiveTarget =
-        cleanTargetCore.isNotEmpty ? cleanTargetCore : targetTitle;
+    // Mirror candidate pipe-clause stripping so titles containing `|`
+    // (e.g. "Song Title | EPIC EMOTIONAL (Fan-Made)") compare on their
+    // primary song title instead of incurring false mismatch penalties.
+    final primaryTargetTitle = targetTitle.contains('|')
+        ? targetTitle.split('|').first.trim()
+        : targetTitle;
+    final cleanTargetCore = extractCoreTitle(
+      primaryTargetTitle.isNotEmpty ? primaryTargetTitle : targetTitle,
+    );
+    final effectiveTarget = cleanTargetCore.isNotEmpty
+        ? cleanTargetCore
+        : (primaryTargetTitle.isNotEmpty ? primaryTargetTitle : targetTitle);
 
     final normCleanTarget = _normalizeForComparison(targetTitle);
     final normCoreTarget = _normalizeForComparison(effectiveTarget);

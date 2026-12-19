@@ -207,6 +207,21 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   /// when a user rapidly selects a different song.
   int _activeLoadToken = 0;
 
+  /// Currently owned YouTube stream resolution so superseded track loads
+  /// release (and cancel, if unshared) their obsolete work cleanly.
+  String? _activeResolvingVideoId;
+  Object? _activeResolvingOwner;
+
+  void _releaseActiveResolution({String? unlessVideoId}) {
+    final prevId = _activeResolvingVideoId;
+    final prevOwner = _activeResolvingOwner;
+    if (prevId == null || prevOwner == null) return;
+    if (unlessVideoId != null && prevId == unlessVideoId) return;
+    _activeResolvingVideoId = null;
+    _activeResolvingOwner = null;
+    YouTubeAudioService().releaseResolution(prevId, owner: prevOwner);
+  }
+
   @visibleForTesting
   bool get isSkippingNextForTesting => _isSkippingNext;
 
@@ -1197,6 +1212,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     final token = ++_activeLoadToken;
     _lastHandledCompletionToken = -1;
     final track = _queue[_currentIndex];
+    final nextVideoId = track.isYoutube ? _resolveEffectiveVideoId(track) : null;
+    _releaseActiveResolution(unlessVideoId: nextVideoId);
     _preloader.markPlayingTrack(track);
     _logDiagnosticTransition(
       'LOAD_CURRENT_TRACK',
@@ -1552,12 +1569,25 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         }
         final altId = fallbackCandidate.id;
         excludedIds.add(altId);
-        final altStream = await audioService.getAudioStream(
-          altId,
-          forceRefresh: true,
-          title: track.title,
-          artist: track.artist,
-        );
+        final altOwner = Object();
+        _releaseActiveResolution(unlessVideoId: altId);
+        _activeResolvingVideoId = altId;
+        _activeResolvingOwner = altOwner;
+        ResolvedYouTubeStream? altStream;
+        try {
+          altStream = await audioService.getAudioStream(
+            altId,
+            forceRefresh: true,
+            title: track.title,
+            artist: track.artist,
+            owner: altOwner,
+          );
+        } finally {
+          if (identical(_activeResolvingOwner, altOwner)) {
+            _activeResolvingVideoId = null;
+            _activeResolvingOwner = null;
+          }
+        }
         if (token != _activeLoadToken) return null;
         if (altStream != null &&
             altStream.url.isNotEmpty &&
@@ -1587,12 +1617,26 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       }
     }
 
-    resolved ??= await audioService.getAudioStream(
-      videoId,
-      forceRefresh: audioService.isVideoRecentlyFailed(videoId),
-      title: track.title,
-      artist: track.artist,
-    );
+    if (resolved == null) {
+      final primaryOwner = Object();
+      _releaseActiveResolution(unlessVideoId: videoId);
+      _activeResolvingVideoId = videoId;
+      _activeResolvingOwner = primaryOwner;
+      try {
+        resolved = await audioService.getAudioStream(
+          videoId,
+          forceRefresh: audioService.isVideoRecentlyFailed(videoId),
+          title: track.title,
+          artist: track.artist,
+          owner: primaryOwner,
+        );
+      } finally {
+        if (identical(_activeResolvingOwner, primaryOwner)) {
+          _activeResolvingVideoId = null;
+          _activeResolvingOwner = null;
+        }
+      }
+    }
 
     if (token != _activeLoadToken) {
       debugPrint(
@@ -1603,15 +1647,33 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     if (resolved == null ||
         resolved.url.isEmpty ||
         !audioService.isUrlValid(resolved.url)) {
-      debugPrint(
-          '[AudioHandler] Initial resolution failed for $videoId, retrying fresh (attempt 2/2)');
-      resolved = await audioService.getAudioStream(
-        videoId,
-        forceRefresh: true,
-        title: track.title,
-        artist: track.artist,
-      );
-      if (token != _activeLoadToken) return;
+      if (audioService.isLastFailurePermanent(videoId)) {
+        final reason = audioService.getLastFailureReason(videoId);
+        debugPrint(
+            '[AudioHandler] Skipping same-video retry for $videoId (non-transient failure: ${reason?.name})');
+      } else {
+        debugPrint(
+            '[AudioHandler] Initial resolution failed for $videoId, retrying fresh (attempt 2/2)');
+        final retryOwner = Object();
+        _releaseActiveResolution(unlessVideoId: videoId);
+        _activeResolvingVideoId = videoId;
+        _activeResolvingOwner = retryOwner;
+        try {
+          resolved = await audioService.getAudioStream(
+            videoId,
+            forceRefresh: true,
+            title: track.title,
+            artist: track.artist,
+            owner: retryOwner,
+          );
+        } finally {
+          if (identical(_activeResolvingOwner, retryOwner)) {
+            _activeResolvingVideoId = null;
+            _activeResolvingOwner = null;
+          }
+        }
+        if (token != _activeLoadToken) return;
+      }
     }
 
     // Web fallback: resolve full stream via WebMusicDiscoverySource
@@ -2523,6 +2585,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       // Manual skip pressed while an automatic completion transition is loading:
       // supersede the in-flight completion load and advance immediately.
       _activeLoadToken++;
+      _releaseActiveResolution();
       debugPrint(
           '[Queue] Manual skipToNext superseding in-flight completion transition');
     }
@@ -2800,6 +2863,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> disposeHandler() async {
+    _activeLoadToken++;
+    _releaseActiveResolution();
     _cancelBufferingWatchdog();
     _sleepTimer?.cancel();
     _sleepTicker?.cancel();
