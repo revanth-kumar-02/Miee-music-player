@@ -303,7 +303,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 width: double.infinity,
                 height: heroHeight,
                 child: Image.asset(
-                  'assets/images/auth/login_collage.png',
+                  Theme.of(context).brightness == Brightness.dark
+                      ? 'assets/images/auth/login_collage_dark.png'
+                      : 'assets/images/auth/login_collage.png',
                   width: double.infinity,
                   height: heroHeight,
                   fit: BoxFit.cover,
