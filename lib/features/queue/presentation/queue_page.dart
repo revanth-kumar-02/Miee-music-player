@@ -147,17 +147,17 @@ class QueuePage extends ConsumerWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: AppRadius.radiusSheetTop,
-                  child: Stack(
+                  child: Column(
                     children: [
                       // Main Virtualized Scrollable Queue List
-                      Positioned.fill(
+                      Expanded(
                         child: ReorderableListView.builder(
                           physics: const BouncingScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(
+                          padding: const EdgeInsets.fromLTRB(
                             AppSpacing.marginMobile,
                             0,
                             AppSpacing.marginMobile,
-                            90.0 + bottomInset,
+                            AppSpacing.md,
                           ),
                           buildDefaultDragHandles: false,
                           header: Column(
@@ -383,52 +383,41 @@ class QueuePage extends ConsumerWidget {
                         ),
                       ),
 
-                      // 3. Sticky Clear Queue Button Footer
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          height: 90.0 + bottomInset,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                context.colors.surfaceCard,
-                                context.colors.surfaceCard
-                                    .withOpacity(0.95),
-                                context.colors.surfaceCard
-                                    .withOpacity(0.0),
-                              ],
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                              stops: const [0.0, 0.6, 1.0],
+                      // 3. Dedicated Clear Queue Footer (no overlap with list items)
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: context.colors.surfaceCard,
+                          border: Border(
+                            top: BorderSide(
+                              color: context.colors.borderSubtle,
+                              width: 1.0,
                             ),
                           ),
-                          alignment: Alignment.center,
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              bottom: bottomInset + AppSpacing.md,
+                        ),
+                        padding: EdgeInsets.only(
+                          top: AppSpacing.xs,
+                          bottom: bottomInset + AppSpacing.sm,
+                        ),
+                        alignment: Alignment.center,
+                        child: TextButton(
+                          onPressed: () => controller.clearQueue(),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xl,
+                              vertical: AppSpacing.md,
                             ),
-                            child: TextButton(
-                              onPressed: () => controller.clearQueue(),
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.xl,
-                                  vertical: AppSpacing.md,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(99.0),
-                                ),
-                                foregroundColor: context.colors.textSecondary,
-                              ),
-                              child: Text(
-                                'CLEAR QUEUE',
-                                style: AppTypography.labelMedium.copyWith(
-                                  color: context.colors.textSecondary,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(99.0),
+                            ),
+                            foregroundColor: context.colors.textSecondary,
+                          ),
+                          child: Text(
+                            'CLEAR QUEUE',
+                            style: AppTypography.labelMedium.copyWith(
+                              color: context.colors.textSecondary,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.5,
                             ),
                           ),
                         ),
