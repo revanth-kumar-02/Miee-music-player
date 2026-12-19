@@ -248,7 +248,9 @@ void main() {
                 ? 'ANDROID_SDKLESS'
                 : clients.single == YoutubeApiClient.androidVr
                     ? 'ANDROID_VR'
-                    : 'UNSUPPORTED');
+                    : clients.single == kVisionOsClient
+                        ? 'VISIONOS'
+                        : 'UNSUPPORTED');
         return _fakeManifest(
           vid,
           'https://rr2.googlevideo.com/videoplayback?c=ANDROID',
@@ -261,7 +263,8 @@ void main() {
 
       final resolved = await ytService.getAudioStream('timeoutVid01');
       expect(resolved, isNull);
-      expect(calls, equals(['ANDROID_SDKLESS', 'ANDROID_VR', 'DEFAULT']));
+      expect(calls,
+          equals(['VISIONOS', 'ANDROID_SDKLESS', 'ANDROID_VR', 'DEFAULT']));
       expect(calls, isNot(contains('UNSUPPORTED')));
       expect(ytService.isCached('timeoutVid01'), isFalse);
     });

@@ -828,6 +828,13 @@ class YouTubeAudioService {
   StreamFailureReason _classifyFailure(Object error) {
     if (error is VideoUnplayableException ||
         error is VideoUnavailableException) {
+      // YouTube's bot-challenge response is client-specific (e.g. ANDROID_VR
+      // may reject while VISIONOS succeeds), so treat it as rate-limited
+      // rather than permanently unplayable.
+      final msg = error.toString().toLowerCase();
+      if (msg.contains('not a bot') || msg.contains('sign in to confirm')) {
+        return StreamFailureReason.rateLimited;
+      }
       return StreamFailureReason.unplayable;
     }
     if (error is TimeoutException) {
@@ -1029,7 +1036,7 @@ class YouTubeAudioService {
       }
     }
 
-    final handle = _acquireExplodeHandle();
+    var handle = _acquireExplodeHandle();
     final deadline = DateTime.now().add(overallTimeoutForTesting);
     debugPrint('[YouTubeAudioService] Resolution started videoId=$videoId');
     final isAndroid = (platformOverrideForTesting ?? defaultTargetPlatform) ==
@@ -1044,10 +1051,24 @@ class YouTubeAudioService {
         remaining < desired ? remaining : desired;
 
     try {
-      // Android-compatible sequence first. Each attempt includes stream validation
-      // within the same per-client and overall deadlines.
+      // Prioritize VISIONOS first across platforms because it succeeds with
+      // HTTP 206 audio streams on music videos where ANDROID_SDKLESS hangs
+      // and ANDROID_VR returns client-specific bot-check errors. All existing
+      // Android clients remain as fallbacks inside the unchanged 20s deadline:
+      //   8s (VISIONOS) + 4s (ANDROID_SDKLESS) + 4s (ANDROID_VR) + 4s (DEFAULT) = 20s.
+      // Fast unit-test overrides (< 4s) clamp VISIONOS to clientTimeoutForTesting.
+      final visionOsTimeout =
+          clientTimeoutForTesting >= const Duration(seconds: 4)
+              ? const Duration(seconds: 8)
+              : clientTimeoutForTesting;
       final fallbackAttempts =
           <(List<YoutubeApiClient>?, String, String?, Duration)>[
+        (
+          [kVisionOsClient],
+          'VISIONOS',
+          kYouTubeVisionOsUserAgent,
+          visionOsTimeout
+        ),
         (
           [kAndroidSdklessClient],
           'ANDROID_SDKLESS',
@@ -1060,13 +1081,6 @@ class YouTubeAudioService {
           kYouTubeAndroidUserAgent,
           clientTimeoutForTesting
         ),
-        if (!isAndroid)
-          (
-            [kVisionOsClient],
-            'VISIONOS',
-            kYouTubeVisionOsUserAgent,
-            clientTimeoutForTesting
-          ),
         if (!isAndroid)
           (
             [YoutubeApiClient.ios],
@@ -1111,6 +1125,19 @@ class YouTubeAudioService {
         }
         if (attemptFailure != null) {
           attemptFailures.add(attemptFailure!);
+          // Isolate subsequent client attempts from a timed-out handle so
+          // abandoned manifest requests cannot starve the next client's pool.
+          // (Does not abort already-open sockets on the retired handle; the
+          // retired handle closes once its remaining refs are released.)
+          if (attemptFailure == StreamFailureReason.timeout &&
+              remainingBudget() != null) {
+            final stale = handle;
+            if (identical(_ytHandle, stale)) {
+              _recycleExplodeClient();
+            }
+            handle = _acquireExplodeHandle();
+            stale.release();
+          }
         }
       }
 

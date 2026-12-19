@@ -155,7 +155,8 @@ void main() {
     final resolved = await service.getAudioStream('abc123def45');
     expect(resolved, isNotNull);
     expect(resolved!.url, contains('ok.m4a'));
-    expect(resolved.clientName, 'ANDROID_VR');
+    expect(resolved.clientName, 'ANDROID_SDKLESS');
+    expect(calls, ['VISIONOS', 'ANDROID']);
     expect(service.getLastFailureReason('abc123def45'), isNull);
     expect(service.isCached('abc123def45'), isTrue);
   });
@@ -196,7 +197,8 @@ void main() {
 
     final resolved = await service.getAudioStream('z2FPF7igzy4');
     expect(resolved, isNull);
-    expect(attempt, 3); // ANDROID_SDKLESS -> ANDROID_VR -> DEFAULT_MANIFEST
+    expect(attempt,
+        4); // ANDROID_SDKLESS -> ANDROID_VR -> VISIONOS -> DEFAULT_MANIFEST
     expect(service.getLastFailureReason('z2FPF7igzy4'),
         StreamFailureReason.unplayable);
     expect(service.isLastFailurePermanent('z2FPF7igzy4'), isTrue);
@@ -332,12 +334,84 @@ void main() {
 
     await handler.loadQueue([track], startIndex: 0);
 
-    // 3 Android clients tried ONCE (no redundant attempt 2/2 = 6 calls!)
-    expect(primaryCalls.length, 3);
+    // 4 Android clients tried ONCE (no redundant attempt 2/2 = 8 calls!)
+    expect(primaryCalls.length, 4);
     expect(altCalls.isNotEmpty, isTrue);
     expect(fakePlayer.loadedSources.length, 1);
 
     await handler.stop();
     await fakePlayer.dispose();
+  });
+
+  test('bot-check VideoUnplayableException on ANDROID_VR is classified as rateLimited, not permanent',
+      () async {
+    service.manifestFetcherForTesting = (videoId, ytClients) async {
+      if (ytClients != null && ytClients.contains(YoutubeApiClient.androidVr)) {
+        throw VideoUnplayableException(
+          "Video '$videoId' is unplayable. Reason: Sign in to confirm you’re not a bot",
+        );
+      }
+      throw TimeoutException('Timed out');
+    };
+    service.fallbackReadabilityValidatorForTesting = (_, __) async => true;
+
+    final resolved = await service.getAudioStream('botChk12345');
+    expect(resolved, isNull);
+    expect(service.isLastFailurePermanent('botChk12345'), isFalse);
+  });
+
+  test('Android prioritizes VISIONOS first and succeeds without waiting for Android clients',
+      () async {
+    final calls = <String>[];
+    service.manifestFetcherForTesting = (videoId, ytClients) async {
+      final client = ytClients?.first.payload['context']['client']['clientName']
+              as String? ??
+          'DEFAULT';
+      calls.add(client);
+      if (client == 'VISIONOS') {
+        return _fakeManifest(
+          videoId,
+          'https://example.com/visionos.m4a?c=VISIONOS',
+        );
+      }
+      throw TimeoutException('Timed out');
+    };
+    service.fallbackReadabilityValidatorForTesting = (url, ua) async {
+      return url.contains('visionos.m4a') && ua == kYouTubeVisionOsUserAgent;
+    };
+
+    final resolved = await service.getAudioStream('T5xcnjAG8pE');
+    expect(resolved, isNotNull);
+    expect(resolved!.clientName, 'VISIONOS');
+    expect(resolved.userAgent, kYouTubeVisionOsUserAgent);
+    expect(calls, ['VISIONOS']);
+  });
+
+  test('timed-out client recycles handle so next attempt gets an isolated client',
+      () async {
+    service.dispose();
+    var createdClients = 0;
+    service.explodeClientFactoryForTesting = () {
+      createdClients++;
+      return YoutubeExplode();
+    };
+    var calls = 0;
+    service.manifestFetcherForTesting = (videoId, ytClients) async {
+      calls++;
+      if (calls == 1) {
+        throw TimeoutException('Hung socket');
+      }
+      return _fakeManifest(
+        videoId,
+        'https://example.com/recovered.m4a?c=ANDROID',
+      );
+    };
+    service.fallbackReadabilityValidatorForTesting = (_, __) async => true;
+
+    final resolved = await service.getAudioStream('iso123def45');
+    expect(resolved, isNotNull);
+    expect(resolved!.clientName, 'ANDROID_SDKLESS');
+    // Client 1 timed out -> retired -> Client 2 created for ANDROID_SDKLESS
+    expect(createdClients, 2);
   });
 }
