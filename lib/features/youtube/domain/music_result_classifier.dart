@@ -385,6 +385,29 @@ class MusicResultClassifier {
       }
     }
 
+    // Sports auctions, match discussions, commentary, and talk/debate clips
+    // (e.g. "IPL 2027 CSK auction discussion"). Preserves legitimate sports
+    // anthems/theme songs when explicit music cues are present.
+    final hasStrongMusicCue = RegExp(
+      r'\b(song|songs|anthem|theme|bgm|ost|soundtrack|music video|lyrical|official audio|official video)\b',
+      caseSensitive: false,
+    ).hasMatch(titleLower);
+    final isSportsOrDiscussion = RegExp(
+      r'\b(auction|discussion|match preview|match review|post[- ]match|pre[- ]match|playing xi|fantasy tips|squad analysis|mega auction|mini auction|retention list|trade window|debate|roast)\b',
+      caseSensitive: false,
+    ).hasMatch(titleLower);
+    if (isSportsOrDiscussion &&
+        !hasStrongMusicCue &&
+        !_isOfficialMusicLabel(channelLower) &&
+        !_isLegitimateMusicalSuite(titleLower)) {
+      return makeVerdict(
+        MusicTrackConfidence.rejected,
+        false,
+        'Sports auction, discussion, or non-music commentary content',
+        0,
+      );
+    }
+
     // B. Podcasts, talk shows, interviews, Q&A, and episodic content
     final podcastPatterns = [
       'podcast',
