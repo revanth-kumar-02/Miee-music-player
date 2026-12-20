@@ -4,130 +4,452 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Miee Release Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
   <script src="./release-logic.js"></script>
 </head>
 <body>
-  <main class="shell">
+  <div class="shell">
+    <!-- Header -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <h1>Miee Release Console</h1>
-          <p class="muted">Android APK distribution &amp; update control · <code>app.miee.music</code></p>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M4 12v0M8 8v8M12 5v14M16 9v6M20 12v0" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>Miee Release Console</h1>
+            <span class="pkg-badge mono">app.miee.music</span>
+          </div>
+          <p class="brand-subtitle">Android distribution and update management</p>
         </div>
       </div>
-      <div id="sessionBar" class="session-bar hidden">
-        <span id="adminEmail" class="mono muted"></span>
-        <button id="signOutBtn" class="btn btn-ghost" type="button">Sign out</button>
+
+      <div id="sessionBar" class="session-menu hidden">
+        <button
+          id="accountMenuBtn"
+          class="account-trigger"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+        >
+          <span id="adminAvatar" class="avatar" aria-hidden="true">A</span>
+          <span id="adminEmail" class="account-email"></span>
+          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <div id="accountDropdown" class="dropdown hidden" role="menu">
+          <div class="dropdown-meta">
+            <span class="dropdown-role">Administrator</span>
+            <span id="dropdownEmail" class="dropdown-email mono"></span>
+          </div>
+          <div class="dropdown-sep"></div>
+          <button id="signOutBtn" class="dropdown-item dropdown-danger" type="button" role="menuitem">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            Sign out
+          </button>
+        </div>
       </div>
     </header>
 
-    <section id="configWarning" class="panel banner-warn hidden">
-      <strong>Configuration missing.</strong>
-      Copy <code>admin_dashboard/config.example.js</code> to <code>config.js</code> and set your Supabase project URL and public anon key (never the service-role key).
-    </section>
+    <main>
+      <!-- Missing Config Banner -->
+      <section id="configWarning" class="banner-warn hidden" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4M12 17h.01" />
+        </svg>
+        <div>
+          <strong>Configuration missing.</strong>
+          Copy <code>admin_dashboard/config.example.js</code> to <code>admin_dashboard/config.js</code> and set your Supabase project URL and public anon key (never the service-role key).
+        </div>
+      </section>
 
-    <section id="loginView" class="panel auth-panel hidden">
-      <h2>Admin Sign In</h2>
-      <p class="muted">Sign in with an account listed in <code>public.app_admins</code>. Unauthorized users are rejected server-side by Supabase RLS.</p>
-      <form id="loginForm" class="stack">
-        <label class="field">
-          <span>Email</span>
-          <input id="emailInput" type="email" autocomplete="email" required placeholder="admin@example.com" />
-        </label>
-        <label class="field">
-          <span>Password</span>
-          <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
-        </label>
-        <div id="loginError" class="error hidden" role="alert"></div>
-        <button id="loginBtn" class="btn btn-primary" type="submit">Sign in</button>
-      </form>
-    </section>
-
-    <section id="dashboardView" class="hidden stack-lg">
-      <div class="grid-2">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Active Production Release</h2>
-            <span id="activeBadge" class="badge badge-muted">None</span>
-          </div>
-          <div id="activeReleaseSummary" class="stack-sm">
-            <p class="muted">No active release published yet.</p>
-          </div>
-        </article>
-
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Publish New Release</h2>
-          </div>
-          <form id="releaseForm" class="stack">
-            <div class="row-2">
-              <label class="field">
-                <span>Version name</span>
-                <input id="versionNameInput" type="text" required placeholder="3.1.0" />
-              </label>
-              <label class="field">
-                <span>Version code</span>
-                <input id="versionCodeInput" type="number" min="1" step="1" required placeholder="4" />
-              </label>
+      <!-- Sign In View -->
+      <section id="loginView" class="auth-wrap hidden">
+        <div class="auth-card">
+          <div class="auth-head">
+            <div class="auth-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
             </div>
-            <div class="row-2">
-              <label class="field">
-                <span>Minimum supported build</span>
-                <input id="minSupportedInput" type="number" min="1" step="1" required value="1" />
-              </label>
-              <label class="field">
-                <span>Signed APK file</span>
-                <input id="apkFileInput" type="file" accept=".apk,application/vnd.android.package-archive" required />
-              </label>
-            </div>
+            <h2>Admin sign in</h2>
+            <p class="muted">
+              Sign in with an account authorized in <code>public.app_admins</code>. Access is enforced server-side by Supabase RLS.
+            </p>
+          </div>
+          <form id="loginForm" class="stack-md">
             <label class="field">
-              <span>Release notes (one item per line)</span>
-              <textarea id="releaseNotesInput" rows="4" placeholder="Improved YouTube playback stability&#10;Fixed queue footer overlap&#10;Added dark mode hero artwork"></textarea>
+              <span class="field-label">Email address</span>
+              <input id="emailInput" type="email" autocomplete="email" required placeholder="admin@miee.app" />
             </label>
-            <label class="checkbox-row">
-              <input id="mandatoryInput" type="checkbox" />
-              <span>Mandatory update (users cannot ignore this release)</span>
+            <label class="field">
+              <span class="field-label">Password</span>
+              <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="Enter password" />
             </label>
-            <div id="publishStatus" class="status hidden" role="status"></div>
-            <div id="publishError" class="error hidden" role="alert"></div>
-            <div class="actions">
-              <button id="publishNowBtn" class="btn btn-primary" type="submit">Publish release</button>
-              <button id="saveDraftBtn" class="btn btn-ghost" type="button">Save draft</button>
-            </div>
+            <div id="loginError" class="inline-alert inline-error hidden" role="alert"></div>
+            <button id="loginBtn" class="btn btn-primary btn-full" type="submit">
+              Sign in to console
+            </button>
           </form>
-        </article>
-      </div>
+        </div>
+      </section>
 
-      <article class="panel">
-        <div class="panel-head">
-          <h2>Release History</h2>
-          <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh</button>
+      <!-- Dashboard View -->
+      <section id="dashboardView" class="dashboard hidden">
+        <!-- Overview KPI Strip -->
+        <section class="overview-grid" aria-label="Release overview">
+          <article class="stat-card">
+            <div class="stat-top">
+              <span class="stat-label">Active Production Version</span>
+              <span class="stat-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2 2 7l10 5 10-5-10-5Z" />
+                  <path d="m2 17 10 5 10-5" />
+                  <path d="m2 12 10 5 10-5" />
+                </svg>
+              </span>
+            </div>
+            <div id="statActiveVersion" class="stat-value mono">—</div>
+            <div id="statActiveBuild" class="stat-meta">No active build</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-top">
+              <span class="stat-label">Total Published Releases</span>
+              <span class="stat-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                  <path d="M12 7v5l4 2" />
+                </svg>
+              </span>
+            </div>
+            <div id="statTotalReleases" class="stat-value mono">0</div>
+            <div id="statDraftCount" class="stat-meta">0 drafts saved</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-top">
+              <span class="stat-label">Latest Release Status</span>
+              <span class="stat-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <path d="m9 11 3 3L22 4" />
+                </svg>
+              </span>
+            </div>
+            <div id="statLatestStatus" class="stat-value">None</div>
+            <div id="statLatestMeta" class="stat-meta">Awaiting first upload</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-top">
+              <span class="stat-label">APK Distribution Status</span>
+              <span class="stat-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                </svg>
+              </span>
+            </div>
+            <div id="statDistStatus" class="stat-value">Standby</div>
+            <div id="statDistMeta" class="stat-meta">Bucket: app-releases</div>
+          </article>
+        </section>
+
+        <!-- Main Two-Column Release Management Layout -->
+        <div class="main-grid">
+          <!-- Left: Active Production Release -->
+          <article class="panel active-panel">
+            <div class="panel-head">
+              <div>
+                <h2>Active Production Release</h2>
+                <p class="panel-sub">Currently served to Android clients via Supabase RLS</p>
+              </div>
+              <span id="activeBadge" class="badge badge-neutral">None</span>
+            </div>
+            <div id="activeReleaseSummary">
+              <div class="empty-state">
+                <div class="empty-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
+                  </svg>
+                </div>
+                <h3>No production release published yet.</h3>
+                <p>Upload your signed APK in the release form to publish the first version to Miee listeners.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right: Publish New Release -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Publish New Release</h2>
+                <p class="panel-sub">Upload a signed APK, verify SHA-256, and promote atomically</p>
+              </div>
+            </div>
+
+            <form id="releaseForm" class="release-form" novalidate>
+              <!-- Group 1: Version Information -->
+              <fieldset class="form-group">
+                <legend class="group-title">Version information</legend>
+                <div class="row-3">
+                  <label class="field">
+                    <span class="field-label">Version name</span>
+                    <input id="versionNameInput" type="text" required placeholder="3.1.0" autocomplete="off" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Version code</span>
+                    <input id="versionCodeInput" type="number" min="1" step="1" required placeholder="4" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Min supported</span>
+                    <input id="minSupportedInput" type="number" min="1" step="1" required value="1" />
+                  </label>
+                </div>
+                <p id="versionHint" class="field-hint"></p>
+              </fieldset>
+
+              <!-- Group 2: APK Upload Dropzone -->
+              <fieldset class="form-group">
+                <legend class="group-title">APK upload</legend>
+                <input
+                  id="apkFileInput"
+                  class="sr-only"
+                  type="file"
+                  accept=".apk,application/vnd.android.package-archive"
+                  aria-label="Select signed APK file"
+                />
+                <div
+                  id="dropzone"
+                  class="dropzone"
+                  role="button"
+                  tabindex="0"
+                  aria-describedby="dropzoneHint"
+                >
+                  <div id="dropzoneIdle" class="dropzone-content">
+                    <div class="dropzone-icon" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                    </div>
+                    <p class="dropzone-title">Drop your signed APK here</p>
+                    <p id="dropzoneHint" class="dropzone-sub">
+                      Accepted format: <code>.apk</code> (max 200 MB) ·
+                      <span class="browse-link">Browse files</span>
+                    </p>
+                  </div>
+
+                  <div id="dropzoneSelected" class="file-selected hidden">
+                    <div class="file-selected-left">
+                      <div class="file-badge" aria-hidden="true">APK</div>
+                      <div class="file-meta">
+                        <div id="selectedFileName" class="file-name">app-release.apk</div>
+                        <div id="selectedFileSize" class="file-size mono">0 MB</div>
+                      </div>
+                    </div>
+                    <div class="file-actions">
+                      <button id="replaceFileBtn" class="btn btn-ghost btn-sm" type="button">Replace</button>
+                      <button id="removeFileBtn" class="btn btn-ghost btn-sm btn-icon-only" type="button" aria-label="Remove selected APK">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M18 6 6 18M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div id="uploadProgressWrap" class="progress-wrap hidden" aria-live="polite">
+                  <div class="progress-head">
+                    <span id="uploadProgressLabel">Preparing APK…</span>
+                    <span id="uploadProgressPct" class="mono">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div id="uploadProgressFill" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Group 3: Release Notes -->
+              <fieldset class="form-group">
+                <div class="group-head-row">
+                  <legend class="group-title">Release notes</legend>
+                  <span id="notesMeta" class="mono muted-xs">0 lines · 0 chars</span>
+                </div>
+                <textarea
+                  id="releaseNotesInput"
+                  rows="4"
+                  placeholder="Improved YouTube playback stability&#10;Fixed queue footer overlap&#10;Added dark mode hero artwork"
+                ></textarea>
+                <p class="field-hint">Enter one bullet per line. Displayed inside the in-app update card.</p>
+              </fieldset>
+
+              <!-- Group 4: Update Policy -->
+              <fieldset class="form-group">
+                <legend class="group-title">Update policy</legend>
+                <label class="toggle-card" for="mandatoryInput">
+                  <div class="toggle-copy">
+                    <span class="toggle-title">Mandatory update</span>
+                    <span class="toggle-desc">
+                      Prevents users from ignoring this release. Clients strictly below the minimum supported build see a blocking update screen.
+                    </span>
+                  </div>
+                  <span class="switch">
+                    <input id="mandatoryInput" type="checkbox" role="switch" />
+                    <span class="switch-track" aria-hidden="true">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+
+              <!-- Feedback -->
+              <div id="publishStatus" class="inline-alert inline-info hidden" role="status"></div>
+              <div id="publishError" class="inline-alert inline-error hidden" role="alert"></div>
+
+              <!-- Actions -->
+              <div class="form-actions">
+                <button id="publishNowBtn" class="btn btn-primary" type="submit">
+                  Publish Release
+                </button>
+                <button id="saveDraftBtn" class="btn btn-secondary" type="button">
+                  Save Draft
+                </button>
+              </div>
+            </form>
+          </article>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Version</th>
-                <th>Status</th>
-                <th>Flags</th>
-                <th>Size</th>
-                <th>Published</th>
-                <th>SHA-256</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="historyBody">
-              <tr><td colspan="7" class="muted">Loading releases…</td></tr>
-            </tbody>
-          </table>
+
+        <!-- Release History Data Table -->
+        <article class="panel history-panel">
+          <div class="history-toolbar">
+            <div>
+              <h2>Release History</h2>
+              <p class="panel-sub">All active, draft, and inactive Android releases</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="search-wrap">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  id="searchInput"
+                  class="search-input"
+                  type="search"
+                  placeholder="Search version, hash, notes…"
+                  aria-label="Search releases"
+                />
+              </div>
+              <select id="statusFilter" class="select-input" aria-label="Filter by status">
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+                <option value="inactive">Inactive</option>
+              </select>
+              <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button">
+                <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Version</th>
+                  <th>Status</th>
+                  <th>Update policy</th>
+                  <th>APK size</th>
+                  <th>Published date</th>
+                  <th>SHA-256</th>
+                  <th class="th-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody">
+                <tr>
+                  <td colspan="7" class="table-empty">Loading releases…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="paginationBar" class="pagination-bar hidden">
+            <span id="paginationInfo" class="muted-xs"></span>
+            <div class="pagination-btns">
+              <button id="prevPageBtn" class="btn btn-secondary btn-sm" type="button">Previous</button>
+              <button id="nextPageBtn" class="btn btn-secondary btn-sm" type="button">Next</button>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Confirm action</h3>
+        <button id="confirmCloseBtn" class="btn-close" type="button" aria-label="Close dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="confirmBody" class="modal-body"></div>
+      <div class="modal-actions">
+        <button id="confirmCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmProceedBtn" class="btn btn-primary" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Release Details Dialog -->
+  <div id="detailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h3 id="detailsTitle">Release details</h3>
+          <p id="detailsSubtitle" class="panel-sub mono"></p>
         </div>
-      </article>
-    </section>
-  </main>
+        <button id="detailsCloseBtn" class="btn-close" type="button" aria-label="Close dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="detailsBody" class="modal-body"></div>
+      <div id="detailsActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
   <script src="./app.js"></script>
 </body>
 </html>

@@ -121,19 +121,59 @@ class _MockDownloadAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _InMemoryUpdateRepository extends AppUpdateRepository {
+  int? _dismissedCode;
+  AppRelease? _cached;
+
+  _InMemoryUpdateRepository({super.activeReleaseFetcher, super.updatesDirResolver});
+
+  @override
+  AppRelease? readCachedRelease({Duration? maxAge}) => _cached;
+
+  @override
+  Future<void> cacheRelease(AppRelease release) async {
+    _cached = release;
+  }
+
+  @override
+  Future<void> clearCachedRelease() async {
+    _cached = null;
+  }
+
+  @override
+  int? getDismissedVersionCode() => _dismissedCode;
+
+  @override
+  Future<void> saveDismissedVersionCode(int versionCode) async {
+    _dismissedCode = versionCode;
+  }
+
+  @override
+  Future<void> clearDismissedVersionCode() async {
+    _dismissedCode = null;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
 
   late Directory tempDir;
 
-  setUp(() async {
+  setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('miee_update_test_');
     Hive.init(tempDir.path);
     await Hive.openBox<dynamic>(HiveBoxes.preferences);
   });
 
-  tearDown(() async {
+  Future<void> clearPrefs() async {
+    final box = Hive.box<dynamic>(HiveBoxes.preferences);
+    for (final key in box.keys.toList()) {
+      await box.delete(key);
+    }
+  }
+
+  tearDownAll(() async {
     await Hive.close();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
@@ -141,6 +181,7 @@ void main() {
   });
 
   group('Version detection & validation', () {
+    setUp(() => clearPrefs());
     test('compares integer versionCode only, never versionName strings', () {
       // versionName "10.0.0" would compare < "3.0.0" as strings, must be update by code
       final rel = _release(versionName: '10.0.0', versionCode: 10);
@@ -226,6 +267,7 @@ void main() {
   });
 
   group('Dismissal persistence & mandatory enforcement', () {
+    setUp(() => clearPrefs());
     test('optional update can be ignored, persists across notifier restart, and reappears for newer build', () async {
       var activeRelease = _release(versionCode: 4, versionName: '3.1.0');
       final repo = AppUpdateRepository(
@@ -277,6 +319,7 @@ void main() {
   });
 
   group('APK download, integrity verification & installer launch', () {
+    setUp(() => clearPrefs());
     test('downloads, verifies SHA-256, and launches Android installer', () async {
       final payload = Uint8List.fromList(utf8.encode('FAKE-SIGNED-APK-BYTES'));
       final expectedSha = _sha256(payload);
@@ -395,7 +438,7 @@ void main() {
 
   group('Update card widget', () {
     testWidgets('renders optional update card and hides when Ignore is tapped', (tester) async {
-      final repo = AppUpdateRepository(
+      final repo = _InMemoryUpdateRepository(
         activeReleaseFetcher: () async => _release(
           versionName: '3.1.0',
           versionCode: 4,
@@ -412,9 +455,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      await tester.runAsync(
-        () => container.read(appUpdateProvider.notifier).checkForUpdates(),
-      );
+      await container.read(appUpdateProvider.notifier).checkForUpdates();
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -432,14 +473,14 @@ void main() {
       expect(find.text('Ignore'), findsOneWidget);
 
       await tester.tap(find.text('Ignore'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pumpAndSettle();
 
       expect(find.text('Miee 3.1.0 is ready'), findsNothing);
+      expect(repo.getDismissedVersionCode(), 4);
     });
 
     testWidgets('mandatory blocking gate omits Ignore button', (tester) async {
-      final repo = AppUpdateRepository(
+      final repo = _InMemoryUpdateRepository(
         activeReleaseFetcher: () async => _release(
           versionName: '4.0.0',
           versionCode: 6,
@@ -457,9 +498,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      await tester.runAsync(
-        () => container.read(appUpdateProvider.notifier).checkForUpdates(),
-      );
+      await container.read(appUpdateProvider.notifier).checkForUpdates();
 
       await tester.pumpWidget(
         UncontrolledProviderScope(

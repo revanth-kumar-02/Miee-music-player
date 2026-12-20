@@ -30,7 +30,7 @@ create policy "Admins can view own membership"
 create or replace function public.is_app_admin()
 returns boolean
 language sql
-stable
+stable 
 security definer
 set search_path = public
 as $$
