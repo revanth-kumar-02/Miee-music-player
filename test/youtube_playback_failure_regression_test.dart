@@ -387,7 +387,7 @@ void main() {
     expect(calls, ['VISIONOS']);
   });
 
-  test('timed-out client recycles handle so next attempt gets an isolated client',
+  test('repeated timeouts do not spawn replacement YoutubeExplode clients',
       () async {
     service.dispose();
     var createdClients = 0;
@@ -411,7 +411,58 @@ void main() {
     final resolved = await service.getAudioStream('iso123def45');
     expect(resolved, isNotNull);
     expect(resolved!.clientName, 'ANDROID_SDKLESS');
-    // Client 1 timed out -> retired -> Client 2 created for ANDROID_SDKLESS
-    expect(createdClients, 2);
+    // P0 stabilization: timeouts do NOT blindly recycle clients.
+    expect(createdClients, 1);
+  });
+
+  test('PlaybackSourceResolver matches compound hyphenated OST BGM titles by distinctive segment while rejecting unrelated themes',
+      () {
+    final resolver = PlaybackSourceResolver(
+      youtubeRepository: _StubYouTubeRepository(const []),
+    );
+    const candidates = [
+      YouTubeVideo(
+        id: 'wrongTheme1',
+        title: 'Sit Back n Relax - Theme',
+        channelTitle: 'Sai Abhyankkar',
+        duration: '2:16',
+        thumbnailUrl: '',
+        viewCount: '20K',
+      ),
+      YouTubeVideo(
+        id: 'wrongTheme2',
+        title: 'Judas Kiss - Theme',
+        channelTitle: 'Sai Abhyankkar',
+        duration: '1:21',
+        thumbnailUrl: '',
+        viewCount: '15K',
+      ),
+      YouTubeVideo(
+        id: 'slowedEdit1',
+        title: 'Undercover Unit Theme - ( s l o w e d + r e v e r b )',
+        channelTitle: 'Sangeetham',
+        duration: '1:12',
+        thumbnailUrl: '',
+        viewCount: '5K',
+      ),
+      YouTubeVideo(
+        id: 'exactBgm001',
+        title: 'Undercover Unit Theme',
+        channelTitle: 'Sai Abhyankkar',
+        duration: '1:04',
+        thumbnailUrl: '',
+        viewCount: '100K',
+      ),
+    ];
+
+    final picked = resolver.selectBestCandidate(
+      candidates,
+      title: 'Motion Poster Rap - Undercover Unit Theme',
+      artist: 'Sai Abhyankkar',
+      durationStr: '1:04',
+      album: 'O.M: Operation Mole (Original Motion Picture Soundtrack)',
+    );
+    expect(picked, isNotNull);
+    expect(picked!.id, 'exactBgm001');
   });
 }

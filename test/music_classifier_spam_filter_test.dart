@@ -87,5 +87,34 @@ void main() {
       );
       expect(MusicResultClassifier.isValidIndividualSong(anthem), isTrue);
     });
+
+    test('preserves motion poster rap/theme tracks while rejecting plain promo motion posters',
+        () {
+      const motionPosterTheme = YouTubeVideo(
+        id: 'NpRI7Ag9gbE',
+        title: 'Motion Poster Rap - Undercover Unit Theme',
+        channelTitle: 'Sai Abhyankkar',
+        thumbnailUrl: '',
+        duration: '1:05',
+        viewCount: '500000',
+      );
+      expect(
+        MusicResultClassifier.isValidIndividualSong(motionPosterTheme),
+        isTrue,
+      );
+
+      const plainMotionPoster = YouTubeVideo(
+        id: 'mpPromo0001',
+        title: 'Movie Official Motion Poster',
+        channelTitle: 'Random Film Hub',
+        thumbnailUrl: '',
+        duration: '0:45',
+        viewCount: '12000',
+      );
+      expect(
+        MusicResultClassifier.isValidIndividualSong(plainMotionPoster),
+        isFalse,
+      );
+    });
   });
 }

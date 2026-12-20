@@ -84,12 +84,16 @@ class ResolvedYouTubeStream {
 
 class _ExplodeClientHandle {
   final YoutubeExplode client;
+  final void Function(_ExplodeClientHandle handle)? onClosed;
   int _activeRefs = 0;
   bool _retired = false;
+  bool _closed = false;
 
-  _ExplodeClientHandle(this.client);
+  _ExplodeClientHandle(this.client, {this.onClosed});
 
   int get activeRefs => _activeRefs;
+  bool get isRetired => _retired;
+  bool get isClosed => _closed;
 
   void acquire() {
     _activeRefs++;
@@ -97,20 +101,75 @@ class _ExplodeClientHandle {
 
   void release() {
     if (_activeRefs > 0) _activeRefs--;
-    if (_retired && _activeRefs == 0) {
-      client.close();
-    }
+    _maybeClose();
   }
 
   void retire() {
     _retired = true;
-    if (_activeRefs == 0) {
+    _maybeClose();
+  }
+
+  void _maybeClose() {
+    if (!_closed && _retired && _activeRefs == 0) {
+      _closed = true;
       client.close();
+      onClosed?.call(this);
     }
   }
 }
 
+class _ClientCircuitState {
+  int consecutiveFailures = 0;
+  DateTime? openUntil;
+  bool halfOpenProbeInFlight = false;
+
+  bool canAttempt(DateTime now) {
+    final until = openUntil;
+    if (until == null) return true;
+    if (now.isBefore(until)) return false;
+    // Cooldown expired: allow a single half-open recovery probe.
+    if (halfOpenProbeInFlight) return false;
+    halfOpenProbeInFlight = true;
+    return true;
+  }
+
+  void recordSuccess() {
+    consecutiveFailures = 0;
+    openUntil = null;
+    halfOpenProbeInFlight = false;
+  }
+
+  void recordTransientFailure({
+    required DateTime now,
+    required int failureThreshold,
+    required Duration cooldown,
+  }) {
+    if (halfOpenProbeInFlight) {
+      // Recovery probe failed: immediately re-open for another cooldown.
+      halfOpenProbeInFlight = false;
+      openUntil = now.add(cooldown);
+      return;
+    }
+    consecutiveFailures++;
+    if (consecutiveFailures >= failureThreshold) {
+      openUntil = now.add(cooldown);
+    }
+  }
+
+  void recordNeutralFailure() {
+    // Video-specific failures (e.g. unplayable/no audio) must not open or
+    // permanently disable the client circuit, though they clear any probe flag.
+    halfOpenProbeInFlight = false;
+  }
+}
+
 /// Classified failure reason for a YouTube stream-resolution attempt.
+class _ManifestConcurrencyLimitException implements Exception {
+  const _ManifestConcurrencyLimitException();
+  @override
+  String toString() => 'Manifest concurrency limit reached';
+}
+
 enum StreamFailureReason {
   unplayable,
   timeout,
@@ -227,6 +286,16 @@ class YouTubeAudioService {
         reason == StreamFailureReason.forbidden;
   }
 
+  /// Returns true when immediately retrying the same [videoIdOrUrl] would
+  /// waste budget without helping (permanent video failure OR all supported
+  /// clients already timed out for this video).
+  bool shouldSkipSameVideoRetry(String videoIdOrUrl) {
+    final reason = getLastFailureReason(videoIdOrUrl);
+    return reason == StreamFailureReason.unplayable ||
+        reason == StreamFailureReason.forbidden ||
+        reason == StreamFailureReason.timeout;
+  }
+
   /// Cancels any active in-flight stream resolution for [videoIdOrUrl]
   /// unconditionally (for direct/unowned callers or teardown).
   void cancelResolution(String videoIdOrUrl) {
@@ -286,22 +355,60 @@ class YouTubeAudioService {
     return _failedVideoIds.keys.toSet();
   }
 
-  // ── youtube_explode_dart client ───────────────────────────────────────────
+  // ── youtube_explode_dart client & emergency safeguards ────────────────────
+  static const int _kDefaultMaxActiveManifestOps = 4;
+  static const int _kPrefetchReservedHeadroom = 2;
+  static const int _kMaxRetiredHandles = 2;
+  static const int _kCircuitFailureThreshold = 3;
+  static const Duration _kTimeoutCircuitCooldown = Duration(seconds: 60);
+  static const Duration _kRateLimitCircuitCooldown = Duration(seconds: 120);
+
   _ExplodeClientHandle? _ytHandle;
+  final Set<_ExplodeClientHandle> _retiredHandles = {};
+  final Map<String, _ClientCircuitState> _clientCircuits = {};
+  int _activeManifestOps = 0;
+
+  @visibleForTesting
+  int maxActiveManifestOpsForTesting = _kDefaultMaxActiveManifestOps;
+
+  @visibleForTesting
+  DateTime Function() clockForTesting = DateTime.now;
 
   _ExplodeClientHandle _acquireExplodeHandle() {
     final handle = _ytHandle ??= _ExplodeClientHandle(
       explodeClientFactoryForTesting?.call() ?? YoutubeExplode(),
+      onClosed: _retiredHandles.remove,
     );
     handle.acquire();
     return handle;
   }
+
+  _ClientCircuitState _circuitFor(String clientName) =>
+      _clientCircuits.putIfAbsent(clientName, _ClientCircuitState.new);
 
   @visibleForTesting
   YoutubeExplode Function()? explodeClientFactoryForTesting;
 
   @visibleForTesting
   int get activeExplodeRefsForTesting => _ytHandle?.activeRefs ?? 0;
+
+  @visibleForTesting
+  int get activeManifestOpsForTesting => _activeManifestOps;
+
+  @visibleForTesting
+  int get retiredHandleCountForTesting => _retiredHandles.length;
+
+  @visibleForTesting
+  bool isClientCircuitOpenForTesting(String clientName) {
+    final state = _clientCircuits[clientName];
+    if (state == null || state.openUntil == null) return false;
+    return clockForTesting().isBefore(state.openUntil!);
+  }
+
+  @visibleForTesting
+  void resetCircuitBreakersForTesting() {
+    _clientCircuits.clear();
+  }
 
   @visibleForTesting
   int get activeInFlightCountForTesting => _inFlight.length;
@@ -334,9 +441,12 @@ class YouTubeAudioService {
     fallbackReadabilityValidatorForTesting = null;
     clientTimeoutForTesting = const Duration(seconds: 4);
     overallTimeoutForTesting = const Duration(seconds: 20);
+    maxActiveManifestOpsForTesting = _kDefaultMaxActiveManifestOps;
+    clockForTesting = DateTime.now;
     platformOverrideForTesting = null;
     searchFetcherForTesting = null;
     explodeClientFactoryForTesting = null;
+    _clientCircuits.clear();
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -383,6 +493,8 @@ class YouTubeAudioService {
     String? title,
     String? artist,
     Object? owner,
+    Duration? maxDuration,
+    bool isPrefetch = false,
   }) {
     final videoId = _extractVideoId(videoIdOrUrl);
     if (videoId == null || videoId.isEmpty) {
@@ -429,6 +541,15 @@ class YouTubeAudioService {
       return _inFlight[videoId]!;
     }
 
+    final effectiveTimeout = (maxDuration != null &&
+            maxDuration < overallTimeoutForTesting)
+        ? (maxDuration > Duration.zero ? maxDuration : Duration.zero)
+        : overallTimeoutForTesting;
+    if (effectiveTimeout <= Duration.zero) {
+      _lastFailureReasons[videoId] = StreamFailureReason.timeout;
+      return Future.value(null);
+    }
+
     final cancelToken = _ResolveCancellationToken();
     _lastFailureReasons.remove(videoId);
     late final Future<ResolvedYouTubeStream?> future;
@@ -437,8 +558,10 @@ class YouTubeAudioService {
       title: title,
       artist: artist,
       cancelToken: cancelToken,
+      overallBudget: effectiveTimeout,
+      isPrefetch: isPrefetch,
     ).timeout(
-      overallTimeoutForTesting,
+      effectiveTimeout,
       onTimeout: () {
         cancelToken.cancel();
         _lastFailureReasons.putIfAbsent(
@@ -451,9 +574,14 @@ class YouTubeAudioService {
       final succeeded = resolved != null && resolved.url.isNotEmpty;
       if (succeeded) {
         _lastFailureReasons.remove(videoId);
-      } else if (forceRefresh) {
+      } else if (forceRefresh &&
+          _lastFailureReasons[videoId] != StreamFailureReason.timeout) {
+        // Avoid spawning extra replacement clients during timeout storms;
+        // only recycle after a non-timeout forced refresh failure.
         cancelToken.cancel();
         _recycleExplodeClient();
+      } else if (!succeeded) {
+        cancelToken.cancel();
       }
       PlaybackDiagnostics().recordStreamResolutionEnd(
         videoId,
@@ -512,7 +640,7 @@ class YouTubeAudioService {
     try {
       debugPrint(
           '[StreamCache] Predictive prefetch started for next track: $videoId');
-      await getAudioStreamUrl(videoId);
+      await getAudioStream(videoId, isPrefetch: true);
     } catch (e) {
       debugPrint(
           '[StreamCache] Predictive prefetch error for $videoId (ignored): $e');
@@ -576,9 +704,19 @@ class YouTubeAudioService {
   }
 
   void _recycleExplodeClient() {
-    _ytHandle?.retire();
+    if (_retiredHandles.length >= _kMaxRetiredHandles) {
+      debugPrint(
+          '[YouTubeAudioService] Skipping client recycle (retired handles=${_retiredHandles.length} at cap)');
+      return;
+    }
+    final previous = _ytHandle;
+    if (previous != null) {
+      _retiredHandles.add(previous);
+      previous.retire();
+    }
     _ytHandle = _ExplodeClientHandle(
       explodeClientFactoryForTesting?.call() ?? YoutubeExplode(),
+      onClosed: _retiredHandles.remove,
     );
     debugPrint('[YouTubeAudioService] Recycled YoutubeExplode client');
   }
@@ -816,16 +954,37 @@ class YouTubeAudioService {
     List<YoutubeApiClient>? ytClients,
     Duration timeout, {
     required _ExplodeClientHandle handle,
+    required bool isPrefetch,
   }) async {
-    if (manifestFetcherForTesting != null) {
-      return manifestFetcherForTesting!(videoId, ytClients).timeout(timeout);
+    final limit = isPrefetch
+        ? (maxActiveManifestOpsForTesting - _kPrefetchReservedHeadroom)
+            .clamp(1, maxActiveManifestOpsForTesting)
+        : maxActiveManifestOpsForTesting;
+    if (_activeManifestOps >= limit) {
+      debugPrint(
+          '[YouTubeAudioService] Manifest concurrency cap reached ($_activeManifestOps/$limit, prefetch=$isPrefetch) for $videoId');
+      throw const _ManifestConcurrencyLimitException();
     }
-    return handle.client.videos.streamsClient
-        .getManifest(videoId, ytClients: ytClients)
-        .timeout(timeout);
+
+    _activeManifestOps++;
+    handle.acquire();
+    final Future<StreamManifest?> rawFuture = manifestFetcherForTesting != null
+        ? manifestFetcherForTesting!(videoId, ytClients)
+        : handle.client.videos.streamsClient
+            .getManifest(videoId, ytClients: ytClients);
+    // Track actual unresolved socket lifetime, not just the timeout wrapper.
+    rawFuture.whenComplete(() {
+      if (_activeManifestOps > 0) _activeManifestOps--;
+      handle.release();
+    }).ignore();
+
+    return rawFuture.timeout(timeout);
   }
 
   StreamFailureReason _classifyFailure(Object error) {
+    if (error is _ManifestConcurrencyLimitException) {
+      return StreamFailureReason.rateLimited;
+    }
     if (error is VideoUnplayableException ||
         error is VideoUnavailableException) {
       // YouTube's bot-challenge response is client-specific (e.g. ANDROID_VR
@@ -983,6 +1142,8 @@ class YouTubeAudioService {
     String? title,
     String? artist,
     _ResolveCancellationToken? cancelToken,
+    Duration? overallBudget,
+    bool isPrefetch = false,
   }) async {
     debugPrint(
         '[YouTubeAudioService] Resolving audio stream for $videoId (title: $title)');
@@ -1036,8 +1197,9 @@ class YouTubeAudioService {
       }
     }
 
-    var handle = _acquireExplodeHandle();
-    final deadline = DateTime.now().add(overallTimeoutForTesting);
+    final handle = _acquireExplodeHandle();
+    final effectiveBudget = overallBudget ?? overallTimeoutForTesting;
+    final deadline = DateTime.now().add(effectiveBudget);
     debugPrint('[YouTubeAudioService] Resolution started videoId=$videoId');
     final isAndroid = (platformOverrideForTesting ?? defaultTargetPlatform) ==
         TargetPlatform.android;
@@ -1092,6 +1254,7 @@ class YouTubeAudioService {
       ];
 
       final attemptFailures = <StreamFailureReason>[];
+      var skippedByCircuit = 0;
       for (final attempt in fallbackAttempts) {
         final rem = remainingBudget();
         if (rem == null) {
@@ -1104,47 +1267,61 @@ class YouTubeAudioService {
           }
           break;
         }
+        final clientName = attempt.$2;
+        final circuit = _circuitFor(clientName);
+        if (!circuit.canAttempt(clockForTesting())) {
+          skippedByCircuit++;
+          debugPrint(
+              '[YouTubeAudioService] Skipping $clientName for $videoId (circuit open)');
+          continue;
+        }
         StreamFailureReason? attemptFailure;
         final fallback = await _tryFallbackClient(
           videoId,
           ytClients: attempt.$1,
-          clientName: attempt.$2,
+          clientName: clientName,
           explicitUserAgent: attempt.$3,
           timeout: clampTimeout(attempt.$4, rem),
           handle: handle,
           cancelToken: cancelToken,
+          isPrefetch: isPrefetch,
           onFailure: (reason) => attemptFailure = reason,
         );
         if (cancelToken?.isCancelled ?? false) {
           attemptFailures.add(StreamFailureReason.cancelled);
+          circuit.recordNeutralFailure();
           break;
         }
         if (fallback != null) {
+          circuit.recordSuccess();
           _lastFailureReasons.remove(videoId);
           return fallback;
         }
         if (attemptFailure != null) {
           attemptFailures.add(attemptFailure!);
-          // Isolate subsequent client attempts from a timed-out handle so
-          // abandoned manifest requests cannot starve the next client's pool.
-          // (Does not abort already-open sockets on the retired handle; the
-          // retired handle closes once its remaining refs are released.)
-          if (attemptFailure == StreamFailureReason.timeout &&
-              remainingBudget() != null) {
-            final stale = handle;
-            if (identical(_ytHandle, stale)) {
-              _recycleExplodeClient();
-            }
-            handle = _acquireExplodeHandle();
-            stale.release();
+          if (attemptFailure == StreamFailureReason.timeout) {
+            circuit.recordTransientFailure(
+              now: clockForTesting(),
+              failureThreshold: _kCircuitFailureThreshold,
+              cooldown: _kTimeoutCircuitCooldown,
+            );
+          } else if (attemptFailure == StreamFailureReason.rateLimited) {
+            circuit.recordTransientFailure(
+              now: clockForTesting(),
+              failureThreshold: _kCircuitFailureThreshold,
+              cooldown: _kRateLimitCircuitCooldown,
+            );
+          } else {
+            circuit.recordNeutralFailure();
           }
+        } else {
+          circuit.recordNeutralFailure();
         }
       }
 
-      if (attemptFailures.isNotEmpty) {
-        // Record unplayable/forbidden only if no client hit a transient
-        // failure (timeout/network/rateLimited), or record unplayable when
-        // every observed failure was unplayable/forbidden.
+      if (attemptFailures.isEmpty && skippedByCircuit > 0) {
+        _lastFailureReasons[videoId] = StreamFailureReason.timeout;
+      } else if (attemptFailures.isNotEmpty) {
         final allPermanent = attemptFailures.every(
           (r) =>
               r == StreamFailureReason.unplayable ||
@@ -1162,7 +1339,7 @@ class YouTubeAudioService {
       }
 
       debugPrint(
-          '[YouTubeAudioService] Stream resolution failed for $videoId (reason=${_lastFailureReasons[videoId]?.name ?? "unknown"})');
+          '[YouTubeAudioService] Stream resolution failed for $videoId (reason=${_lastFailureReasons[videoId]?.name ?? "unknown"}, activeOps=$_activeManifestOps)');
       return null;
     } finally {
       handle.release();
@@ -1176,6 +1353,7 @@ class YouTubeAudioService {
     required Duration timeout,
     required _ExplodeClientHandle handle,
     required _ResolveCancellationToken? cancelToken,
+    required bool isPrefetch,
     String? explicitUserAgent,
     void Function(StreamFailureReason reason)? onFailure,
   }) async {
@@ -1183,8 +1361,13 @@ class YouTubeAudioService {
     try {
       debugPrint(
           '[YouTubeAudioService] Client attempt videoId=$videoId client=$clientName');
-      final manifest =
-          await _fetchManifest(videoId, ytClients, timeout, handle: handle);
+      final manifest = await _fetchManifest(
+        videoId,
+        ytClients,
+        timeout,
+        handle: handle,
+        isPrefetch: isPrefetch,
+      );
       final streamUrl = manifest != null ? _selectBestAudioUrl(manifest) : null;
       if (streamUrl == null || streamUrl.isEmpty) {
         onFailure?.call(StreamFailureReason.noAudioStreams);

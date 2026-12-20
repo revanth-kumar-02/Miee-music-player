@@ -686,6 +686,13 @@ class PlaybackSourceResolver {
 
       // 6. Effective Title alone as clean fallback when artist name formatting differs on YouTube
       if (cleanArtist.isNotEmpty) effectiveTitle,
+
+      // 7. Trailing / primary segment of compound hyphenated OST titles
+      // (e.g. "Motion Poster Rap - Undercover Unit Theme" -> "Undercover Unit Theme")
+      ..._buildCompoundTitleFallbackQueries(
+        effectiveTitle: effectiveTitle,
+        primaryArtist: primaryArtist,
+      ),
     ];
 
     final deduped = <String>[];
@@ -697,6 +704,36 @@ class PlaybackSourceResolver {
       }
     }
     return deduped;
+  }
+
+  /// Extracts distinctive clause segments from compound hyphenated titles
+  /// such as `"Motion Poster Rap - Undercover Unit Theme"`.
+  List<String> _extractCompoundTitleSegments(String title) {
+    final parts = title
+        .split(RegExp(r'\s+[-–—]\s+'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length < 2) return const [];
+    return parts.where((p) => _tokenizeTitle(p).length >= 2).toList();
+  }
+
+  List<String> _buildCompoundTitleFallbackQueries({
+    required String effectiveTitle,
+    required String primaryArtist,
+  }) {
+    final segments = _extractCompoundTitleSegments(effectiveTitle);
+    if (segments.isEmpty) return const [];
+    // Prefer the trailing segment first (common OST format: "<Context> - <Theme Name>").
+    final ordered = segments.reversed.toList();
+    final out = <String>[];
+    for (final seg in ordered) {
+      if (primaryArtist.isNotEmpty) {
+        out.add('$primaryArtist $seg');
+      }
+      out.add(seg);
+    }
+    return out;
   }
 
   _ScoredCandidate? _pickBestScoredCandidate({
@@ -1218,6 +1255,26 @@ class PlaybackSourceResolver {
         normCandCoreOfSong == normCoreTarget ||
         normCandCoreOfSong == normCleanTarget) {
       return 80;
+    }
+
+    // 1a. Exact match against a distinctive segment of a compound hyphenated
+    // OST/BGM title (e.g. "Motion Poster Rap - Undercover Unit Theme" matching
+    // an official upload titled "Undercover Unit Theme").
+    final compoundSegments = _extractCompoundTitleSegments(effectiveTarget);
+    if (compoundSegments.isNotEmpty) {
+      final normAlbum = album != null
+          ? _normalizeForComparison(extractCoreTitle(album))
+          : '';
+      final normArtist = _normalizeForComparison(cleanArtist);
+      for (final seg in compoundSegments) {
+        final normSeg = _normalizeForComparison(seg);
+        if (normSeg.isEmpty || normSeg == normAlbum || normSeg == normArtist) {
+          continue;
+        }
+        if (normCandSong == normSeg || normCandCoreOfSong == normSeg) {
+          return 65;
+        }
+      }
     }
 
     final targetTokens = _tokenizeTitle(effectiveTarget);

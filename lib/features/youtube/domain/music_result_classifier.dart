@@ -681,17 +681,27 @@ class MusicResultClassifier {
 
     for (final pattern in promoPatterns) {
       if (titleLower.contains(pattern)) {
-        // Exemption: Official music label or verified artist releasing a lyrical/audio promo song or glimpse theme
+        // Exemption: Official music label or verified artist releasing a lyrical/audio promo song,
+        // glimpse theme, or motion poster rap/theme/BGM track.
         final isOfficialAudioRelease = _isOfficialMusicLabel(channelLower) ||
             _isVerifiedMusicArtist(channelLower) ||
+            channelLower.endsWith('- topic') ||
             titleLower.contains('audio') ||
             titleLower.contains('song') ||
             titleLower.contains('lyric');
+        final hasMusicalTrackCue = RegExp(
+          r'\b(theme|bgm|ost|rap|soundtrack|score|anthem|song|lyric|lyrical|audio|music)\b',
+          caseSensitive: false,
+        ).hasMatch(titleLower);
         if ((pattern == 'song promo' ||
                 pattern == 'special promo' ||
                 pattern == 'title glimpse' ||
                 pattern == 'official glimpse') &&
             isOfficialAudioRelease) {
+          continue;
+        }
+        if (pattern == 'motion poster' &&
+            (hasMusicalTrackCue || isOfficialAudioRelease)) {
           continue;
         }
         return makeVerdict(
