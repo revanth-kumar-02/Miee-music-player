@@ -17,6 +17,7 @@ import '../../core/storage/hive_boxes.dart';
 import '../../core/storage/adapters/track_hive_model.dart';
 import '../../core/storage/adapters/playlist_hive_model.dart';
 import '../../core/storage/adapters/history_entry.dart';
+import 'history_merge_helper.dart';
 import '../../shared/models/track.dart';
 import '../../features/media/providers/media_providers.dart';
 import '../../features/library/providers/library_providers.dart';
@@ -1038,12 +1039,14 @@ class SyncManager with WidgetsBindingObserver {
       }
 
       // D. Recently Played History
+      // Fetch a slightly wider remote window so duplicate remote plays of the
+      // same track do not starve the 100-track deduplicated shelf.
       final historyRes = await client
           .from('history')
           .select()
           .eq('user_id', userId)
           .order('played_at', ascending: false)
-          .limit(100);
+          .limit(250);
       final historyBox = Hive.box<HistoryEntry>(HiveBoxes.recentlyPlayed);
       final localHistory = historyBox.values.toList();
 
@@ -1054,27 +1057,27 @@ class SyncManager with WidgetsBindingObserver {
             title: h['title'] as String,
             artist: h['artist'] as String,
             imageUrl: h['image_url'] as String? ?? '',
-            duration: h['duration'] as String? ?? '3:00',
+            duration: (h['duration'] as String?) ?? '',
             filePath: h['file_path'] as String?,
           ),
           playedAt: h['played_at'] != null
-              ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now()
-              : DateTime.now(),
+              ? (DateTime.tryParse(h['played_at'] as String)?.toUtc() ??
+                  DateTime.now().toUtc())
+              : DateTime.now().toUtc(),
         );
       }).toList();
 
-      final mergedHistory = ConflictResolver.mergeLists<HistoryEntry, String>(
+      // Deduplicate by canonical track ID (preserving latest playedAt & real duration)
+      // and normalize timestamps to UTC so ms/timezone drift never evicts older entries.
+      final truncatedHistory = HistoryMergeHelper.buildRecentlyPlayedShelf(
         local: localHistory,
         remote: remoteHistory,
-        idSelector: (h) => '${h.track.id}_${h.playedAt.millisecondsSinceEpoch}',
-        mergeFn: (l, r) => l,
-      )..sort((a, b) => b.playedAt.compareTo(a.playedAt));
+        maxEntries: 100,
+      );
 
       // Save resolved history
       if (!isSessionValid()) return false;
       await historyBox.clear();
-      // Keep up to 100 entries to optimize list sizes
-      final truncatedHistory = mergedHistory.take(100).toList();
       for (int i = 0; i < truncatedHistory.length; i++) {
         if (!isSessionValid()) return false;
         await historyBox.put(i, truncatedHistory[i]);
@@ -1332,33 +1335,42 @@ class SyncManager with WidgetsBindingObserver {
       await playlistsBox.put(pId, playlist);
     }
 
-    // D. History
+    // D. History (merge instead of wiping local/guest plays)
     final historyRes = await client
         .from('history')
         .select()
         .eq('user_id', userId)
         .order('played_at', ascending: false)
-        .limit(100);
+        .limit(250);
     if (!isSessionValid()) return;
     final historyBox = Hive.box<HistoryEntry>(HiveBoxes.recentlyPlayed);
-    await historyBox.clear();
-    for (int i = 0; i < (historyRes as List).length; i++) {
-      if (!isSessionValid()) return;
-      final h = historyRes[i];
-      final entry = HistoryEntry(
+    final localHistory = historyBox.values.toList();
+    final remoteHistory = (historyRes as List).map((h) {
+      return HistoryEntry(
         track: TrackHiveModel(
           id: h['track_id'] as String,
           title: h['title'] as String,
           artist: h['artist'] as String,
           imageUrl: h['image_url'] as String? ?? '',
-          duration: h['duration'] as String? ?? '3:00',
+          duration: (h['duration'] as String?) ?? '',
           filePath: h['file_path'] as String?,
         ),
         playedAt: h['played_at'] != null
-            ? DateTime.tryParse(h['played_at'] as String) ?? DateTime.now()
-            : DateTime.now(),
+            ? (DateTime.tryParse(h['played_at'] as String)?.toUtc() ??
+                DateTime.now().toUtc())
+            : DateTime.now().toUtc(),
       );
-      await historyBox.put(i, entry);
+    }).toList();
+
+    final mergedHistory = HistoryMergeHelper.buildRecentlyPlayedShelf(
+      local: localHistory,
+      remote: remoteHistory,
+      maxEntries: 100,
+    );
+    await historyBox.clear();
+    for (int i = 0; i < mergedHistory.length; i++) {
+      if (!isSessionValid()) return;
+      await historyBox.put(i, mergedHistory[i]);
     }
 
     // E. Most Played
