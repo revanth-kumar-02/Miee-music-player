@@ -17,6 +17,7 @@ import '../providers/listening_stats_provider.dart';
 import '../providers/profile_providers.dart';
 import 'profile_controller.dart';
 import '../data/profile_image_service.dart';
+import '../../social/presentation/widgets/profile_friends_card.dart';
 import 'widgets/edit_profile_sheet.dart';
 
 /// User Profile screen detailing stats, custom details, preferences, and offline-first cloud sync actions.
@@ -288,6 +289,12 @@ class ProfilePage extends ConsumerWidget {
                   ),
                 ),
               ),
+
+              const SizedBox(height: 16.0),
+
+              // Friends Section (between Listening Statistics and Quick Actions)
+              _buildSectionTitle(context, 'Friends'),
+              const ProfileFriendsCard(),
 
               const SizedBox(height: 16.0),
 

@@ -26,6 +26,7 @@ import '../../updates/presentation/widgets/app_update_card.dart';
 import '../../updates/providers/app_update_providers.dart';
 import '../../sleep_timer/providers/sleep_timer_provider.dart';
 import '../../sleep_timer/presentation/sleep_timer_sheet.dart';
+import '../../social/providers/social_providers.dart';
 import 'settings_controller.dart';
 
 /// Cleaned and unified Settings screen organized strictly into seven categories:
@@ -1010,6 +1011,63 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               }
                             },
                           ),
+                        ),
+                      ],
+                    ),
+
+                    // ── PRIVACY & SOCIAL ──
+                    _buildSectionHeader('Privacy & Social'),
+                    _buildSectionCard(
+                      children: [
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final shareActivity =
+                                ref.watch(shareListeningActivityProvider);
+                            final authUser = ref.watch(currentAuthUserProvider);
+                            return SwitchListTile(
+                              secondary: Icon(
+                                Icons.visibility_outlined,
+                                color: context.colors.textPrimary,
+                              ),
+                              title: Text(
+                                'Share listening activity',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: context.colors.textPrimary,
+                                ),
+                              ),
+                              subtitle: Text(
+                                "Allow your friends to see what you're playing and your recently played songs.",
+                                style: TextStyle(
+                                  color: context.colors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              value: shareActivity,
+                              activeThumbColor: context.colors.accentCobalt,
+                              onChanged: authUser == null
+                                  ? null
+                                  : (val) async {
+                                      try {
+                                        await ref
+                                            .read(shareListeningActivityProvider
+                                                .notifier)
+                                            .setEnabled(val);
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.maybeOf(context)
+                                              ?.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Could not update privacy setting: $e',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                            );
+                          },
                         ),
                       ],
                     ),

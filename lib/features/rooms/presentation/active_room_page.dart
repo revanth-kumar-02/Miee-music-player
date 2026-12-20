@@ -10,6 +10,7 @@ import '../../../app/theme/app_spacing.dart';
 import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/providers.dart';
 import '../../profile/data/profile_image_service.dart';
+import '../../social/presentation/widgets/invite_friends_sheet.dart';
 import '../domain/room_models.dart';
 import '../providers/room_providers.dart';
 import 'widgets/in_room_song_search_sheet.dart';
@@ -246,6 +247,18 @@ class _ActiveRoomPageState extends ConsumerState<ActiveRoomPage> {
           ),
           centerTitle: true,
           actions: [
+            // Host Invite Friends action
+            if (isHost)
+              IconButton(
+                icon: Icon(Icons.person_add_alt_1_rounded,
+                    color: context.colors.textPrimary),
+                tooltip: 'Invite Friends',
+                onPressed: () => InviteFriendsSheet.show(
+                  context,
+                  roomId: activeRoom.id,
+                  roomName: activeRoom.name,
+                ),
+              ),
             // Host Search & Play Quick Action in AppBar
             if (isHost)
               IconButton(

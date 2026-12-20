@@ -26,6 +26,10 @@ import '../../features/playlists/presentation/playlists_page.dart';
 import '../../features/playlists/presentation/local_songs_page.dart';
 import '../../features/playlists/presentation/liked_songs_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
+import '../../features/social/domain/social_models.dart';
+import '../../features/social/presentation/add_friend_page.dart';
+import '../../features/social/presentation/friend_profile_page.dart';
+import '../../features/social/presentation/friends_page.dart';
 import '../../features/library/presentation/albums_page.dart';
 import '../../features/library/presentation/album_detail_page.dart';
 import '../../features/library/presentation/artists_page.dart';
@@ -476,6 +480,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final id = state.pathParameters['id']!;
               return GenreDetailPage(genreId: id);
+            },
+          ),
+          GoRoute(
+            path: '/friends',
+            builder: (context, state) {
+              final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
+              return FriendsPage(initialTabIndex: tab);
+            },
+          ),
+          GoRoute(
+            path: '/friends/add',
+            builder: (context, state) => const AddFriendPage(),
+          ),
+          GoRoute(
+            path: '/friends/:id',
+            builder: (context, state) {
+              final id = state.pathParameters['id']!;
+              final extra = state.extra;
+              return FriendProfilePage(
+                friendId: id,
+                initialFriend: extra is FriendSummary ? extra : null,
+              );
             },
           ),
           GoRoute(

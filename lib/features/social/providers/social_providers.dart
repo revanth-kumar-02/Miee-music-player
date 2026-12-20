@@ -1,0 +1,205 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/audio/playback_state.dart';
+import '../../../core/audio/providers.dart';
+import '../../../core/sync/supabase_config.dart';
+import '../../auth/providers/auth_providers.dart';
+import '../data/social_repository.dart';
+import '../domain/social_models.dart';
+
+final socialRepositoryProvider = Provider<SocialRepository>((ref) {
+  return SocialRepository();
+});
+
+/// Accepted friends list for the currently authenticated user.
+final friendsListProvider = FutureProvider<List<FriendSummary>>((ref) async {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null) return const [];
+  return ref.watch(socialRepositoryProvider).getAcceptedFriends();
+});
+
+/// Pending incoming and outgoing friend requests.
+final friendRequestsProvider =
+    FutureProvider<List<FriendRequestItem>>((ref) async {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null) return const [];
+  return ref.watch(socialRepositoryProvider).getPendingRequests();
+});
+
+/// Incoming pending friend request count badge.
+final incomingFriendRequestCountProvider = Provider<int>((ref) {
+  final reqs = ref.watch(friendRequestsProvider).valueOrNull ?? const [];
+  return reqs.where((r) => r.isIncoming && r.status == 'pending').length;
+});
+
+/// Server-enforced listening activity for a single accepted friend.
+final friendActivityProvider =
+    FutureProvider.family<FriendActivity, String>((ref, friendId) async {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null) {
+    return const FriendActivity(sharingEnabled: false);
+  }
+  return ref.watch(socialRepositoryProvider).getFriendActivity(friendId);
+});
+
+/// Listening activity privacy toggle persisted on Supabase `profiles`.
+final shareListeningActivityProvider =
+    StateNotifierProvider<ShareListeningActivityNotifier, bool>((ref) {
+  final authUser = ref.watch(currentAuthUserProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return ShareListeningActivityNotifier(repo: repo, userId: authUser?.uid);
+});
+
+class ShareListeningActivityNotifier extends StateNotifier<bool> {
+  final SocialRepository _repo;
+  final String? _userId;
+
+  ShareListeningActivityNotifier({
+    required SocialRepository repo,
+    required String? userId,
+  })  : _repo = repo,
+        _userId = userId,
+        super(true) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_userId == null) return;
+    final val = await _repo.getShareListeningActivity();
+    if (mounted) state = val;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    final prev = state;
+    state = enabled;
+    try {
+      await _repo.setShareListeningActivity(enabled);
+    } catch (_) {
+      if (mounted) state = prev;
+      rethrow;
+    }
+  }
+}
+
+/// Real persisted social notifications inbox for the current user.
+final socialNotificationsProvider =
+    FutureProvider<List<SocialNotificationItem>>((ref) async {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null) return const [];
+  return ref.watch(socialRepositoryProvider).getNotifications();
+});
+
+final unreadSocialNotificationsCountProvider = Provider<int>((ref) {
+  final items = ref.watch(socialNotificationsProvider).valueOrNull ?? const [];
+  return items.where((n) => !n.isRead).length;
+});
+
+/// Realtime subscription coordinator that keeps friends, requests, and
+/// notifications fresh while cleaning up cleanly on sign-out / account switch.
+final socialRealtimeProvider = Provider<void>((ref) {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null ||
+      !SupabaseConfig.hasActiveSupabase ||
+      !SupabaseConfig.isInitialized) {
+    return;
+  }
+
+  final client = Supabase.instance.client;
+  final uid = authUser.uid;
+  final channel = client.channel('miee_social_$uid');
+
+  channel
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'friend_requests',
+        callback: (_) {
+          ref.invalidate(friendRequestsProvider);
+          ref.invalidate(friendsListProvider);
+        },
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'friendships',
+        callback: (_) {
+          ref.invalidate(friendsListProvider);
+        },
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'social_notifications',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'recipient_id',
+          value: uid,
+        ),
+        callback: (_) {
+          ref.invalidate(socialNotificationsProvider);
+        },
+      )
+      .subscribe();
+
+  ref.onDispose(() {
+    client.removeChannel(channel);
+  });
+});
+
+/// Publishes real player state changes to `social_now_playing` and
+/// `social_recent_tracks` while honoring `shareListeningActivityProvider`.
+final socialPlaybackPublisherProvider = Provider<void>((ref) {
+  final authUser = ref.watch(currentAuthUserProvider);
+  if (authUser == null) return;
+
+  final repo = ref.watch(socialRepositoryProvider);
+  String? lastTrackId;
+  bool lastIsPlaying = false;
+
+  ref.listen<PlaybackState>(playerControllerProvider, (prev, next) {
+    final sharing = ref.read(shareListeningActivityProvider);
+    final track = next.currentTrack;
+    final isPlaying = next.status == PlaybackStatus.playing;
+    final isStopped = next.status == PlaybackStatus.idle ||
+        next.status == PlaybackStatus.completed ||
+        track == null;
+
+    if (!sharing || isStopped) {
+      if (lastTrackId != null || lastIsPlaying) {
+        lastTrackId = null;
+        lastIsPlaying = false;
+        unawaited(
+          repo.publishPlaybackActivity(
+            trackId: '',
+            title: '',
+            artist: '',
+            imageUrl: '',
+            isPlaying: false,
+          ),
+        );
+      }
+      return;
+    }
+
+    final trackChanged = track.id != lastTrackId;
+    final playStateChanged = isPlaying != lastIsPlaying;
+    if (!trackChanged && !playStateChanged) return;
+
+    lastTrackId = track.id;
+    lastIsPlaying = isPlaying;
+
+    unawaited(
+      repo.publishPlaybackActivity(
+        trackId: track.id,
+        title: track.title,
+        artist: track.artist,
+        imageUrl: track.imageUrl,
+        isPlaying: isPlaying,
+        recordRecent: trackChanged && isPlaying,
+      ),
+    );
+  });
+});

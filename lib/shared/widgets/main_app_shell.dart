@@ -164,6 +164,10 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
         uriPath == '/local-songs' ||
         location == '/liked-songs' ||
         uriPath == '/liked-songs' ||
+        location == '/friends' ||
+        uriPath == '/friends' ||
+        location.startsWith('/friends/') ||
+        uriPath.startsWith('/friends/') ||
         isRoomDetailRoute);
 
     // ── MOBILE & COMPACT TABLET LAYOUT ──
