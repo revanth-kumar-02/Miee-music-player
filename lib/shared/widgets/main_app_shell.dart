@@ -171,6 +171,32 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
           !hasTrack;
       final isHomeTab = (location == '/home' || location == '/');
 
+      final localProfile = ref.watch(profileProvider);
+      final cloudProfile = ref.watch(currentUserProfileProvider);
+      final authUser = ref.watch(currentAuthUserProvider);
+      final effectiveName = (cloudProfile?.displayName.trim().isNotEmpty == true &&
+              cloudProfile?.displayName != 'Miee Listener' &&
+              cloudProfile?.displayName != 'Miee User')
+          ? cloudProfile!.displayName
+          : (authUser?.displayName?.trim().isNotEmpty == true &&
+                  authUser?.displayName != 'Miee Listener' &&
+                  authUser?.displayName != 'Miee User')
+              ? authUser!.displayName!
+              : (localProfile.displayName.isNotEmpty &&
+                      localProfile.displayName != 'Miee User' &&
+                      localProfile.displayName != 'Miee Listener')
+                  ? localProfile.displayName
+                  : (authUser?.email.isNotEmpty == true
+                      ? authUser!.email.split('@').first
+                      : 'M');
+      final isGuest = ref.watch(guestModeProvider) || authUser == null;
+      final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+        isGuest: isGuest,
+        cloudAvatarUrl: cloudProfile?.avatarUrl,
+        localProfilePicturePath: localProfile.profilePicturePath,
+        authPhotoUrl: authUser?.photoUrl,
+      );
+
       return PopScope(
         canPop: isHomeTab,
         onPopInvokedWithResult: (didPop, _) {
@@ -211,6 +237,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     currentIndex: _getNavIndex(location),
                     isPlaying: ref.watch(playerControllerProvider
                         .select((s) => s.status == pb.PlaybackStatus.playing)),
+                    profileImageUrl: resolvedAvatarUrl,
+                    profileInitials: effectiveName,
                     onCenterPlayTap: () => context.push('/player'),
                     onCenterPlayLongPress: () {
                       final playbackState = ref.read(playerControllerProvider);

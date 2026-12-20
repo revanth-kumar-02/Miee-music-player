@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
+import 'profile_avatar.dart';
 
 /// Recreated Nordic Cobalt Floating Bottom Navigation Dock.
 ///
@@ -26,6 +27,12 @@ class BottomNavigation extends StatelessWidget {
   /// Whether audio is actively playing (controls play vs pause icon on the center button).
   final bool isPlaying;
 
+  /// Optional user avatar URL/path for the Instagram-style Profile tab.
+  final String? profileImageUrl;
+
+  /// Optional user name/initials fallback for the circular Profile avatar.
+  final String? profileInitials;
+
   const BottomNavigation({
     super.key,
     required this.currentIndex,
@@ -33,6 +40,8 @@ class BottomNavigation extends StatelessWidget {
     this.onCenterPlayTap,
     this.onCenterPlayLongPress,
     this.isPlaying = false,
+    this.profileImageUrl,
+    this.profileInitials,
   });
 
   @override
@@ -111,16 +120,11 @@ class BottomNavigation extends StatelessWidget {
                     ),
                   ),
 
-                  // Tab 4: Profile
+                  // Tab 4: Profile (Instagram-style circular avatar with active ring)
                   Expanded(
-                    child: _buildNavItem(
+                    child: _buildProfileNavItem(
                       context,
-                      index: 4,
-                      icon: currentIndex == 4
-                          ? Icons.person_rounded
-                          : Icons.person_outline_rounded,
                       isActive: currentIndex == 4,
-                      tooltip: 'Profile',
                     ),
                   ),
                 ],
@@ -158,6 +162,54 @@ class BottomNavigation extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileNavItem(
+    BuildContext context, {
+    required bool isActive,
+  }) {
+    final hasAvatar =
+        (profileImageUrl != null && profileImageUrl!.trim().isNotEmpty) ||
+            (profileInitials != null && profileInitials!.trim().isNotEmpty);
+
+    if (!hasAvatar) {
+      return _buildNavItem(
+        context,
+        index: 4,
+        icon: isActive ? Icons.person_rounded : Icons.person_outline_rounded,
+        isActive: isActive,
+        tooltip: 'Profile',
+      );
+    }
+
+    final c = context.colors;
+    return Tooltip(
+      message: 'Profile',
+      child: GestureDetector(
+        onTap: () => onTap(4),
+        behavior: HitTestBehavior.opaque,
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.all(2.0),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isActive
+                    ? c.accentTint
+                    : c.borderSubtle.withValues(alpha: 0.7),
+                width: isActive ? 1.8 : 1.0,
+              ),
+            ),
+            child: ProfileAvatar(
+              imageUrl: profileImageUrl,
+              fallbackInitials: profileInitials,
+              size: 24.0,
+            ),
+          ),
         ),
       ),
     );
