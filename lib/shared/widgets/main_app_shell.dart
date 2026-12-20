@@ -141,6 +141,10 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
         uriPath == '/queue' ||
         location.startsWith('/queue/') ||
         uriPath.startsWith('/queue/');
+    final isProfileRoute = location == '/profile' ||
+        uriPath == '/profile' ||
+        location.startsWith('/profile/') ||
+        uriPath.startsWith('/profile/');
 
     // Detail screens where mobile bottom nav is hidden
     final hideBottomNav = (isNowPlayingRoute ||
@@ -168,6 +172,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
           isSettingsRoute ||
           isRoomsRoute ||
           isQueueRoute ||
+          isProfileRoute ||
           !hasTrack;
       final isHomeTab = (location == '/home' || location == '/');
 

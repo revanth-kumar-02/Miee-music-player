@@ -301,7 +301,7 @@ class ProfilePage extends ConsumerWidget {
                       title: const Text('Edit Profile'),
                       subtitle: const Text('Modify name, username, genres, and photo'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showEditProfileDialog(context, profile, profileNotifier),
+                      onTap: () => _showEditProfileDialog(context, ref, profile, profileNotifier),
                     ),
                     ListTile(
                       leading: const Icon(Icons.settings_outlined),
@@ -582,76 +582,433 @@ class ProfilePage extends ConsumerWidget {
     }
   }
 
-  void _showEditProfileDialog(BuildContext context, ProfileModel profile, ProfileController notifier) {
+  void _showEditProfileDialog(
+    BuildContext context,
+    WidgetRef ref,
+    ProfileModel profile,
+    ProfileController notifier,
+  ) {
     final nameController = TextEditingController(text: profile.displayName);
     final userController = TextEditingController(text: profile.username ?? '');
-    final genreController = TextEditingController(text: profile.favoriteGenre);
-    final artistController = TextEditingController(text: profile.favoriteArtist);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit Profile'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Display Name',
-                  hintText: 'Enter Display Name',
-                ),
-              ),
-              const SizedBox(height: 8.0),
-              TextField(
-                controller: userController,
-                decoration: const InputDecoration(
-                  labelText: 'Username (Optional)',
-                  hintText: 'Enter Username',
-                ),
-              ),
-              const SizedBox(height: 8.0),
-              TextField(
-                controller: genreController,
-                decoration: const InputDecoration(
-                  labelText: 'Favorite Genre',
-                  hintText: 'Enter Genre',
-                ),
-              ),
-              const SizedBox(height: 8.0),
-              TextField(
-                controller: artistController,
-                decoration: const InputDecoration(
-                  labelText: 'Favorite Artist',
-                  hintText: 'Enter Artist',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            child: const Text('Cancel'),
-            onPressed: () => Navigator.pop(context),
-          ),
-          TextButton(
-            child: const Text('Save'),
-            onPressed: () async {
-              if (nameController.text.trim().isEmpty) return;
-              Navigator.pop(context);
-              await notifier.updateProfile(
-                displayName: nameController.text.trim(),
-                username: userController.text.trim().isEmpty ? null : userController.text.trim(),
-                profilePicturePath: profile.profilePicturePath,
-                favoriteGenre: genreController.text.trim().isEmpty ? 'Unknown' : genreController.text.trim(),
-                favoriteArtist: artistController.text.trim().isEmpty ? 'Unknown' : artistController.text.trim(),
-              );
-            },
-          ),
-        ],
-      ),
+    final genreController = TextEditingController(
+      text: profile.favoriteGenre == 'Unknown' ? '' : profile.favoriteGenre,
     );
+    final artistController = TextEditingController(
+      text: profile.favoriteArtist == 'Unknown' ||
+              profile.favoriteArtist == 'Unknown Artist'
+          ? ''
+          : profile.favoriteArtist,
+    );
+
+    const suggestedGenres = <String>[
+      'Acoustic',
+      'Film Score',
+      'Indie',
+      'Pop',
+      'Hip-Hop',
+      'Lo-Fi',
+      'Rock',
+      'R&B',
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final c = sheetContext.colors;
+        final textTheme = Theme.of(sheetContext).textTheme;
+        String? nameError;
+        bool isSaving = false;
+
+        InputDecoration fieldDecoration({
+          required String label,
+          required String hint,
+          required IconData icon,
+          String? prefixText,
+          String? errorText,
+        }) {
+          return InputDecoration(
+            labelText: label,
+            hintText: hint,
+            prefixText: prefixText,
+            errorText: errorText,
+            filled: true,
+            fillColor: c.surfaceInput,
+            prefixIcon: Icon(icon, size: 19, color: c.textSecondary),
+            labelStyle: TextStyle(color: c.textSecondary, fontSize: 13.5),
+            hintStyle: TextStyle(
+              color: c.textSecondary.withValues(alpha: 0.65),
+              fontSize: 14,
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.borderSubtle),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.borderSubtle),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.accentCobalt, width: 1.5),
+            ),
+          );
+        }
+
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final viewInsets = MediaQuery.viewInsetsOf(ctx).bottom;
+            final currentGenre = genreController.text.trim();
+            final previewName = nameController.text.trim().isNotEmpty
+                ? nameController.text.trim()
+                : profile.displayName;
+            final previewUser = userController.text.trim();
+
+            return Container(
+              margin: const EdgeInsets.only(top: 24),
+              padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + viewInsets),
+              decoration: BoxDecoration(
+                color: c.surfaceElevated,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                border: Border(
+                  top: BorderSide(color: c.borderSubtle),
+                ),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Grab handle
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: c.textSecondary.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+
+                    // Header
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Edit profile',
+                                style: (textTheme.titleLarge ?? const TextStyle())
+                                    .copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: c.textPrimary,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Personalize your Miee listener identity',
+                                style: (textTheme.bodySmall ?? const TextStyle())
+                                    .copyWith(
+                                  color: c.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: c.textSecondary,
+                          ),
+                          tooltip: 'Close',
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Live Avatar Preview Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.surfaceCard,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: c.borderSubtle),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(2.5),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: c.accentCobalt,
+                                width: 1.8,
+                              ),
+                            ),
+                            child: ProfileAvatar(
+                              imageUrl: profile.profilePicturePath,
+                              fallbackInitials: previewName,
+                              size: 48,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  previewName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  previewUser.isNotEmpty
+                                      ? '@$previewUser'
+                                      : 'Add a @username',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _showEditProfilePictureSheet(
+                                context,
+                                ref,
+                                notifier,
+                              );
+                            },
+                            style: TextButton.styleFrom(
+                              backgroundColor: c.accentCobalt
+                                  .withValues(alpha: 0.12),
+                              foregroundColor: c.accentTint,
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: const Text(
+                              'Photo',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // Display Name
+                    TextField(
+                      controller: nameController,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) {
+                        setSheetState(() {
+                          if (nameError != null &&
+                              nameController.text.trim().isNotEmpty) {
+                            nameError = null;
+                          }
+                        });
+                      },
+                      style: TextStyle(color: c.textPrimary, fontSize: 14.5),
+                      decoration: fieldDecoration(
+                        label: 'Display name',
+                        hint: 'How should Miee call you?',
+                        icon: Icons.person_outline_rounded,
+                        errorText: nameError,
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Username
+                    TextField(
+                      controller: userController,
+                      onChanged: (_) => setSheetState(() {}),
+                      style: TextStyle(color: c.textPrimary, fontSize: 14.5),
+                      decoration: fieldDecoration(
+                        label: 'Username (optional)',
+                        hint: 'yourhandle',
+                        prefixText: '@',
+                        icon: Icons.alternate_email_rounded,
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Favorite Genre
+                    TextField(
+                      controller: genreController,
+                      onChanged: (_) => setSheetState(() {}),
+                      style: TextStyle(color: c.textPrimary, fontSize: 14.5),
+                      decoration: fieldDecoration(
+                        label: 'Favorite genre',
+                        hint: 'Acoustic, Film Score, Lo-Fi…',
+                        icon: Icons.graphic_eq_rounded,
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // Quick genre pills
+                    SizedBox(
+                      height: 34,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: suggestedGenres.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (_, idx) {
+                          final genre = suggestedGenres[idx];
+                          final isSelected = currentGenre.toLowerCase() ==
+                              genre.toLowerCase();
+                          return ChoiceChip(
+                            label: Text(genre),
+                            selected: isSelected,
+                            onSelected: (_) {
+                              setSheetState(() {
+                                genreController.text = genre;
+                              });
+                            },
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected
+                                  ? Colors.white
+                                  : c.textSecondary,
+                            ),
+                            backgroundColor: c.surfaceCard,
+                            selectedColor: c.accentCobalt,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? c.accentCobalt
+                                  : c.borderSubtle,
+                            ),
+                            shape: const StadiumBorder(),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Favorite Artist
+                    TextField(
+                      controller: artistController,
+                      textCapitalization: TextCapitalization.words,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14.5),
+                      decoration: fieldDecoration(
+                        label: 'Favorite artist',
+                        hint: 'Who do you replay the most?',
+                        icon: Icons.mic_none_rounded,
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Primary Save Action
+                    SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final trimmedName = nameController.text.trim();
+                                if (trimmedName.isEmpty) {
+                                  setSheetState(() {
+                                    nameError = 'Display name is required';
+                                  });
+                                  return;
+                                }
+                                setSheetState(() => isSaving = true);
+                                await notifier.updateProfile(
+                                  displayName: trimmedName,
+                                  username: userController.text.trim().isEmpty
+                                      ? null
+                                      : userController.text.trim(),
+                                  profilePicturePath: profile.profilePicturePath,
+                                  favoriteGenre:
+                                      genreController.text.trim().isEmpty
+                                          ? 'Unknown'
+                                          : genreController.text.trim(),
+                                  favoriteArtist:
+                                      artistController.text.trim().isEmpty
+                                          ? 'Unknown'
+                                          : artistController.text.trim(),
+                                );
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.accentCobalt,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Save changes',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(() {
+      nameController.dispose();
+      userController.dispose();
+      genreController.dispose();
+      artistController.dispose();
+    });
   }
 
   void _showAuthDialog(BuildContext context, WidgetRef ref, AuthController authNotifier, SyncManager syncManager) {
