@@ -64,4 +64,8 @@ abstract class PreferenceKeys {
   static const String lastSyncTimestamp = 'last_sync_timestamp';
   static const String hasSeenWelcome = 'has_seen_welcome';
   static const String themeMode = 'theme_mode';
+  static const String dismissedUpdateVersionCode =
+      'dismissed_update_version_code';
+  static const String cachedActiveReleaseJson = 'cached_active_release_json';
+  static const String lastUpdateCheckTimestamp = 'last_update_check_timestamp';
 }

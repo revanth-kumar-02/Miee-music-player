@@ -27,6 +27,8 @@ import '../../rooms/providers/room_providers.dart';
 import 'widgets/artist_rotation_section.dart';
 import 'widgets/daily_mixes_section.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
+import '../../updates/presentation/widgets/app_update_card.dart';
+import '../../updates/providers/app_update_providers.dart';
 
 /// Recreated Miee Home Screen matching the reference design:
 /// - Vanilla Cream primary canvas
@@ -103,6 +105,17 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (ref.watch(
+                appUpdateProvider.select((s) => s.shouldShowUpdateCard))) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppSpacing.marginMobile,
+                ),
+                child: AppUpdateCard(),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             // ── 1. Editorial Hero Banner ────────────────────────────────────
             _buildEditorialHeroBanner(
                 context, greetingPrefix, recsAsync, localSongs),

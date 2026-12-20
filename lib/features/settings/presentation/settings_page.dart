@@ -21,6 +21,9 @@ import '../../profile/data/profile_image_service.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../legal/presentation/legal_document_page.dart';
 import '../../about/presentation/miee_dedication_page.dart';
+import '../../updates/domain/app_release.dart';
+import '../../updates/presentation/widgets/app_update_card.dart';
+import '../../updates/providers/app_update_providers.dart';
 import '../../sleep_timer/providers/sleep_timer_provider.dart';
 import '../../sleep_timer/presentation/sleep_timer_sheet.dart';
 import 'settings_controller.dart';
@@ -1036,6 +1039,144 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               builder: (_) => const MieeDedicationPage(),
                             ),
                           ),
+                        ),
+                        Divider(height: 1),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final updateState = ref.watch(appUpdateProvider);
+                            final installed = updateState.installedVersion;
+                            final versionText = installed != null
+                                ? 'v${installed.versionName} (Build ${installed.versionCode})'
+                                : 'v3.0.0 (Build 3)';
+                            final statusText =
+                                updateState.status == UpdateStatus.checking
+                                    ? 'Checking for updates…'
+                                    : updateState.hasUpdate
+                                        ? 'Update available: v${updateState.latestRelease!.versionName}'
+                                        : 'Up to date • Tap to check';
+                            return ListTile(
+                              leading: Icon(Icons.system_update_rounded,
+                                  color: updateState.hasUpdate
+                                      ? context.colors.accentTint
+                                      : context.colors.textPrimary),
+                              title: Text(
+                                'App Updates',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: context.colors.textPrimary),
+                              ),
+                              subtitle: Text(
+                                '$versionText • $statusText',
+                                style: TextStyle(
+                                  color: updateState.hasUpdate
+                                      ? context.colors.accentTint
+                                      : context.colors.textSecondary,
+                                ),
+                              ),
+                              trailing: Icon(Icons.chevron_right,
+                                  color: context.colors.textSecondary),
+                              onTap: () async {
+                                await ref
+                                    .read(appUpdateProvider.notifier)
+                                    .checkForUpdates(force: true);
+                                if (!context.mounted) return;
+                                final latest = ref.read(appUpdateProvider);
+                                if (latest.hasUpdate) {
+                                  await showModalBottomSheet<void>(
+                                    context: context,
+                                    backgroundColor: Colors.transparent,
+                                    isScrollControlled: true,
+                                    builder: (sheetCtx) => SafeArea(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Consumer(
+                                          builder: (_, sheetRef, __) {
+                                            final s = sheetRef
+                                                .watch(appUpdateProvider);
+                                            final n = sheetRef.read(
+                                                appUpdateProvider.notifier);
+                                            final r = s.latestRelease;
+                                            if (r == null) {
+                                              return const SizedBox.shrink();
+                                            }
+                                            return Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                AppUpdateCard(),
+                                                if (s.isDismissedForCurrentRelease)
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                            20),
+                                                    decoration: BoxDecoration(
+                                                      color: sheetCtx
+                                                          .colors.surfaceCard,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              20),
+                                                    ),
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          'Miee ${r.versionName} available',
+                                                          style: TextStyle(
+                                                            fontSize: 16,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: sheetCtx
+                                                                .colors
+                                                                .textPrimary,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            height: 8),
+                                                        Text(
+                                                          'You previously ignored this release.',
+                                                          style: TextStyle(
+                                                            color: sheetCtx
+                                                                .colors
+                                                                .textSecondary,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            height: 16),
+                                                        ElevatedButton(
+                                                          onPressed: () {
+                                                            n.downloadAndInstallUpdate();
+                                                            Navigator.of(
+                                                                    sheetCtx)
+                                                                .pop();
+                                                          },
+                                                          child: const Text(
+                                                              'Update now'),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        latest.errorMessage ??
+                                            'Miee is up to date ($versionText).',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                }
+                              },
+                            );
+                          },
                         ),
                         Divider(height: 1),
                         ListTile(

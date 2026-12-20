@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/widget/miee_widget_sync_service.dart';
+import '../features/updates/presentation/widgets/app_update_card.dart';
+import '../features/updates/providers/app_update_providers.dart';
 import 'router/app_router.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
@@ -26,6 +28,8 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
       if (!mounted) return;
       final router = ref.read(appRouterProvider);
       ref.read(widgetSyncServiceProvider).attachRouter(router);
+      // Auth-independent, non-blocking, session-scoped update check.
+      ref.read(appUpdateProvider.notifier).checkForUpdates();
     });
   }
 
@@ -95,9 +99,13 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
                 systemNavigationBarIconBrightness: Brightness.dark,
                 systemNavigationBarDividerColor: Colors.transparent,
               );
+        final isBlocked =
+            ref.watch(appUpdateProvider.select((s) => s.isBlockedBelowMinimum));
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
-          child: child ?? const SizedBox.shrink(),
+          child: isBlocked
+              ? const MandatoryUpdateGate()
+              : (child ?? const SizedBox.shrink()),
         );
       },
     );

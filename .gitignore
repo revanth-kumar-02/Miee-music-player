@@ -1,4 +1,4 @@
-﻿# Miscellaneous
+# Miscellaneous
 *.class
 *.log
 *.pyc
@@ -76,3 +76,6 @@ screenshots/
 test/**/screenshots/
 e2e/screenshots/
 /MIEE_*.md
+
+# Miee Release Admin Dashboard local config (contains Supabase project URL/anon key)
+admin_dashboard/config.js

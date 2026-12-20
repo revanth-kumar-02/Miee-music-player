@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Miee Release Console</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <script src="./release-logic.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>Miee Release Console</h1>
+          <p class="muted">Android APK distribution &amp; update control · <code>app.miee.music</code></p>
+        </div>
+      </div>
+      <div id="sessionBar" class="session-bar hidden">
+        <span id="adminEmail" class="mono muted"></span>
+        <button id="signOutBtn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <section id="configWarning" class="panel banner-warn hidden">
+      <strong>Configuration missing.</strong>
+      Copy <code>admin_dashboard/config.example.js</code> to <code>config.js</code> and set your Supabase project URL and public anon key (never the service-role key).
+    </section>
+
+    <section id="loginView" class="panel auth-panel hidden">
+      <h2>Admin Sign In</h2>
+      <p class="muted">Sign in with an account listed in <code>public.app_admins</code>. Unauthorized users are rejected server-side by Supabase RLS.</p>
+      <form id="loginForm" class="stack">
+        <label class="field">
+          <span>Email</span>
+          <input id="emailInput" type="email" autocomplete="email" required placeholder="admin@example.com" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••" />
+        </label>
+        <div id="loginError" class="error hidden" role="alert"></div>
+        <button id="loginBtn" class="btn btn-primary" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="dashboardView" class="hidden stack-lg">
+      <div class="grid-2">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Active Production Release</h2>
+            <span id="activeBadge" class="badge badge-muted">None</span>
+          </div>
+          <div id="activeReleaseSummary" class="stack-sm">
+            <p class="muted">No active release published yet.</p>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Publish New Release</h2>
+          </div>
+          <form id="releaseForm" class="stack">
+            <div class="row-2">
+              <label class="field">
+                <span>Version name</span>
+                <input id="versionNameInput" type="text" required placeholder="3.1.0" />
+              </label>
+              <label class="field">
+                <span>Version code</span>
+                <input id="versionCodeInput" type="number" min="1" step="1" required placeholder="4" />
+              </label>
+            </div>
+            <div class="row-2">
+              <label class="field">
+                <span>Minimum supported build</span>
+                <input id="minSupportedInput" type="number" min="1" step="1" required value="1" />
+              </label>
+              <label class="field">
+                <span>Signed APK file</span>
+                <input id="apkFileInput" type="file" accept=".apk,application/vnd.android.package-archive" required />
+              </label>
+            </div>
+            <label class="field">
+              <span>Release notes (one item per line)</span>
+              <textarea id="releaseNotesInput" rows="4" placeholder="Improved YouTube playback stability&#10;Fixed queue footer overlap&#10;Added dark mode hero artwork"></textarea>
+            </label>
+            <label class="checkbox-row">
+              <input id="mandatoryInput" type="checkbox" />
+              <span>Mandatory update (users cannot ignore this release)</span>
+            </label>
+            <div id="publishStatus" class="status hidden" role="status"></div>
+            <div id="publishError" class="error hidden" role="alert"></div>
+            <div class="actions">
+              <button id="publishNowBtn" class="btn btn-primary" type="submit">Publish release</button>
+              <button id="saveDraftBtn" class="btn btn-ghost" type="button">Save draft</button>
+            </div>
+          </form>
+        </article>
+      </div>
+
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Release History</h2>
+          <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Status</th>
+                <th>Flags</th>
+                <th>Size</th>
+                <th>Published</th>
+                <th>SHA-256</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr><td colspan="7" class="muted">Loading releases…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>

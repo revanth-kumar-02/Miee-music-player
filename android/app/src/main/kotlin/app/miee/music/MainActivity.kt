@@ -1,4 +1,4 @@
-﻿package app.miee.music
+package app.miee.music
 
 import android.content.Intent
 import android.nfc.NdefMessage
@@ -7,6 +7,7 @@ import android.nfc.tech.Ndef
 import android.os.Bundle
 import app.miee.music.audio.AudioOutputManager
 import app.miee.music.musicdrop.MusicDropManager
+import app.miee.music.update.AppUpdateInstaller
 import app.miee.music.widget.MieeWidgetManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
     private var musicDropManager: MusicDropManager? = null
     private var audioOutputManager: AudioOutputManager? = null
+    private var appUpdateInstaller: AppUpdateInstaller? = null
     private var widgetChannel: MethodChannel? = null
     private var pendingIntentToHandle: Intent? = null
     private var nfcAdapter: NfcAdapter? = null
@@ -59,6 +61,15 @@ class MainActivity : AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             AudioOutputManager.CHANNEL_NAME
         ).setMethodCallHandler(audioManager)
+
+        val updateInstaller = AppUpdateInstaller(this)
+        updateInstaller.attachActivity(this)
+        appUpdateInstaller = updateInstaller
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AppUpdateInstaller.CHANNEL_NAME
+        ).setMethodCallHandler(updateInstaller)
 
         val wChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -171,6 +182,7 @@ class MainActivity : AudioServiceActivity() {
         super.onResume()
         musicDropManager?.attachActivity(this)
         audioOutputManager?.attachActivity(this)
+        appUpdateInstaller?.attachActivity(this)
         enableNfcReaderMode()
     }
 
@@ -229,6 +241,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         musicDropManager?.detachActivity(this)
         audioOutputManager?.detachActivity()
+        appUpdateInstaller?.detachActivity()
         super.onDestroy()
     }
 }
