@@ -8,10 +8,10 @@ import '../../app/theme/app_colors.dart';
 /// 2. Search
 /// 3. Central elevated circular Electric Cobalt Play/Pause button (opens Now Playing)
 /// 4. Library (/playlists)
-/// 5. Rooms (/rooms)
+/// 5. Profile (/profile)
 class BottomNavigation extends StatelessWidget {
   /// The index of the currently selected tab:
-  /// 0 = Home, 1 = Search, 3 = Library, 4 = Rooms
+  /// 0 = Home, 1 = Search, 3 = Library, 4 = Profile
   final int currentIndex;
 
   /// Callback when a tab is tapped.
@@ -111,16 +111,16 @@ class BottomNavigation extends StatelessWidget {
                     ),
                   ),
 
-                  // Tab 4: Rooms
+                  // Tab 4: Profile
                   Expanded(
                     child: _buildNavItem(
                       context,
                       index: 4,
                       icon: currentIndex == 4
-                          ? Icons.groups_rounded
-                          : Icons.groups_outlined,
+                          ? Icons.person_rounded
+                          : Icons.person_outline_rounded,
                       isActive: currentIndex == 4,
-                      tooltip: 'Rooms',
+                      tooltip: 'Profile',
                     ),
                   ),
                 ],

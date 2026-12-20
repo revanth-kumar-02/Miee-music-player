@@ -1429,7 +1429,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
     if (location == '/home') return 0;
     if (location == '/search') return 1;
     if (location == '/playlists' || location.startsWith('/playlist/')) return 3;
-    if (location == '/rooms' || location.startsWith('/rooms')) return 4;
+    if (location == '/profile' || location.startsWith('/profile/')) return 4;
     return 0;
   }
 
@@ -1449,7 +1449,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
         context.go('/playlists');
         break;
       case 4:
-        context.go('/rooms');
+        context.go('/profile');
         break;
     }
   }

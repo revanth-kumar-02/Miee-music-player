@@ -173,7 +173,7 @@ void main() {
   });
 
   group('BottomNavigation Widget Tests', () {
-    testWidgets('Renders Home, Search, Center Play, Library, and Rooms destinations', (tester) async {
+    testWidgets('Renders Home, Search, Center Play, Library, and Profile destinations', (tester) async {
       int tappedIndex = -1;
       bool centerTapped = false;
       bool centerLongPressed = false;
@@ -200,11 +200,11 @@ void main() {
       expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
       // Library icon present
       expect(find.byIcon(Icons.queue_music_outlined), findsOneWidget);
-      // Rooms icon present (inactive state: Icons.groups_outlined)
-      expect(find.byIcon(Icons.groups_outlined), findsOneWidget);
+      // Profile icon present (inactive state: Icons.person_outline_rounded)
+      expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
 
-      // Tap Rooms (index 4)
-      await tester.tap(find.byIcon(Icons.groups_outlined));
+      // Tap Profile (index 4)
+      await tester.tap(find.byIcon(Icons.person_outline_rounded));
       expect(tappedIndex, 4);
 
       // Tap Center Play button
@@ -216,7 +216,7 @@ void main() {
       expect(centerLongPressed, isTrue);
     });
 
-    testWidgets('Rooms tab renders active icon when currentIndex == 4', (tester) async {
+    testWidgets('Profile tab renders active icon when currentIndex == 4', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -229,8 +229,8 @@ void main() {
         ),
       );
 
-      // Active rooms icon: Icons.groups_rounded
-      expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
+      // Active profile icon: Icons.person_rounded
+      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
       // Center button shows pause icon when playing
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
     });
