@@ -32,7 +32,7 @@ class SocialRepository {
     final trimmed = query.trim();
     if (client == null || trimmed.isEmpty) return const [];
 
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'search_miee_users',
       params: {
         'p_query': trimmed,
@@ -43,7 +43,7 @@ class SocialRepository {
 
     if (res is! List) return const [];
     return res
-        .whereType<Map>()
+        .whereType<Map<dynamic, dynamic>>()
         .map((m) => SocialUserResult.fromMap(Map<String, dynamic>.from(m)))
         .toList();
   }
@@ -54,7 +54,7 @@ class SocialRepository {
     if (client == null) {
       throw Exception('Please sign in to send friend requests.');
     }
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'send_friend_request',
       params: {'p_recipient_id': recipientId},
     );
@@ -72,7 +72,7 @@ class SocialRepository {
     if (client == null) {
       throw Exception('Please sign in to manage friend requests.');
     }
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'respond_friend_request',
       params: {
         'p_request_id': requestId,
@@ -88,7 +88,7 @@ class SocialRepository {
   Future<bool> removeFriend(String friendId) async {
     final client = _client;
     if (client == null) return false;
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'remove_friend',
       params: {'p_friend_id': friendId},
     );
@@ -99,10 +99,10 @@ class SocialRepository {
   Future<List<FriendSummary>> getAcceptedFriends() async {
     final client = _client;
     if (client == null || client.auth.currentUser == null) return const [];
-    final res = await client.rpc('get_accepted_friends');
+    final res = await client.rpc<dynamic>('get_accepted_friends');
     if (res is! List) return const [];
     return res
-        .whereType<Map>()
+        .whereType<Map<dynamic, dynamic>>()
         .map((m) => FriendSummary.fromMap(Map<String, dynamic>.from(m)))
         .toList();
   }
@@ -174,7 +174,7 @@ class SocialRepository {
     if (client == null || client.auth.currentUser == null) {
       return const FriendActivity(sharingEnabled: false);
     }
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'get_friend_activity',
       params: {'p_friend_id': friendId},
     );
@@ -196,7 +196,7 @@ class SocialRepository {
     final client = _client;
     if (client == null || client.auth.currentUser == null) return;
     try {
-      await client.rpc(
+      await client.rpc<dynamic>(
         'publish_social_playback',
         params: {
           'p_track_id': trackId ?? '',
@@ -269,7 +269,7 @@ class SocialRepository {
         .limit(limit);
 
     return (rows as List)
-        .whereType<Map>()
+        .whereType<Map<dynamic, dynamic>>()
         .map((m) => SocialNotificationItem.fromMap(Map<String, dynamic>.from(m)))
         .toList();
   }
@@ -316,7 +316,7 @@ class SocialRepository {
     if (client == null) {
       throw Exception('Please sign in to invite friends.');
     }
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'send_room_invitation',
       params: {
         'p_room_id': roomId,
@@ -337,7 +337,7 @@ class SocialRepository {
     if (client == null) {
       throw Exception('Please sign in to respond to invitations.');
     }
-    final res = await client.rpc(
+    final res = await client.rpc<dynamic>(
       'respond_room_invitation',
       params: {
         'p_invitation_id': invitationId,

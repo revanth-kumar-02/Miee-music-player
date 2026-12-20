@@ -389,10 +389,10 @@ class _NotificationsTab extends ConsumerWidget {
       await repo.markNotificationRead(item.id);
       final joinCode = res['join_code']?.toString();
       if (joinCode != null && joinCode.isNotEmpty) {
-        final joined =
-            await ref.read(roomControllerProvider.notifier).joinRoom(joinCode);
-        if (joined && context.mounted) {
-          context.push('/rooms/active');
+        await ref.read(roomControllerProvider.notifier).joinRoom(joinCode);
+        final activeRoom = ref.read(roomControllerProvider).activeRoom;
+        if (activeRoom != null && context.mounted) {
+          await context.push('/rooms/active');
           return;
         }
       }
@@ -551,7 +551,7 @@ class _NotificationsTab extends ConsumerWidget {
                                 await repo.markNotificationRead(item.id);
                                 onRefresh();
                                 if (context.mounted) {
-                                  context.push('/friends/${item.actorId}');
+                                  await context.push('/friends/${item.actorId}');
                                 }
                               },
                               style: OutlinedButton.styleFrom(

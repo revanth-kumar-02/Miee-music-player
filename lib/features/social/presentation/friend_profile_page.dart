@@ -244,7 +244,7 @@ class FriendProfilePage extends ConsumerWidget {
                             leading: ClipRRect(
                               borderRadius: BorderRadius.circular(10),
                               child: MieeArtworkImage(
-                                imageUrl: np.imageUrl,
+                                explicitUrl: np.imageUrl,
                                 width: 52,
                                 height: 52,
                               ),
@@ -336,7 +336,7 @@ class FriendProfilePage extends ConsumerWidget {
                               leading: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: MieeArtworkImage(
-                                  imageUrl: activity.recentTracks[i].imageUrl,
+                                  explicitUrl: activity.recentTracks[i].imageUrl,
                                   width: 44,
                                   height: 44,
                                 ),
