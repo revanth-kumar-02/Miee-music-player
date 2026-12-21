@@ -79,3 +79,6 @@ e2e/screenshots/
 
 # Miee Release Admin Dashboard local config (contains Supabase project URL/anon key)
 admin_dashboard/config.js
+
+# Firebase Android client config (keep locally for builds; avoid secret-scanning alerts)
+android/app/google-services.json
