@@ -270,6 +270,19 @@ class MusicResultClassifier {
       }
     }
 
+    // Reject unofficial 8D / 16D / 3D fan-edited audio uploads (often misattributed
+    // or completely different devotional/ambient tracks reuploaded under hit titles).
+    if (RegExp(r'\b(8d|16d|3d)\s+(audio|song|music|version|mix|edit|remix)\b')
+            .hasMatch(titleLower) &&
+        !_isOfficialMusicLabel(channelLower)) {
+      return makeVerdict(
+        MusicTrackConfidence.rejected,
+        false,
+        'Unofficial 8D/16D/3D audio-modified upload: "$rawTitle"',
+        0,
+      );
+    }
+
     // Universal non-music creator / influencer / review / challenge title archetypes
     if (_hasCreatorTitleArchetype(titleLower, rawTitle)) {
       final isOfficialSong = titleLower.contains('official music video') ||

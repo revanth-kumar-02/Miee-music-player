@@ -43,6 +43,12 @@ class ArtworkResolver {
   /// In-flight deduplication map keyed by normalized [ArtworkQuery.cacheKey].
   final Map<String, Future<ResolvedArtwork>> _inFlight = {};
 
+  /// Short-lived in-memory negative cache to prevent repeatedly hammering
+  /// external artwork providers (iTunes/Deezer/MusicBrainz) on every widget
+  /// rebuild when a track genuinely has no confident studio cover.
+  final Map<String, DateTime> _negativeCache = {};
+  static const Duration _negativeCacheTtl = Duration(minutes: 15);
+
   ArtworkResolver({
     ArtworkCache? cache,
     LocalArtworkProvider? localProvider,
@@ -270,6 +276,10 @@ class ArtworkResolver {
           }
         }
       } else {
+        final negExpiry = _negativeCache[key];
+        if (negExpiry != null && DateTime.now().isBefore(negExpiry)) {
+          return ResolvedArtwork.neutralFallback();
+        }
         debugPrint('[ArtworkDiag] Cache MISS for "${query.title}" ($key)');
       }
     }
@@ -363,6 +373,7 @@ class ArtworkResolver {
 
       debugPrint(
           '[ArtworkDiag] External providers unconfident or unavailable for "${query.title}". Returning neutral fallback (never YouTube thumbnail).');
+      _negativeCache[key] = DateTime.now().add(_negativeCacheTtl);
       return ResolvedArtwork.neutralFallback();
     }
 

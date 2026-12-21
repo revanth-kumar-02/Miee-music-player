@@ -335,9 +335,11 @@ class _PlaylistsPageState extends ConsumerState<PlaylistsPage> {
               ],
             ),
       body: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: isDesktop ? 28.0 : AppSpacing.marginMobile,
-          vertical: 12.0,
+        padding: EdgeInsets.fromLTRB(
+          isDesktop ? 28.0 : AppSpacing.marginMobile,
+          12.0,
+          isDesktop ? 28.0 : AppSpacing.marginMobile,
+          isDesktop ? 96.0 : 184.0 + MediaQuery.of(context).padding.bottom,
         ),
         physics: const BouncingScrollPhysics(),
         child: Column(

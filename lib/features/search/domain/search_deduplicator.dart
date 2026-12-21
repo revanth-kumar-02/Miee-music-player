@@ -1757,8 +1757,13 @@ class SearchDeduplicator {
           rawTitle.contains('bass boost') ||
           rawTitle.contains('bass pro') ||
           rawTitle.contains('8d audio') ||
+          rawTitle.contains('8d song') ||
+          rawTitle.contains('8d music') ||
+          rawTitle.contains('8d version') ||
           rawTitle.contains('3d audio') ||
+          rawTitle.contains('3d song') ||
           rawTitle.contains('16d audio') ||
+          rawTitle.contains('16d song') ||
           rawTitle.contains('dolby atmos edit') ||
           rawTitle.contains('dts audio') ||
           rawTitle.contains('earrape') ||
@@ -1766,7 +1771,10 @@ class SearchDeduplicator {
           collapsedTitle.contains('boosted') ||
           collapsedTitle.contains('bassboost') ||
           collapsedTitle.contains('8daudio') ||
-          RegExp(r'\b(bass\s+(audio|boosted|boost)|8d\s+audio|boosted)\b')
+          collapsedTitle.contains('8dsong') ||
+          collapsedTitle.contains('16daudio') ||
+          collapsedTitle.contains('16dsong') ||
+          RegExp(r'\b(bass\s+(audio|boosted|boost)|(8d|16d|3d)\s+(audio|song|music|version|mix|edit|remix)|boosted)\b')
               .hasMatch(rawTitle)) {
         return EditType.audioModified;
       }
