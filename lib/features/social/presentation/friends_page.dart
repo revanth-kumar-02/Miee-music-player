@@ -12,8 +12,13 @@ import '../providers/social_providers.dart';
 /// Tabs: Friends | Requests | Notifications
 class FriendsPage extends ConsumerStatefulWidget {
   final int initialTabIndex;
+  final String? highlightRequestId;
 
-  const FriendsPage({super.key, this.initialTabIndex = 0});
+  const FriendsPage({
+    super.key,
+    this.initialTabIndex = 0,
+    this.highlightRequestId,
+  });
 
   @override
   ConsumerState<FriendsPage> createState() => _FriendsPageState();
@@ -97,7 +102,10 @@ class _FriendsPageState extends ConsumerState<FriendsPage>
         controller: _tabController,
         children: [
           _AcceptedFriendsTab(onRefresh: _refreshAll),
-          _RequestsTab(onRefresh: _refreshAll),
+          _RequestsTab(
+            onRefresh: _refreshAll,
+            highlightRequestId: widget.highlightRequestId,
+          ),
           _NotificationsTab(onRefresh: _refreshAll),
         ],
       ),
@@ -187,36 +195,56 @@ class _AcceptedFriendsTab extends ConsumerWidget {
   }
 }
 
-class _RequestsTab extends ConsumerWidget {
+class _RequestsTab extends ConsumerStatefulWidget {
   final VoidCallback onRefresh;
+  final String? highlightRequestId;
 
-  const _RequestsTab({required this.onRefresh});
+  const _RequestsTab({
+    required this.onRefresh,
+    this.highlightRequestId,
+  });
+
+  @override
+  ConsumerState<_RequestsTab> createState() => _RequestsTabState();
+}
+
+class _RequestsTabState extends ConsumerState<_RequestsTab> {
+  final Set<String> _busyRequestIds = <String>{};
 
   Future<void> _respond(
     BuildContext context,
-    WidgetRef ref,
     String requestId,
     String action,
   ) async {
+    if (!_busyRequestIds.add(requestId)) return;
+    setState(() {});
     try {
       await ref.read(socialRepositoryProvider).respondFriendRequest(
             requestId: requestId,
             action: action,
           );
-      onRefresh();
+      widget.onRefresh();
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text(e.toString())),
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyRequestIds.remove(requestId);
+        });
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = context.colors;
     final reqsAsync = ref.watch(friendRequestsProvider);
+    final onRefresh = widget.onRefresh;
+    final highlightId = widget.highlightRequestId;
 
     return reqsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -250,71 +278,82 @@ class _RequestsTab extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               ...incoming.map(
-                (req) => Card(
-                  elevation: 0,
-                  color: c.surfaceCard,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: c.borderSubtle),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        ProfileAvatar(
-                          imageUrl: req.otherAvatarUrl,
-                          fallbackInitials: req.otherDisplayName,
-                          size: 42,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                req.otherDisplayName,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (req.otherUsername != null)
+                (req) {
+                  final isHighlighted =
+                      highlightId != null && highlightId == req.id;
+                  final isBusy = _busyRequestIds.contains(req.id);
+                  return Card(
+                    elevation: 0,
+                    color: isHighlighted ? c.accentSubtleBg : c.surfaceCard,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: isHighlighted ? c.accentCobalt : c.borderSubtle,
+                        width: isHighlighted ? 1.5 : 1.0,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          ProfileAvatar(
+                            imageUrl: req.otherAvatarUrl,
+                            fallbackInitials: req.otherDisplayName,
+                            size: 42,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  '@${req.otherUsername}',
+                                  req.otherDisplayName,
                                   style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 12,
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                            ],
+                                if (req.otherUsername != null)
+                                  Text(
+                                    '@${req.otherUsername}',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              _respond(context, ref, req.id, 'decline'),
-                          child: Text(
-                            'Decline',
-                            style: TextStyle(color: c.textSecondary),
+                          TextButton(
+                            onPressed: isBusy
+                                ? null
+                                : () => _respond(context, req.id, 'decline'),
+                            child: Text(
+                              'Decline',
+                              style: TextStyle(color: c.textSecondary),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        ElevatedButton(
-                          onPressed: () =>
-                              _respond(context, ref, req.id, 'accept'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: c.accentCobalt,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          const SizedBox(width: 4),
+                          ElevatedButton(
+                            onPressed: isBusy
+                                ? null
+                                : () => _respond(context, req.id, 'accept'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: c.accentCobalt,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: const StadiumBorder(),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            child: const Text('Accept'),
                           ),
-                          child: const Text('Accept'),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 16),
             ],
@@ -355,8 +394,9 @@ class _RequestsTab extends ConsumerWidget {
                       style: TextStyle(color: c.textSecondary, fontSize: 12),
                     ),
                     trailing: TextButton(
-                      onPressed: () =>
-                          _respond(context, ref, req.id, 'cancel'),
+                      onPressed: _busyRequestIds.contains(req.id)
+                          ? null
+                          : () => _respond(context, req.id, 'cancel'),
                       child: const Text('Cancel'),
                     ),
                   ),

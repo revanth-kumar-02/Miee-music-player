@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -32,6 +33,60 @@ final socialPushServiceProvider = Provider<SocialPushService>((ref) {
               fromUserTap: true,
             ),
       );
+    },
+    onFriendRequestTap: (requestId, {senderId, notificationId}) async {
+      final repo = ref.read(socialRepositoryProvider);
+      final currentUserId = repo.currentUserId;
+
+      Map<String, dynamic>? row;
+      try {
+        row = await repo.getFriendRequestById(requestId);
+      } catch (e) {
+        final ctx = rootNavigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+            const SnackBar(
+              content: Text('Could not verify this friend request. Please try again.'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return;
+      }
+
+      final validation = validateFriendRequestTap(
+        currentUserId: currentUserId,
+        requestRow: row,
+        requestedId: requestId,
+      );
+
+      // Refresh live social lists regardless of state so UI matches backend.
+      ref.invalidate(friendRequestsProvider);
+      ref.invalidate(friendsListProvider);
+      ref.invalidate(socialNotificationsProvider);
+
+      if (validation.shouldOpenPendingRequests) {
+        await router.push<void>(
+          '/friends?tab=1&requestId=${Uri.encodeQueryComponent(requestId)}',
+        );
+        return;
+      }
+
+      final msg = validation.message;
+      if (msg != null && msg.isNotEmpty) {
+        final ctx = rootNavigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+            SnackBar(
+              content: Text(msg),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+      if (validation.status == FriendRequestTapStatus.alreadyAccepted) {
+        await router.push<void>('/friends');
+      }
     },
   );
   ref.onDispose(service.dispose);

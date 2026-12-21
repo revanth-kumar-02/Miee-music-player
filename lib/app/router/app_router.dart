@@ -486,7 +486,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/friends',
             builder: (context, state) {
               final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
-              return FriendsPage(initialTabIndex: tab);
+              final highlightRequestId = state.uri.queryParameters['requestId'];
+              return FriendsPage(
+                initialTabIndex: tab,
+                highlightRequestId: highlightRequestId,
+              );
             },
           ),
           GoRoute(

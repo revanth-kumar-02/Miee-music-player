@@ -108,6 +108,22 @@ class SocialRepository {
         .toList();
   }
 
+  /// Fetches a single friend request row by ID for recipient & status verification.
+  Future<Map<String, dynamic>?> getFriendRequestById(String requestId) async {
+    final client = _client;
+    final trimmed = requestId.trim();
+    if (client == null || client.auth.currentUser == null || trimmed.isEmpty) {
+      return null;
+    }
+    final row = await client
+        .from('friend_requests')
+        .select('id, sender_id, recipient_id, status, created_at')
+        .eq('id', trimmed)
+        .maybeSingle();
+    if (row == null) return null;
+    return Map<String, dynamic>.from(row);
+  }
+
   /// Loads pending incoming and outgoing friend requests for the current user.
   Future<List<FriendRequestItem>> getPendingRequests() async {
     final client = _client;

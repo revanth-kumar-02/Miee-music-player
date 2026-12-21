@@ -1,3 +1,94 @@
+/// Outcome of validating a tapped friend-request notification against Supabase.
+enum FriendRequestTapStatus {
+  openPending,
+  alreadyAccepted,
+  alreadyDeclined,
+  cancelled,
+  notFound,
+  wrongRecipient,
+  unauthenticated,
+  error,
+}
+
+class FriendRequestTapValidation {
+  final FriendRequestTapStatus status;
+  final String? requestId;
+  final String? message;
+
+  const FriendRequestTapValidation({
+    required this.status,
+    this.requestId,
+    this.message,
+  });
+
+  bool get shouldOpenPendingRequests =>
+      status == FriendRequestTapStatus.openPending;
+}
+
+/// Evaluates an actual Supabase `friend_requests` row against the active user.
+/// Never trusts notification payload data alone.
+FriendRequestTapValidation validateFriendRequestTap({
+  required String? currentUserId,
+  required Map<String, dynamic>? requestRow,
+  required String requestedId,
+}) {
+  if (currentUserId == null || currentUserId.trim().isEmpty) {
+    return const FriendRequestTapValidation(
+      status: FriendRequestTapStatus.unauthenticated,
+      message: 'Please sign in to view this friend request.',
+    );
+  }
+  if (requestRow == null) {
+    return FriendRequestTapValidation(
+      status: FriendRequestTapStatus.notFound,
+      requestId: requestedId,
+      message: 'This friend request is no longer available.',
+    );
+  }
+
+  final recipientId = (requestRow['recipient_id'] ?? '').toString().trim();
+  if (recipientId != currentUserId.trim()) {
+    return FriendRequestTapValidation(
+      status: FriendRequestTapStatus.wrongRecipient,
+      requestId: requestedId,
+      message: 'This friend request belongs to a different account.',
+    );
+  }
+
+  final status = (requestRow['status'] ?? '').toString().trim().toLowerCase();
+  switch (status) {
+    case 'pending':
+      return FriendRequestTapValidation(
+        status: FriendRequestTapStatus.openPending,
+        requestId: requestedId,
+      );
+    case 'accepted':
+      return FriendRequestTapValidation(
+        status: FriendRequestTapStatus.alreadyAccepted,
+        requestId: requestedId,
+        message: 'You have already accepted this friend request.',
+      );
+    case 'declined':
+      return FriendRequestTapValidation(
+        status: FriendRequestTapStatus.alreadyDeclined,
+        requestId: requestedId,
+        message: 'This friend request was already declined.',
+      );
+    case 'cancelled':
+      return FriendRequestTapValidation(
+        status: FriendRequestTapStatus.cancelled,
+        requestId: requestedId,
+        message: 'This friend request was cancelled by the sender.',
+      );
+    default:
+      return FriendRequestTapValidation(
+        status: FriendRequestTapStatus.notFound,
+        requestId: requestedId,
+        message: 'This friend request is no longer available.',
+      );
+  }
+}
+
 /// Pure domain model and deep-link resolver for Miee social push notifications.
 /// Kept free of Flutter/Supabase dependencies for deterministic unit testing.
 class PushNotificationPayload {
@@ -39,6 +130,9 @@ class PushNotificationPayload {
   String get deepLinkRoute {
     switch (eventType) {
       case 'friend_request_received':
+        if (entityId.isNotEmpty) {
+          return '/friends?tab=1&requestId=${Uri.encodeQueryComponent(entityId)}';
+        }
         return '/friends?tab=1';
       case 'friend_request_accepted':
         return actorId.isNotEmpty ? '/friends/$actorId' : '/friends';
@@ -49,19 +143,38 @@ class PushNotificationPayload {
     }
   }
 
-  /// Parses a raw FCM/native data payload safely. Returns `null` if required
-  /// fields are missing or the event type is unrecognized.
+  /// Parses a raw FCM/native data payload safely. Supports both canonical
+  /// `event_type` / `entity_id` / `actor_id` fields and `type: friend_request`
+  /// / `request_id` / `sender_id` aliases.
   static PushNotificationPayload? tryFromMap(Map<String, dynamic> map) {
-    final id = (map['notification_id'] ?? map['id'] ?? '').toString().trim();
-    final eventType = (map['event_type'] ?? '').toString().trim();
+    final rawType = (map['event_type'] ?? map['type'] ?? '').toString().trim();
+    final eventType = rawType == 'friend_request'
+        ? 'friend_request_received'
+        : rawType;
+    final entityId =
+        (map['entity_id'] ?? map['request_id'] ?? '').toString().trim();
+    final actorId =
+        (map['actor_id'] ?? map['sender_id'] ?? '').toString().trim();
+    final id = (map['notification_id'] ?? map['id'] ?? entityId)
+        .toString()
+        .trim();
+
     if (id.isEmpty || !supportedEventTypes.contains(eventType)) return null;
+
+    final senderName = (map['sender_name'] ?? '').toString().trim();
+    final rawTitle = (map['title'] ?? '').toString().trim();
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (senderName.isNotEmpty && eventType == 'friend_request_received'
+            ? '$senderName sent you a friend request'
+            : 'Miee');
 
     return PushNotificationPayload(
       notificationId: id,
       eventType: eventType,
-      actorId: (map['actor_id'] ?? '').toString().trim(),
-      entityId: (map['entity_id'] ?? '').toString().trim(),
-      title: (map['title'] ?? 'Miee').toString(),
+      actorId: actorId,
+      entityId: entityId,
+      title: title,
       body: (map['body'] ?? '').toString(),
     );
   }

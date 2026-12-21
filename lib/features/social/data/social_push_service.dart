@@ -18,9 +18,15 @@ class SocialPushService {
   static const MethodChannel _channel = MethodChannel('app.miee.music/push');
 
   final GoRouter? _router;
-  final void Function(String invitationId, {String? notificationId, String? title, String? actorId})?
-      _onRoomInvitationTap;
+  final void Function(String invitationId,
+      {String? notificationId, String? title, String? actorId})? _onRoomInvitationTap;
+  final Future<void> Function(
+    String requestId, {
+    String? senderId,
+    String? notificationId,
+  })? _onFriendRequestTap;
   final Set<String> _shownNotificationIds = <String>{};
+  final Set<String> _handledTapKeys = <String>{};
   String? _currentRegisteredToken;
   bool _initialized = false;
   StreamSubscription<String>? _tokenRefreshSub;
@@ -29,10 +35,17 @@ class SocialPushService {
 
   SocialPushService({
     GoRouter? router,
-    void Function(String invitationId, {String? notificationId, String? title, String? actorId})?
+    void Function(String invitationId,
+            {String? notificationId, String? title, String? actorId})?
         onRoomInvitationTap,
+    Future<void> Function(
+      String requestId, {
+      String? senderId,
+      String? notificationId,
+    })? onFriendRequestTap,
   })  : _router = router,
-        _onRoomInvitationTap = onRoomInvitationTap;
+        _onRoomInvitationTap = onRoomInvitationTap,
+        _onFriendRequestTap = onFriendRequestTap;
 
   bool get isAndroidSupported => !kIsWeb && Platform.isAndroid;
   bool get _isFirebaseReady => isAndroidSupported && Firebase.apps.isNotEmpty;
@@ -56,6 +69,76 @@ class SocialPushService {
     }
   }
 
+  /// Centralized handler for all notification taps (foreground local banner,
+  /// background `onMessageOpenedApp`, and terminated `getInitialMessage`).
+  Future<void> handleNotificationDataTap(
+    Map<String, dynamic> data, {
+    String? fallbackRoute,
+  }) async {
+    final payload = PushNotificationPayload.tryFromMap(data);
+    final tapKey = payload != null
+        ? '${payload.eventType}:${payload.notificationId}:${payload.entityId}'
+        : 'route:${fallbackRoute ?? data['route'] ?? ''}';
+
+    if (!_handledTapKeys.add(tapKey)) {
+      return;
+    }
+
+    if (payload != null &&
+        payload.eventType == 'room_invitation_received' &&
+        payload.entityId.isNotEmpty) {
+      final roomHandler = _onRoomInvitationTap;
+      if (roomHandler != null) {
+        roomHandler(
+          payload.entityId,
+          notificationId: payload.notificationId,
+          title: payload.title,
+          actorId: payload.actorId,
+        );
+        return;
+      }
+    }
+
+    if (payload != null &&
+        payload.eventType == 'friend_request_received' &&
+        payload.entityId.isNotEmpty) {
+      final frHandler = _onFriendRequestTap;
+      if (frHandler != null) {
+        await frHandler(
+          payload.entityId,
+          senderId: payload.actorId.isNotEmpty ? payload.actorId : null,
+          notificationId: payload.notificationId,
+        );
+        return;
+      }
+    }
+
+    final route = fallbackRoute ?? data['route']?.toString();
+    await _navigateFromRawRoute(route ?? payload?.deepLinkRoute);
+  }
+
+  Future<void> _handleRawRouteTap(String? rawRoute) async {
+    final route = sanitizeSocialNotificationRoute(rawRoute);
+    if (route == null) return;
+    final uri = Uri.tryParse(route);
+    final requestId = uri?.queryParameters['requestId']?.trim();
+    if (uri != null &&
+        uri.path == '/friends' &&
+        uri.queryParameters['tab'] == '1' &&
+        requestId != null &&
+        requestId.isNotEmpty) {
+      await handleNotificationDataTap(
+        {
+          'event_type': 'friend_request_received',
+          'entity_id': requestId,
+        },
+        fallbackRoute: route,
+      );
+      return;
+    }
+    await _navigateFromRawRoute(route);
+  }
+
   /// Ensures Android notification channels exist, wires tap callbacks,
   /// and connects Firebase Cloud Messaging listeners when Firebase is ready.
   Future<void> initialize() async {
@@ -64,7 +147,7 @@ class SocialPushService {
 
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onNotificationTap') {
-        await _navigateFromRawRoute(call.arguments?.toString());
+        await _handleRawRouteTap(call.arguments?.toString());
       }
     });
 
@@ -72,7 +155,9 @@ class SocialPushService {
       await _channel.invokeMethod<bool>('ensureChannels');
       final initialRoute =
           await _channel.invokeMethod<String>('getInitialNotificationRoute');
-      await _navigateFromRawRoute(initialRoute);
+      if (initialRoute != null && initialRoute.isNotEmpty) {
+        await _handleRawRouteTap(initialRoute);
+      }
     } catch (e) {
       debugPrint('[SocialPush] Channel init skipped: $e');
     }
@@ -105,42 +190,12 @@ class SocialPushService {
       });
 
       _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        final payload = PushNotificationPayload.tryFromMap(message.data);
-        final tapHandler = _onRoomInvitationTap;
-        if (payload != null &&
-            payload.eventType == 'room_invitation_received' &&
-            payload.entityId.isNotEmpty &&
-            tapHandler != null) {
-          tapHandler(
-            payload.entityId,
-            notificationId: payload.notificationId,
-            title: payload.title,
-            actorId: payload.actorId,
-          );
-          return;
-        }
-        final route = message.data['route']?.toString();
-        unawaited(_navigateFromRawRoute(route ?? payload?.deepLinkRoute));
+        unawaited(handleNotificationDataTap(message.data));
       });
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        final payload = PushNotificationPayload.tryFromMap(initialMessage.data);
-        final tapHandler = _onRoomInvitationTap;
-        if (payload != null &&
-            payload.eventType == 'room_invitation_received' &&
-            payload.entityId.isNotEmpty &&
-            tapHandler != null) {
-          tapHandler(
-            payload.entityId,
-            notificationId: payload.notificationId,
-            title: payload.title,
-            actorId: payload.actorId,
-          );
-        } else {
-          final route = initialMessage.data['route']?.toString();
-          await _navigateFromRawRoute(route ?? payload?.deepLinkRoute);
-        }
+        await handleNotificationDataTap(initialMessage.data);
       }
 
       await syncFcmToken();
