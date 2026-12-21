@@ -108,14 +108,13 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
             ref.watch(appUpdateProvider.select((s) => s.isBlockedBelowMinimum));
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
-          child: isBlocked
-              ? const MandatoryUpdateGate()
-              : Stack(
-                  children: [
-                    child ?? const SizedBox.shrink(),
-                    const RoomInvitationOverlayHost(),
-                  ],
-                ),
+          child: Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              if (!isBlocked) const RoomInvitationOverlayHost(),
+              const AppUpdateOverlayHost(),
+            ],
+          ),
         );
       },
     );

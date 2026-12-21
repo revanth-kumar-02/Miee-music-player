@@ -72,7 +72,7 @@ create table if not exists public.app_releases (
     check (apk_sha256 ~ '^[0-9a-fA-F]{64}$'),
   constraint app_releases_storage_path_safe
     check (
-      apk_storage_path ~ '^releases/[A-Za-z0-9._-]+\\.apk$'
+      apk_storage_path ~ '^releases/[A-Za-z0-9._-]+\.apk$'
       and position('..' in apk_storage_path) = 0
     ),
   constraint app_releases_notes_is_array

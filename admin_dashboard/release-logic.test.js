@@ -176,3 +176,8 @@ test('successful publication uploads, saves draft, and activates via RPC', async
     'publish:rel-4',
   ]);
 });
+
+test('buildApkStoragePath generates safe Postgres-compatible .apk paths', () => {
+  assert.equal(buildApkStoragePath('4.1.0', 5), 'releases/miee-v4.1.0-b5.apk');
+  assert.equal(buildApkStoragePath(' 4.1.0 beta ', 6), 'releases/miee-v4.1.0-beta-b6.apk');
+});
