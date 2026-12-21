@@ -543,6 +543,31 @@ class SearchDeduplicator {
     return _normalizeBaseTitle(title, rawTitle ?? title, artist ?? '');
   }
 
+  static final RegExp _queueVariantSuffixRegex = RegExp(
+    r'\s*[\(\[\-\|–—]\s*(?:female|male|duet|solo|reprise|unplugged|acoustic|original|full|extended|short|movie|film|album|sad|happy)?\s*(?:version|ver|vocal|edition|edit|mix|cut)?\s*[\)\]]?\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _queueVersionTagRegex = RegExp(
+    r'\b(?:female|male|duet|solo|reprise|unplugged|acoustic)\s*(?:version|ver|vocal|edition)?\b',
+    caseSensitive: false,
+  );
+
+  /// Queue-only song title key that collapses same-song vocal/version variants
+  /// (e.g. `"Rathinamo (Male Version)"` and `"Rathinamo (Female Version)"`)
+  /// without affecting search result display.
+  static String queueSongTitleKey(MusicItem item) {
+    final raw = (item is Track) ? (item.rawTitle ?? item.title) : item.title;
+    var base = _normalizeBaseTitle(item.title, raw, item.artist)
+        .toLowerCase()
+        .trim();
+    base = base.replaceAll(_queueVersionTagRegex, ' ');
+    base = base.replaceAll(_queueVariantSuffixRegex, ' ');
+    base = base.replaceAll(RegExp(r'[\(\)\[\]\-–—\|]+'), ' ');
+    base = base.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return base;
+  }
+
   /// Public exposure of artist normalization.
   static String normalizeArtist(String rawChannel) {
     return _normalizeArtist(rawChannel);

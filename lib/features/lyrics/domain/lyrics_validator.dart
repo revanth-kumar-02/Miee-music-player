@@ -101,11 +101,11 @@ class LyricsValidator {
         queryDuration.inSeconds > 0 &&
         candidateDuration.inSeconds > 0) {
       final diff = (queryDuration.inSeconds - candidateDuration.inSeconds).abs();
-      if (diff > 45) {
+      if (diff > 90) {
         return LyricsMatchResult(
           isValid: false,
           confidence: 0.0,
-          reason: 'Duration divergence too high: ${diff}s (>45s max allowed)',
+          reason: 'Duration divergence too high: ${diff}s (>90s max allowed)',
           durationScore: 0.0,
         );
       }
@@ -115,8 +115,12 @@ class LyricsValidator {
         durationScore = 0.85;
       } else if (diff <= 25) {
         durationScore = 0.60;
-      } else {
+      } else if (diff <= 45) {
         durationScore = 0.35;
+      } else {
+        // Extended YouTube lyrical/video uploads with long intros/outros;
+        // repository downgrades >15s mismatch to unsynced plain lyrics.
+        durationScore = 0.20;
       }
     }
 

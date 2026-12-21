@@ -935,12 +935,7 @@ class RecommendationService {
     final currentArtistNorm =
         SearchDeduplicator.normalizeArtist(primaryArtistQuery);
 
-    final currentBaseTitle = SearchDeduplicator.normalizeBaseTitle(
-      currentTrack.title,
-      rawTitle:
-          (currentTrack is Track) ? currentTrack.rawTitle : currentTrack.title,
-      artist: currentTrack.artist,
-    ).toLowerCase().trim();
+    final currentBaseTitle = SearchDeduplicator.queueSongTitleKey(currentTrack);
 
     final preferredLanguages = profile?.preferredLanguages ?? const <String>[];
     final onboardingArtistsNorm = (profile?.selectedArtists ?? const [])
@@ -973,18 +968,16 @@ class RecommendationService {
         return false;
       }
 
-      // Reject different artists' tracks merely sharing the current track's title
-      final candidateBaseTitle = SearchDeduplicator.normalizeBaseTitle(
-        track.title,
-        rawTitle: (track is Track) ? track.rawTitle : track.title,
-        artist: track.artist,
-      ).toLowerCase().trim();
+      // Reject duplicate uploads or vocal versions sharing the current track's
+      // queue song title key (e.g., Male/Female/Reprise versions of the same song).
+      final candidateBaseTitle = SearchDeduplicator.queueSongTitleKey(track);
       final candidateArtistNorm =
           SearchDeduplicator.normalizeArtist(track.artist);
 
       if (currentBaseTitle.isNotEmpty &&
           candidateBaseTitle == currentBaseTitle &&
-          candidateArtistNorm != currentArtistNorm) {
+          (currentBaseTitle.length >= 4 ||
+              candidateArtistNorm != currentArtistNorm)) {
         return false;
       }
 
@@ -1295,6 +1288,69 @@ class RecommendationService {
       } catch (e) {
         debugPrint(
             '[RecommendationService] Related-artist diversity expansion failed: $e');
+      }
+    }
+
+    // Bounded same-language continuation fallback for indie/regional tracks
+    // when related videos and related artists cannot fill the queue.
+    // Respects maxTracksPerArtist and never falls back to arbitrary global charts.
+    if (upcoming.length < limit) {
+      final fallbackLanguage = seedLanguage != 'Unknown'
+          ? seedLanguage
+          : (preferredLanguages.isNotEmpty ? preferredLanguages.first : '');
+      if (fallbackLanguage.isNotEmpty) {
+        try {
+          final langQuery = '$fallbackLanguage indie melody songs';
+          final langVideos = await _youtubeRepo
+              .search(langQuery)
+              .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+          final langPool = <({
+            MusicItem track,
+            String artistNorm,
+            String baseTitle,
+          })>[];
+          final usedBaseTitles = <String>{
+            if (currentBaseTitle.length >= 4) currentBaseTitle,
+            ...upcoming
+                .map((t) => SearchDeduplicator.normalizeBaseTitle(
+                      t.title,
+                      rawTitle: (t is Track) ? t.rawTitle : t.title,
+                      artist: t.artist,
+                    ).toLowerCase().trim())
+                .where((b) => b.length >= 4),
+          };
+          for (final v in langVideos) {
+            if (!isValidAutoplayVideo(v)) continue;
+            final track = v.toTrack();
+            if (!isValidCandidate(track)) continue;
+            final bt = SearchDeduplicator.normalizeBaseTitle(
+              track.title,
+              rawTitle: track.rawTitle,
+              artist: track.artist,
+            ).toLowerCase().trim();
+            if (bt.length >= 4 && !usedBaseTitles.add(bt)) continue;
+            seenPoolKeys.add(SearchDeduplicator.computeRecordingKey(track));
+            seenPoolBaseKeys.add(
+                SearchDeduplicator.computeLanguageAgnosticRecordingKey(track));
+            seenPoolIds.add(_normalizeTrackId(track.id));
+            langPool.add((
+              track: track,
+              artistNorm: SearchDeduplicator.normalizeArtist(track.artist),
+              baseTitle: bt,
+            ));
+          }
+          for (final entry in langPool) {
+            if (upcoming.length >= limit) break;
+            final count = artistCounts[entry.artistNorm] ?? 0;
+            if (entry.artistNorm.isEmpty || count < maxTracksPerArtist) {
+              artistCounts[entry.artistNorm] = count + 1;
+              upcoming.add(entry.track);
+            }
+          }
+        } catch (e) {
+          debugPrint(
+              '[RecommendationService] Language-matched queue fallback failed: $e');
+        }
       }
     }
 

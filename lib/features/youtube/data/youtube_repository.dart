@@ -538,7 +538,7 @@ class YouTubeRepository {
       }
       if (!MusicResultClassifier.isValidMusicTrack(track)) return false;
 
-      // Do NOT add different artists' tracks merely because they share the selected track's title
+      // Do NOT add duplicate uploads of the same song (even from a different uploader/channel)
       final trackBaseTitle = SearchDeduplicator.normalizeBaseTitle(
         track.title,
         rawTitle: track.rawTitle,
@@ -549,7 +549,7 @@ class YouTubeRepository {
       );
       if (seedBaseTitle.isNotEmpty &&
           trackBaseTitle == seedBaseTitle &&
-          trackArtistNorm != seedArtistNorm) {
+          (seedBaseTitle.length >= 4 || trackArtistNorm != seedArtistNorm)) {
         return false;
       }
 

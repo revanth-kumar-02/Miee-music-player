@@ -558,11 +558,16 @@ class PlayerController extends StateNotifier<PlaybackState> {
     final targetRecKey = targetTrack != null
         ? SearchDeduplicator.computeRecordingKey(targetTrack)
         : null;
+    final targetBaseTitle = targetTrack != null
+        ? SearchDeduplicator.queueSongTitleKey(targetTrack)
+        : '';
 
     final seenNormIds = <String>{};
     final seenRecKeys = <String>{};
+    final seenBaseTitles = <String>{};
     final uniqueTracks = <MusicItem>[];
     int resolvedStartIndex = 0;
+    bool targetAdded = false;
 
     // Reserve target track identity first to ensure priority
     if (targetNormId != null && targetNormId.isNotEmpty) {
@@ -571,15 +576,20 @@ class PlayerController extends StateNotifier<PlaybackState> {
     if (targetRecKey != null && targetRecKey.isNotEmpty) {
       seenRecKeys.add(targetRecKey);
     }
+    if (targetBaseTitle.length >= 4) {
+      seenBaseTitles.add(targetBaseTitle);
+    }
 
     for (int i = 0; i < tracks.length; i++) {
       final t = tracks[i];
       final normId = _normalizeTrackId(t.id);
       final recKey = SearchDeduplicator.computeRecordingKey(t);
-      final isTarget =
-          (i == startIndex) || (targetNormId != null && normId == targetNormId);
+      final baseTitle = SearchDeduplicator.queueSongTitleKey(t);
+      final isTarget = (i == startIndex) ||
+          (!targetAdded && targetNormId != null && normId == targetNormId);
 
-      if (isTarget) {
+      if (isTarget && !targetAdded) {
+        targetAdded = true;
         uniqueTracks.add(t);
         resolvedStartIndex = uniqueTracks.length - 1;
         continue;
@@ -591,9 +601,17 @@ class PlayerController extends StateNotifier<PlaybackState> {
       if (recKey.isNotEmpty && seenRecKeys.contains(recKey)) {
         continue;
       }
+      if (baseTitle.length >= 4 && seenBaseTitles.contains(baseTitle)) {
+        continue;
+      }
+      if (!_isPlayableMusicItem(t) ||
+          (t.isYoutube && _isLongCompilationDuration(t.duration))) {
+        continue;
+      }
 
       if (normId.isNotEmpty) seenNormIds.add(normId);
       if (recKey.isNotEmpty) seenRecKeys.add(recKey);
+      if (baseTitle.length >= 4) seenBaseTitles.add(baseTitle);
       uniqueTracks.add(t);
     }
 
@@ -829,13 +847,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
                 SearchDeduplicator.computeLanguageAgnosticRecordingKey(t))
             .toSet();
 
-        final currentBaseTitle = SearchDeduplicator.normalizeBaseTitle(
-          current.title,
-          rawTitle: (current is Track) ? current.rawTitle : current.title,
-          artist: current.artist,
-        ).toLowerCase().trim();
-        final currentArtistNorm =
-            SearchDeduplicator.normalizeArtist(current.artist);
+        final currentBaseTitle = SearchDeduplicator.queueSongTitleKey(current);
 
         final freshTracks = <MusicItem>[];
         for (final t in upcoming) {
@@ -866,33 +878,14 @@ class PlayerController extends StateNotifier<PlaybackState> {
             continue;
           }
 
-          // Reject different artists' tracks merely sharing the current track's title
-          final tBaseTitle = SearchDeduplicator.normalizeBaseTitle(
-            t.title,
-            rawTitle: (t is Track) ? t.rawTitle : t.title,
-            artist: t.artist,
-          ).toLowerCase().trim();
-          final tArtistNorm = SearchDeduplicator.normalizeArtist(t.artist);
-          if (currentBaseTitle.isNotEmpty &&
-              tBaseTitle == currentBaseTitle &&
-              tArtistNorm != currentArtistNorm) {
-            continue;
-          }
+          // Reject duplicate songs/versions sharing the same queue title key
+          final tBaseTitle = SearchDeduplicator.queueSongTitleKey(t);
           if (tBaseTitle.length >= 4 &&
-              _queueManager.queue.any((q) =>
-                  SearchDeduplicator.normalizeBaseTitle(
-                    q.title,
-                    rawTitle: (q is Track) ? q.rawTitle : q.title,
-                    artist: q.artist,
-                  ).toLowerCase().trim() ==
-                  tBaseTitle) ||
-              freshTracks.any((f) =>
-                  SearchDeduplicator.normalizeBaseTitle(
-                    f.title,
-                    rawTitle: (f is Track) ? f.rawTitle : f.title,
-                    artist: f.artist,
-                  ).toLowerCase().trim() ==
-                  tBaseTitle)) {
+              (tBaseTitle == currentBaseTitle ||
+                  _queueManager.queue.any((q) =>
+                      SearchDeduplicator.queueSongTitleKey(q) == tBaseTitle) ||
+                  freshTracks.any((f) =>
+                      SearchDeduplicator.queueSongTitleKey(f) == tBaseTitle))) {
             continue;
           }
 
@@ -1540,6 +1533,22 @@ class PlayerController extends StateNotifier<PlaybackState> {
   Future<void> setVolume(double volume) async {
     await _handler.setVolume(volume);
     state = state.copyWith(volume: volume.clamp(0.0, 1.0));
+  }
+
+  bool _isLongCompilationDuration(String duration) {
+    final parts = duration.trim().split(':');
+    int seconds = 0;
+    if (parts.length == 2) {
+      final m = int.tryParse(parts[0]) ?? 0;
+      final s = int.tryParse(parts[1]) ?? 0;
+      seconds = m * 60 + s;
+    } else if (parts.length == 3) {
+      final h = int.tryParse(parts[0]) ?? 0;
+      final m = int.tryParse(parts[1]) ?? 0;
+      final s = int.tryParse(parts[2]) ?? 0;
+      seconds = h * 3600 + m * 60 + s;
+    }
+    return seconds > 900; // > 15 minutes (compilation/jukebox mixes)
   }
 
   bool _isPlayableMusicItem(MusicItem track) {
