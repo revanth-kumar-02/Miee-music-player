@@ -762,60 +762,55 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
                   .seek(segment.startTime);
             }
           : null,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 8.0),
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-        decoration: BoxDecoration(
-          color: isActive
-              ? c.accentSubtleBg
-              : c.surfaceInput.withValues(alpha: isLowConf ? 0.35 : 0.6),
-          borderRadius: BorderRadius.circular(14.0),
-          border: Border.all(
-            color: isActive
-                ? c.accentCobalt.withValues(alpha: 0.45)
-                : c.borderSubtle,
-            width: 1.0,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              segment.displayLabel,
-              textAlign: TextAlign.center,
-              style: AppTypography.labelMedium.copyWith(
-                color: isActive
-                    ? c.accentTint
-                    : c.textSecondary.withValues(alpha: isLowConf ? 0.7 : 0.9),
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                letterSpacing: 0.6,
-              ),
-            ),
-            if (isActive && segment.duration > Duration.zero) ...[
-              const SizedBox(height: 6.0),
-              ValueListenableBuilder<Duration>(
-                valueListenable: _interpolatedPos,
-                builder: (context, pos, _) {
-                  final rawRatio = (pos - segment.startTime).inMilliseconds /
-                      segment.duration.inMilliseconds;
-                  final progress = rawRatio.clamp(0.0, 1.0);
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(2.0),
-                    child: SizedBox(
-                      width: 120.0,
-                      height: 3.0,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        backgroundColor: c.borderSubtle,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(c.accentCobalt),
-                      ),
+      child: Semantics(
+        label: segment.displayLabel,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14.0),
+          child: Center(
+            child: ValueListenableBuilder<Duration>(
+              valueListenable: _interpolatedPos,
+              builder: (context, pos, _) {
+                final progress = (isActive && segment.duration > Duration.zero)
+                    ? ((pos - segment.startTime).inMilliseconds /
+                            segment.duration.inMilliseconds)
+                        .clamp(0.0, 1.0)
+                    : 0.0;
+                final baseAlpha = isLowConf ? 0.35 : 0.5;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < 3; i++) ...[
+                      if (i > 0) const SizedBox(width: 8.0),
+                      Builder(builder: (_) {
+                        final lit = isActive && progress >= (i / 3.0);
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: isActive ? (lit ? 9.0 : 7.0) : 6.0,
+                          height: isActive ? (lit ? 9.0 : 7.0) : 6.0,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isActive
+                                ? (lit
+                                    ? c.accentCobalt
+                                    : c.accentCobalt.withValues(alpha: 0.30))
+                                : c.textSecondary.withValues(alpha: baseAlpha),
+                          ),
+                        );
+                      }),
+                    ],
+                    const SizedBox(width: 8.0),
+                    Icon(
+                      Icons.music_note_rounded,
+                      size: isActive ? 17.0 : 15.0,
+                      color: isActive
+                          ? c.accentCobalt
+                          : c.textSecondary.withValues(alpha: baseAlpha),
                     ),
-                  );
-                },
-              ),
-            ],
-          ],
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

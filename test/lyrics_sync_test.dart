@@ -509,7 +509,7 @@ void main() {
 
       await tester.pump();
       expect(find.byType(RichText), findsWidgets);
-      expect(find.text('♫  Interlude'), findsOneWidget);
+      expect(find.bySemanticsLabel('♫  Interlude'), findsOneWidget);
 
       // Switch to buffering during instrumental segment — position does not advance
       fakeController.state = fakeController.state.copyWith(
@@ -517,7 +517,7 @@ void main() {
         position: const Duration(seconds: 15),
       );
       await tester.pump();
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(AnimatedContainer), findsWidgets);
 
       // Track change resets sync state and renders new track lyrics
       fakeController.state = fakeController.state.copyWith(
