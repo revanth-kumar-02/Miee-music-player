@@ -9,6 +9,7 @@ import '../../../../app/theme/app_typography.dart';
 import '../../../../core/audio/playback_state.dart';
 import '../../../../core/audio/providers.dart';
 import '../../../../shared/models/music_item.dart';
+import '../../data/lyrics_repository.dart';
 import '../../domain/lyrics_model.dart';
 import '../../providers/lyrics_providers.dart';
 
@@ -42,6 +43,17 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
   DateTime _lastEnginePosAt = DateTime.now();
   bool _isActivelyPlaying = false;
   DateTime? _lastUserScrollAt;
+  bool _showOffsetControls = false;
+
+  String _formatOffset(Duration offset) {
+    final ms = offset.inMilliseconds;
+    if (ms == 0) return '0.0s';
+    final sign = ms > 0 ? '+' : '';
+    if (ms.abs() >= 1000 && ms % 100 == 0) {
+      return '$sign${(ms / 1000.0).toStringAsFixed(1)}s';
+    }
+    return '$sign${ms}ms';
+  }
 
   @override
   void initState() {
@@ -142,15 +154,32 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
       _interpolatedPos.value = Duration.zero;
     }
 
-    final lyricsAsync = ref.watch(lyricsProvider(activeTrack));
     final currentPosition =
         ref.watch(playerControllerProvider.select((s) => s.position));
+    final actualDuration =
+        ref.watch(playerControllerProvider.select((s) => s.duration));
     final playbackStatus =
         ref.watch(playerControllerProvider.select((s) => s.status));
     final isBuffering = playbackStatus == PlaybackStatus.buffering ||
         playbackStatus == PlaybackStatus.loading;
     final isActivelyPlaying =
         playbackStatus == PlaybackStatus.playing && !isBuffering;
+
+    // Only treat player duration as authoritative once loaded (>0s).
+    // When provisional (no loaded duration yet), use `lyricsProvider(activeTrack)`
+    // so provisional lookups and existing `lyricsProvider` overrides both work.
+    final loadedDurSecs =
+        actualDuration.inSeconds > 0 ? actualDuration.inSeconds : null;
+    final lyricsAsync = loadedDurSecs == null
+        ? ref.watch(lyricsProvider(activeTrack))
+        : ref.watch(
+            lyricsWithDurationProvider(
+              LyricsLookupKey(
+                track: activeTrack,
+                actualDurationSeconds: loadedDurSecs,
+              ),
+            ),
+          );
 
     return lyricsAsync.when(
       data: (lyricsData) {
@@ -160,6 +189,25 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
         }
 
         final isSynced = lyricsData.isSynced;
+        final ytVideoId = activeTrack.id.startsWith('youtube_')
+            ? activeTrack.id.replaceFirst('youtube_', '')
+            : null;
+        final offsetKey = LyricsSyncOffsetStore.buildKey(
+          trackId: activeTrack.id,
+          youtubeVideoId: ytVideoId,
+          lrclibId: lyricsData.lrclibId,
+        );
+        final lyricsOffset = ref.watch(lyricsOffsetProvider(offsetKey));
+        final playbackCtx = LyricsPlaybackContext(
+          trackId: activeTrack.id,
+          youtubeVideoId: ytVideoId,
+          actualDuration:
+              loadedDurSecs != null ? Duration(seconds: loadedDurSecs) : null,
+          playbackPosition: currentPosition,
+          lyricsOffset: lyricsOffset,
+        );
+        final effectivePosition = playbackCtx.effectiveLyricsPosition;
+
         if (!identical(_cachedLyricsData, lyricsData)) {
           _cachedLyricsData = lyricsData;
           _cachedTimeline = lyricsData.buildTimeline();
@@ -170,7 +218,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
         if (isSynced && timeline.isNotEmpty) {
           activeIndex = LyricsData.findActiveTimelineIndex(
             timeline,
-            currentPosition,
+            effectivePosition,
           );
 
           if (activeIndex != _currentLineIndex) {
@@ -197,7 +245,7 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
             ((timeline[activeIndex].isLine &&
                     timeline[activeIndex].line!.hasWordTimestamps) ||
                 timeline[activeIndex].isSegment);
-        _syncEnginePosition(currentPosition, needsHighFreqInterp);
+        _syncEnginePosition(effectivePosition, needsHighFreqInterp);
 
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28.0)),
@@ -235,15 +283,162 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
                           color: context.colors.textSecondary,
                         ),
                       ),
-                      IconButton(
-                        icon: Icon(Icons.close),
-                        color: context.colors.textPrimary,
-                        onPressed: widget.onClose,
-                        splashRadius: 20.0,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isSynced)
+                            TextButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  _showOffsetControls = !_showOffsetControls;
+                                });
+                              },
+                              icon: Icon(
+                                Icons.tune_rounded,
+                                size: 15,
+                                color: lyricsOffset != Duration.zero ||
+                                        lyricsData.needsSyncReview
+                                    ? context.colors.accentCobalt
+                                    : context.colors.textSecondary,
+                              ),
+                              label: Text(
+                                lyricsOffset != Duration.zero
+                                    ? _formatOffset(lyricsOffset)
+                                    : 'Sync',
+                                style: AppTypography.labelSmall.copyWith(
+                                  color: lyricsOffset != Duration.zero ||
+                                          lyricsData.needsSyncReview
+                                      ? context.colors.accentCobalt
+                                      : context.colors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8.0),
+                              ),
+                            ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            color: context.colors.textPrimary,
+                            onPressed: widget.onClose,
+                            splashRadius: 20.0,
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
+
+                // Subtle duration-mismatch review badge (never fabricates offset)
+                if (isSynced && lyricsData.needsSyncReview)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: context.colors.accentSubtleBg,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: context.colors.accentTint,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            lyricsData.durationMismatch != null
+                                ? 'Duration differs by ${lyricsData.durationMismatch!.inSeconds}s · tap Sync to adjust'
+                                : 'Timing may differ · tap Sync to adjust',
+                            style: AppTypography.labelSmall.copyWith(
+                              color: context.colors.accentTint,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                // Compact manual offset adjustment bar (positive = lyrics later)
+                if (isSynced && _showOffsetControls)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: context.colors.surfaceInput,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: context.colors.borderLight),
+                      ),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _offsetBtn(
+                              context,
+                              label: '-0.5s',
+                              onTap: () => ref
+                                  .read(lyricsOffsetProvider(offsetKey).notifier)
+                                  .adjustBy(const Duration(milliseconds: -500)),
+                            ),
+                            _offsetBtn(
+                              context,
+                              label: '-0.1s',
+                              onTap: () => ref
+                                  .read(lyricsOffsetProvider(offsetKey).notifier)
+                                  .adjustBy(const Duration(milliseconds: -100)),
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                _formatOffset(lyricsOffset),
+                                style: AppTypography.labelSmall.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: context.colors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            _offsetBtn(
+                              context,
+                              label: '+0.1s',
+                              onTap: () => ref
+                                  .read(lyricsOffsetProvider(offsetKey).notifier)
+                                  .adjustBy(const Duration(milliseconds: 100)),
+                            ),
+                            _offsetBtn(
+                              context,
+                              label: '+0.5s',
+                              onTap: () => ref
+                                  .read(lyricsOffsetProvider(offsetKey).notifier)
+                                  .adjustBy(const Duration(milliseconds: 500)),
+                            ),
+                            if (lyricsOffset != Duration.zero)
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(
+                                        lyricsOffsetProvider(offsetKey).notifier)
+                                    .reset(),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                ),
+                                child: const Text('Reset'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // Unsynchronized indicator badge if timing is unavailable
                 if (!isSynced)
@@ -319,9 +514,12 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
                               ? () {
                                   HapticFeedback.lightImpact();
                                   _lastUserScrollAt = null;
+                                  final targetPos = line.time + lyricsOffset;
                                   ref
                                       .read(playerControllerProvider.notifier)
-                                      .seek(line.time);
+                                      .seek(targetPos.isNegative
+                                          ? Duration.zero
+                                          : targetPos);
                                 }
                               : null,
                           child: Container(
@@ -810,6 +1008,35 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
                 );
               },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _offsetBtn(
+    BuildContext context, {
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          minimumSize: const Size(44, 30),
+          side: BorderSide(color: context.colors.borderSubtle),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelSmall.copyWith(
+            color: context.colors.textPrimary,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

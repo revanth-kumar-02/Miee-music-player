@@ -38,8 +38,52 @@ class _CachedLyricsEntry {
   }
 }
 
+/// Per-recording local persistence for manual lyrics sync offsets.
+/// Never stores one global offset across different versions or uploads.
+class LyricsSyncOffsetStore {
+  static const String _prefix = 'lyrics_offset_v1:';
+
+  static String buildKey({
+    required String trackId,
+    String? youtubeVideoId,
+    int? lrclibId,
+  }) {
+    final cleanTrack = trackId.trim();
+    final cleanYt = (youtubeVideoId ?? '').trim();
+    final cleanLrc = lrclibId != null ? '$lrclibId' : '';
+    return '$_prefix$cleanTrack|$cleanYt|$cleanLrc';
+  }
+
+  static Duration readOffset(String key) {
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return Duration.zero;
+      final raw = Hive.box<dynamic>(HiveBoxes.preferences).get(key);
+      if (raw is num) {
+        return Duration(milliseconds: raw.round());
+      }
+      return Duration.zero;
+    } catch (_) {
+      return Duration.zero;
+    }
+  }
+
+  static Future<void> writeOffset(String key, Duration offset) async {
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return;
+      final box = Hive.box<dynamic>(HiveBoxes.preferences);
+      if (offset == Duration.zero) {
+        await box.delete(key);
+      } else {
+        await box.put(key, offset.inMilliseconds);
+      }
+    } catch (e) {
+      debugPrint('[Lyrics] Failed to persist sync offset: $e');
+    }
+  }
+}
+
 abstract class LyricsRepository {
-  Future<LyricsData> getLyrics(MusicItem track);
+  Future<LyricsData> getLyrics(MusicItem track, {Duration? actualDuration});
   void clearCache();
 }
 
@@ -122,10 +166,11 @@ class LrclibLyricsRepository implements LyricsRepository {
   }
 
   /// Builds a recording-specific cache key including source/video ID, expected language,
-  /// language certainty, normalized title, artist, album, and version.
-  String buildCacheKey(MusicItem track) => _cacheKey(track);
+  /// language certainty, normalized title, artist, album, version, and actual duration bucket.
+  String buildCacheKey(MusicItem track, {Duration? actualDuration}) =>
+      _cacheKey(track, actualDuration: actualDuration);
 
-  String _cacheKey(MusicItem track) {
+  String _cacheKey(MusicItem track, {Duration? actualDuration}) {
     final normTitle =
         LyricsTitleNormalizer.normalize(track.title).toLowerCase();
     final primaryArtist = LyricsTitleNormalizer.splitArtists(track.artist)
@@ -142,19 +187,29 @@ class LrclibLyricsRepository implements LyricsRepository {
     final certainty =
         (track is Track ? track.languageCertainty?.name : null) ?? '';
     final videoId = _extractYouTubeVideoId(track) ?? '';
+    final durKey = (actualDuration != null && actualDuration.inSeconds > 0)
+        ? 'dur:${actualDuration.inSeconds}'
+        : '';
     final effectiveId = videoId.isNotEmpty
         ? 'yt:$videoId'
         : (track.id.trim().isNotEmpty ? track.id.trim() : '');
 
     if (effectiveId.isNotEmpty) {
-      return '$effectiveId|$expectedLang|$certainty|$normTitle|$primaryArtist|$album|$version';
+      return '$effectiveId|$expectedLang|$certainty|$normTitle|$primaryArtist|$album|$version|$durKey';
     }
-    return '$normTitle|$primaryArtist|$album|$version|$expectedLang|$certainty';
+    return '$normTitle|$primaryArtist|$album|$version|$expectedLang|$certainty|$durKey';
   }
 
   @override
-  Future<LyricsData> getLyrics(MusicItem track) async {
-    final key = _cacheKey(track);
+  Future<LyricsData> getLyrics(
+    MusicItem track, {
+    Duration? actualDuration,
+  }) async {
+    final effectiveActualDur =
+        (actualDuration != null && actualDuration.inSeconds > 0)
+            ? actualDuration
+            : null;
+    final key = _cacheKey(track, actualDuration: effectiveActualDur);
 
     // 1. Check in-memory cache
     if (_cache.containsKey(key)) {
@@ -177,7 +232,7 @@ class LrclibLyricsRepository implements LyricsRepository {
       return await _inFlightRequests[key]!;
     }
 
-    final future = _resolveLyrics(track);
+    final future = _resolveLyrics(track, actualDuration: effectiveActualDur);
     _inFlightRequests[key] = future.then((r) => r.data);
 
     try {
@@ -245,8 +300,15 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
   }
 
-  Future<_ResolvedLyricsResult> _resolveLyrics(MusicItem track) async {
+  Future<_ResolvedLyricsResult> _resolveLyrics(
+    MusicItem track, {
+    Duration? actualDuration,
+  }) async {
     bool hadTransientError = false;
+    final authoritativeDuration =
+        (actualDuration != null && actualDuration.inSeconds > 0)
+            ? actualDuration
+            : _parseDuration(track.duration);
     // Step A: Local .lrc file check for offline tracks
     if (!track.isYoutube && track.filePath.isNotEmpty) {
       try {
@@ -260,7 +322,7 @@ class LrclibLyricsRepository implements LyricsRepository {
               final content = await lrcFile.readAsString();
               final parsed = LyricParser.parseDetailed(
                 content,
-                trackDuration: _parseDuration(track.duration),
+                trackDuration: authoritativeDuration,
                 source: 'local_lrc',
               );
               if (parsed.isNotEmpty) {
@@ -275,7 +337,7 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
 
     String? plainFallback;
-    final trackDuration = _parseDuration(track.duration);
+    final trackDuration = authoritativeDuration;
     final rawTitle = track is Track ? track.rawTitle : null;
     final album = _extractAlbum(track);
     final expectedLang = resolveExpectedRecordingLanguage(track, album: album);
@@ -318,8 +380,10 @@ class LrclibLyricsRepository implements LyricsRepository {
             final itemDuration = itemDurationSec != null
                 ? Duration(seconds: itemDurationSec)
                 : null;
+            final isInstrumentalFlag = data['instrumental'] == true;
+            final itemId = (data['id'] as num?)?.toInt();
 
-            // Rigorously validate the exact match candidate before accepting
+            // Rigorously validate identity separately from duration alignment.
             final matchResult = LyricsValidator.evaluateMatch(
               queryTrackName: candidate.trackName,
               candidateTrackName: itemTrackName,
@@ -331,12 +395,12 @@ class LrclibLyricsRepository implements LyricsRepository {
               candidateDuration: itemDuration,
               queryAlbum: candidate.albumName ?? album,
               candidateAlbum: itemAlbumName,
+              candidateIsInstrumental: isInstrumentalFlag,
             );
 
             if (matchResult.isValid) {
               final synced = data['syncedLyrics'] as String?;
               final plain = data['plainLyrics'] as String?;
-              final isInstrumentalFlag = data['instrumental'] == true;
               final sampleText = synced ?? plain ?? '';
               if (expectedLangCode != null &&
                   sampleText.isNotEmpty &&
@@ -344,46 +408,44 @@ class LrclibLyricsRepository implements LyricsRepository {
                 debugPrint(
                     '[Lyrics] LRCLIB exact get candidate rejected: script incompatible with $expectedLangCode');
               } else {
-                final durationDiff = (trackDuration != null &&
-                        itemDuration != null &&
-                        trackDuration.inSeconds > 0 &&
-                        itemDuration.inSeconds > 0)
-                    ? (trackDuration.inSeconds - itemDuration.inSeconds).abs()
-                    : 0;
+                // Preserve valid LRC timestamps even when durationDiff > 15s;
+                // attach mismatch metadata so the UI can warn & offer manual offset.
                 if (synced != null && synced.trim().isNotEmpty) {
-                  if (durationDiff > 15) {
-                    final parsed = LyricParser.parse(synced);
-                    if (parsed.isNotEmpty) {
-                      return _ResolvedLyricsResult(LyricsData(
-                        lines: parsed
-                            .map((l) =>
-                                LyricLine(time: Duration.zero, text: l.text))
-                            .toList(),
-                        isSynced: false,
-                        source: 'lrclib_get_unsynced_duration_mismatch',
-                      ));
-                    }
-                  } else {
-                    final detailed = LyricParser.parseDetailed(
-                      synced,
-                      trackDuration: itemDuration ?? trackDuration,
-                      source: 'lrclib_get_synced',
-                      isInstrumentalTrack: isInstrumentalFlag,
+                  final detailed = LyricParser.parseDetailed(
+                    synced,
+                    trackDuration: itemDuration ?? trackDuration,
+                    source: 'lrclib_get_synced',
+                    isInstrumentalTrack: isInstrumentalFlag,
+                  );
+                  if (detailed.isNotEmpty) {
+                    return _ResolvedLyricsResult(
+                      detailed.copyWith(
+                        lrclibId: itemId,
+                        lrclibDuration: itemDuration,
+                        durationMismatch: matchResult.durationDiff,
+                        needsSyncReview: matchResult.needsSyncReview,
+                        resolvedActualDuration: trackDuration,
+                      ),
                     );
-                    if (detailed.isNotEmpty) {
-                      return _ResolvedLyricsResult(detailed);
-                    }
                   }
                 } else if (isInstrumentalFlag &&
                     (plain == null || plain.trim().isEmpty)) {
                   final dur = itemDuration ?? trackDuration;
                   if (dur != null && dur > const Duration(seconds: 5)) {
-                    return _ResolvedLyricsResult(LyricParser.parseDetailed(
-                      '',
-                      trackDuration: dur,
-                      source: 'lrclib_get_instrumental',
-                      isInstrumentalTrack: true,
-                    ));
+                    return _ResolvedLyricsResult(
+                      LyricParser.parseDetailed(
+                        '',
+                        trackDuration: dur,
+                        source: 'lrclib_get_instrumental',
+                        isInstrumentalTrack: true,
+                      ).copyWith(
+                        lrclibId: itemId,
+                        lrclibDuration: itemDuration,
+                        durationMismatch: matchResult.durationDiff,
+                        needsSyncReview: matchResult.needsSyncReview,
+                        resolvedActualDuration: trackDuration,
+                      ),
+                    );
                   }
                 }
                 if (plain != null && plain.trim().isNotEmpty) {
@@ -403,9 +465,12 @@ class LrclibLyricsRepository implements LyricsRepository {
       }
     }
 
-    // Step D: Controlled candidate search loop via /api/search with scoring
+    // Step D: Deterministic candidate search & full ranking via /api/search.
+    // Evaluates ALL returned candidates and prefers strong identity + synced lyrics
+    // over equivalent plain lyrics, never letting duration override identity mismatch.
     Map<dynamic, dynamic>? bestCandidateItem;
-    double bestConfidenceScore = 0.0;
+    LyricsMatchResult? bestMatchResult;
+    double bestRankScore = -1.0;
 
     for (int i = 0; i < candidates.length; i++) {
       final candidate = candidates[i];
@@ -441,6 +506,7 @@ class LrclibLyricsRepository implements LyricsRepository {
             final itemDuration = itemDurationSec != null
                 ? Duration(seconds: itemDurationSec)
                 : null;
+            final isInst = item['instrumental'] == true;
 
             final matchResult = LyricsValidator.evaluateMatch(
               queryTrackName: candidate.trackName,
@@ -453,60 +519,43 @@ class LrclibLyricsRepository implements LyricsRepository {
               candidateDuration: itemDuration,
               queryAlbum: candidate.albumName ?? album,
               candidateAlbum: itemAlbumName,
+              candidateIsInstrumental: isInst,
             );
 
-            if (matchResult.isValid &&
-                matchResult.confidence > bestConfidenceScore) {
-              final synced = item['syncedLyrics'] as String?;
-              final plain = item['plainLyrics'] as String?;
-              final sampleText = synced ?? plain ?? '';
-              if (expectedLangCode != null &&
-                  sampleText.isNotEmpty &&
-                  !_isScriptCompatible(sampleText, expectedLangCode)) {
-                debugPrint(
-                    '[Lyrics] LRCLIB search candidate rejected: script incompatible with $expectedLangCode');
-                continue;
-              }
+            if (!matchResult.isValid) continue;
 
-              bestConfidenceScore = matchResult.confidence;
+            final synced = item['syncedLyrics'] as String?;
+            final plain = item['plainLyrics'] as String?;
+            final hasSynced = synced != null && synced.trim().isNotEmpty;
+            final hasPlain = plain != null && plain.trim().isNotEmpty;
+            if (!hasSynced && !hasPlain && !isInst) continue;
+
+            final sampleText = synced ?? plain ?? '';
+            if (expectedLangCode != null &&
+                sampleText.isNotEmpty &&
+                !_isScriptCompatible(sampleText, expectedLangCode)) {
+              debugPrint(
+                  '[Lyrics] LRCLIB search candidate rejected: script incompatible with $expectedLangCode');
+              continue;
+            }
+
+            // Deterministic rank score: identity + composite + synced preference + album bonus.
+            var rankScore =
+                (0.55 * matchResult.identityConfidence) + (0.45 * matchResult.confidence);
+            if (hasSynced) {
+              rankScore += 0.12;
+            }
+            if (album != null &&
+                album.isNotEmpty &&
+                itemAlbumName != null &&
+                itemAlbumName.toLowerCase().contains(album.toLowerCase())) {
+              rankScore += 0.04;
+            }
+
+            if (rankScore > bestRankScore) {
+              bestRankScore = rankScore;
               bestCandidateItem = item;
-
-              final durationDiff = (trackDuration != null &&
-                      itemDuration != null &&
-                      trackDuration.inSeconds > 0 &&
-                      itemDuration.inSeconds > 0)
-                  ? (trackDuration.inSeconds - itemDuration.inSeconds).abs()
-                  : 0;
-
-              // If candidate is a near-perfect match (>= 0.90) with synced lyrics, accept immediately
-              if (synced != null &&
-                  synced.trim().isNotEmpty &&
-                  matchResult.confidence >= 0.90) {
-                final isInst = item['instrumental'] == true;
-                if (durationDiff > 15) {
-                  final parsed = LyricParser.parse(synced);
-                  if (parsed.isNotEmpty) {
-                    return _ResolvedLyricsResult(LyricsData(
-                      lines: parsed
-                          .map((l) =>
-                              LyricLine(time: Duration.zero, text: l.text))
-                          .toList(),
-                      isSynced: false,
-                      source: 'lrclib_search_unsynced_duration_mismatch',
-                    ));
-                  }
-                } else {
-                  final detailed = LyricParser.parseDetailed(
-                    synced,
-                    trackDuration: itemDuration ?? trackDuration,
-                    source: 'lrclib_search_synced',
-                    isInstrumentalTrack: isInst,
-                  );
-                  if (detailed.isNotEmpty) {
-                    return _ResolvedLyricsResult(detailed);
-                  }
-                }
-              }
+              bestMatchResult = matchResult;
             }
           }
         }
@@ -517,42 +566,31 @@ class LrclibLyricsRepository implements LyricsRepository {
       }
     }
 
-    // If a best candidate was found above the acceptance threshold
-    if (bestCandidateItem != null &&
-        bestConfidenceScore >= LyricsValidator.acceptanceThreshold) {
+    // Apply the highest-ranked valid candidate (preserving LRC timestamps even on >15s mismatch).
+    if (bestCandidateItem != null && bestMatchResult != null) {
       final synced = bestCandidateItem['syncedLyrics'] as String?;
+      final itemId = (bestCandidateItem['id'] as num?)?.toInt();
       final itemDurationSec = (bestCandidateItem['duration'] as num?)?.round();
-      final durationDiff = (trackDuration != null &&
-              itemDurationSec != null &&
-              trackDuration.inSeconds > 0 &&
-              itemDurationSec > 0)
-          ? (trackDuration.inSeconds - itemDurationSec).abs()
-          : 0;
+      final itemDur =
+          itemDurationSec != null ? Duration(seconds: itemDurationSec) : null;
       if (synced != null && synced.trim().isNotEmpty) {
         final isInst = bestCandidateItem['instrumental'] == true;
-        final itemDur =
-            itemDurationSec != null ? Duration(seconds: itemDurationSec) : null;
-        if (durationDiff > 15) {
-          final parsed = LyricParser.parse(synced);
-          if (parsed.isNotEmpty) {
-            return _ResolvedLyricsResult(LyricsData(
-              lines: parsed
-                  .map((l) => LyricLine(time: Duration.zero, text: l.text))
-                  .toList(),
-              isSynced: false,
-              source: 'lrclib_search_unsynced_duration_mismatch',
-            ));
-          }
-        } else {
-          final detailed = LyricParser.parseDetailed(
-            synced,
-            trackDuration: itemDur ?? trackDuration,
-            source: 'lrclib_search_synced',
-            isInstrumentalTrack: isInst,
+        final detailed = LyricParser.parseDetailed(
+          synced,
+          trackDuration: itemDur ?? trackDuration,
+          source: 'lrclib_search_synced',
+          isInstrumentalTrack: isInst,
+        );
+        if (detailed.isNotEmpty) {
+          return _ResolvedLyricsResult(
+            detailed.copyWith(
+              lrclibId: itemId,
+              lrclibDuration: itemDur,
+              durationMismatch: bestMatchResult.durationDiff,
+              needsSyncReview: bestMatchResult.needsSyncReview,
+              resolvedActualDuration: trackDuration,
+            ),
           );
-          if (detailed.isNotEmpty) {
-            return _ResolvedLyricsResult(detailed);
-          }
         }
       }
       final plain = bestCandidateItem['plainLyrics'] as String?;

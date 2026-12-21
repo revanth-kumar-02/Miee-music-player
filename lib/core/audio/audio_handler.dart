@@ -1417,6 +1417,16 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       } else if (prepared.state == PreloadState.streamReady &&
           prepared.streamUrl != null &&
           prepared.streamUrl!.isNotEmpty) {
+        final rawPreloadUrl = prepared.streamUrl!.trim().toLowerCase();
+        final isWatchPageUrl = rawPreloadUrl.contains('youtube.com/watch') ||
+            rawPreloadUrl.contains('youtu.be/') ||
+            rawPreloadUrl.endsWith('youtube.com') ||
+            rawPreloadUrl.endsWith('youtube.com/');
+        if (isWatchPageUrl) {
+          debugPrint(
+              '[PreloadDiag] Rejecting watch-page URL for "${track.title}"; refreshing stream');
+          await _preloader.invalidateTrack(track.id, isYoutube: true);
+        } else {
         debugPrint(
             '[PreloadDiag] Consuming streamReady URL for "${track.title}" (client=${prepared.clientName})');
         _logDiagnosticTransition(
@@ -1446,6 +1456,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
           debugPrint(
               '[PreloadDiag] Prepared streamReady URL failed ($e); refreshing');
           await _preloader.invalidateTrack(track.id, isYoutube: true);
+        }
         }
       }
     }

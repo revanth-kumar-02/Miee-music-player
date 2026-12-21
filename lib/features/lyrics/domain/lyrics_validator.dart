@@ -3,6 +3,26 @@ import '../../youtube/domain/song_language_classifier.dart';
 import 'indic_transliterator.dart';
 import 'lyrics_title_normalizer.dart';
 
+/// Structured validation issues separating song identity from timeline alignment.
+enum LyricsValidationIssue {
+  titleMismatch,
+  artistMismatch,
+  versionMismatch,
+  instrumentalMismatch,
+  durationMismatch,
+  missingDuration,
+}
+
+/// Duration alignment classification tiers.
+enum DurationMatchTier {
+  exact, // 0-2s
+  close, // 3-5s
+  moderate, // 6-15s
+  substantial, // 16-60s (preserve timestamps; require strong identity)
+  highUncertainty, // >60s (preserve only with strong identity; expose warning)
+  missing, // actual or candidate duration unavailable (provisional)
+}
+
 /// Detailed result of candidate lyrics validation and matching.
 class LyricsMatchResult {
   final bool isValid;
@@ -13,6 +33,12 @@ class LyricsMatchResult {
   final double durationScore;
   final double languageScore;
   final double versionScore;
+  final double identityConfidence;
+  final Duration? durationDiff;
+  final DurationMatchTier durationTier;
+  final Set<LyricsValidationIssue> issues;
+  final bool isProvisional;
+  final bool needsSyncReview;
 
   const LyricsMatchResult({
     required this.isValid,
@@ -23,26 +49,49 @@ class LyricsMatchResult {
     this.durationScore = 0.0,
     this.languageScore = 0.0,
     this.versionScore = 0.0,
+    this.identityConfidence = 0.0,
+    this.durationDiff,
+    this.durationTier = DurationMatchTier.missing,
+    this.issues = const {},
+    this.isProvisional = false,
+    this.needsSyncReview = false,
   });
 
   static const invalidEmpty = LyricsMatchResult(
     isValid: false,
     confidence: 0.0,
     reason: 'Empty query or candidate track name',
+    issues: {LyricsValidationIssue.titleMismatch},
   );
 
   @override
   String toString() =>
-      'LyricsMatchResult(valid: $isValid, conf: ${(confidence * 100).toStringAsFixed(1)}%, reason: $reason, T: $titleScore, A: $artistScore, D: $durationScore, L: $languageScore, V: $versionScore)';
+      'LyricsMatchResult(valid: $isValid, conf: ${(confidence * 100).toStringAsFixed(1)}%, idConf: ${(identityConfidence * 100).toStringAsFixed(1)}%, tier: ${durationTier.name}, reason: $reason, T: $titleScore, A: $artistScore, D: $durationScore, L: $languageScore, V: $versionScore)';
 }
 
 /// Rigorous candidate validator to prevent false positives and verify that
 /// returned lyrics legitimately correspond to the active track.
+///
+/// Explicitly separates **song/version identity validation** from
+/// **timeline duration alignment** so valid LRC timestamps are never
+/// discarded solely because a YouTube upload has a longer intro/outro.
 class LyricsValidator {
   const LyricsValidator._();
 
-  /// High-confidence threshold required to display lyrics.
+  /// Minimum composite confidence required for normal matches (0-15s diff or provisional).
   static const double acceptanceThreshold = 0.75;
+
+  /// Stronger identity confidence required when duration difference is substantial (16-60s).
+  static const double substantialMismatchIdentityThreshold = 0.85;
+
+  /// Very strong identity confidence required when duration difference exceeds 60s.
+  static const double highUncertaintyIdentityThreshold = 0.90;
+
+  /// Duration classification thresholds.
+  static const int exactDurationMaxSec = 2;
+  static const int closeDurationMaxSec = 5;
+  static const int moderateDurationMaxSec = 15;
+  static const int substantialDurationMaxSec = 60;
 
   /// General non-version promotional noises that can safely be ignored in title comparison.
   /// (Crucial: 'reprise', 'acoustic', 'remix' are version modifiers and NOT treated as noise).
@@ -86,6 +135,8 @@ class LyricsValidator {
     Duration? candidateDuration,
     String? queryAlbum,
     String? candidateAlbum,
+    bool candidateIsInstrumental = false,
+    bool queryIsInstrumental = false,
   }) {
     final rawQueryTitle = queryTrackName.trim();
     final rawCandTitle = candidateTrackName.trim();
@@ -94,49 +145,87 @@ class LyricsValidator {
       return LyricsMatchResult.invalidEmpty;
     }
 
-    // ── Hard Veto 1: Duration Check ───────────────────────────────────────────
-    double durationScore = 1.0;
+    final issues = <LyricsValidationIssue>{};
+
+    // ── Hard Veto 0: Instrumental vs Vocal Compatibility ──────────────────────
+    if (candidateIsInstrumental != queryIsInstrumental) {
+      final qLower = rawQueryTitle.toLowerCase();
+      final cLower = rawCandTitle.toLowerCase();
+      final qMarkedInst =
+          qLower.contains('instrumental') || qLower.contains('bgm') || queryIsInstrumental;
+      final cMarkedInst =
+          cLower.contains('instrumental') || candidateIsInstrumental;
+      if (qMarkedInst != cMarkedInst) {
+        issues.add(LyricsValidationIssue.instrumentalMismatch);
+        return LyricsMatchResult(
+          isValid: false,
+          confidence: 0.0,
+          reason:
+              'Instrumental mismatch: query instrumental=$qMarkedInst, candidate instrumental=$cMarkedInst',
+          issues: issues,
+        );
+      }
+    }
+
+    // ── Timeline Validation: Duration Classification (NOT an identity veto) ───
+    double durationScore = 0.75;
+    Duration? durationDiff;
+    DurationMatchTier durationTier = DurationMatchTier.missing;
+    bool isProvisional = false;
+    bool needsSyncReview = false;
+
     if (queryDuration != null &&
         candidateDuration != null &&
         queryDuration.inSeconds > 0 &&
         candidateDuration.inSeconds > 0) {
-      final diff = (queryDuration.inSeconds - candidateDuration.inSeconds).abs();
-      if (diff > 90) {
-        return LyricsMatchResult(
-          isValid: false,
-          confidence: 0.0,
-          reason: 'Duration divergence too high: ${diff}s (>90s max allowed)',
-          durationScore: 0.0,
-        );
-      }
-      if (diff <= 3) {
+      final diffSec =
+          (queryDuration.inSeconds - candidateDuration.inSeconds).abs();
+      durationDiff = Duration(seconds: diffSec);
+      if (diffSec <= exactDurationMaxSec) {
+        durationTier = DurationMatchTier.exact;
         durationScore = 1.0;
-      } else if (diff <= 10) {
-        durationScore = 0.85;
-      } else if (diff <= 25) {
-        durationScore = 0.60;
-      } else if (diff <= 45) {
-        durationScore = 0.35;
+      } else if (diffSec <= closeDurationMaxSec) {
+        durationTier = DurationMatchTier.close;
+        durationScore = 0.92;
+      } else if (diffSec <= moderateDurationMaxSec) {
+        durationTier = DurationMatchTier.moderate;
+        durationScore = 0.72;
+        issues.add(LyricsValidationIssue.durationMismatch);
+      } else if (diffSec <= substantialDurationMaxSec) {
+        durationTier = DurationMatchTier.substantial;
+        durationScore = 0.40;
+        needsSyncReview = true;
+        issues.add(LyricsValidationIssue.durationMismatch);
       } else {
-        // Extended YouTube lyrical/video uploads with long intros/outros;
-        // repository downgrades >15s mismatch to unsynced plain lyrics.
-        durationScore = 0.20;
+        durationTier = DurationMatchTier.highUncertainty;
+        durationScore = 0.15;
+        needsSyncReview = true;
+        issues.add(LyricsValidationIssue.durationMismatch);
       }
+    } else {
+      isProvisional = true;
+      issues.add(LyricsValidationIssue.missingDuration);
     }
 
-    // ── Hard Veto 2: Version Modifier Alignment ───────────────────────────────
-    // e.g. "Urugi Urugi" vs "Urugi Urugi - Reprise", or "Song (Acoustic)" vs "Song"
-    final queryVersion = LyricsTitleNormalizer.extractVersionModifier(rawQueryTitle);
-    final candVersion = LyricsTitleNormalizer.extractVersionModifier(rawCandTitle);
+    // ── Hard Veto 1: Version Modifier Alignment ───────────────────────────────
+    // e.g. "Urugi Urugi" vs "Urugi Urugi - Reprise", or "Rathinamo (Male Version)" vs "(Female Version)"
+    final queryVersion = _extractEffectiveVersion(rawQueryTitle);
+    final candVersion = _extractEffectiveVersion(rawCandTitle);
     double versionScore = 1.0;
 
     if (queryVersion != null || candVersion != null) {
       if (queryVersion != candVersion) {
+        issues.add(LyricsValidationIssue.versionMismatch);
         return LyricsMatchResult(
           isValid: false,
           confidence: 0.0,
-          reason: 'Version modifier mismatch: query has "${queryVersion ?? 'original'}", candidate has "${candVersion ?? 'original'}"',
+          reason:
+              'Version modifier mismatch: query has "${queryVersion ?? 'original'}", candidate has "${candVersion ?? 'original'}"',
           versionScore: 0.0,
+          durationDiff: durationDiff,
+          durationTier: durationTier,
+          issues: issues,
+          isProvisional: isProvisional,
         );
       }
       versionScore = 1.0;
@@ -212,50 +301,104 @@ class LyricsValidator {
     // ── Hard Veto 4 & Scoring: Artist Compatibility ───────────────────────────
     final artistScore = _computeArtistScore(queryArtistName, candidateArtistName);
     if (artistScore <= 0.0 && queryArtistName.trim().isNotEmpty && candidateArtistName.trim().isNotEmpty) {
+      issues.add(LyricsValidationIssue.artistMismatch);
       return LyricsMatchResult(
         isValid: false,
         confidence: 0.0,
         reason: 'Conflicting artist: candidate "$candidateArtistName" does not match query "$queryArtistName"',
         artistScore: 0.0,
+        durationDiff: durationDiff,
+        durationTier: durationTier,
+        issues: issues,
+        isProvisional: isProvisional,
       );
     }
 
     // ── Scoring: Title Compatibility ──────────────────────────────────────────
     final titleScore = _computeTitleScore(rawQueryTitle, rawCandTitle);
     if (titleScore < 0.50) {
+      issues.add(LyricsValidationIssue.titleMismatch);
       return LyricsMatchResult(
         isValid: false,
         confidence: 0.0,
         reason: 'Title mismatch: similarity ${(titleScore * 100).toStringAsFixed(1)}% is below 50%',
         titleScore: titleScore,
+        durationDiff: durationDiff,
+        durationTier: durationTier,
+        issues: issues,
+        isProvisional: isProvisional,
       );
     }
 
-    // ── Composite Confidence Calculation ──────────────────────────────────────
-    // Title (35%), Artist (35%), Duration (15%), Language (10%), Version (5%)
+    // ── Separate Identity Confidence vs Composite Confidence ──────────────────
+    // Identity: Title (42%), Artist (42%), Language (10%), Version (6%)
+    final identityConfidence = (0.42 * titleScore) +
+        (0.42 * artistScore) +
+        (0.10 * languageScore) +
+        (0.06 * versionScore);
+
+    // Composite: Title (35%), Artist (35%), Duration (15%), Language (10%), Version (5%)
     final totalConfidence = (0.35 * titleScore) +
         (0.35 * artistScore) +
         (0.15 * durationScore) +
         (0.10 * languageScore) +
         (0.05 * versionScore);
 
-    final isValid = totalConfidence >= acceptanceThreshold;
+    // Require stronger identity confidence when duration divergence is substantial or high.
+    final bool isValid;
+    final String reason;
+    if (durationTier == DurationMatchTier.highUncertainty) {
+      isValid = identityConfidence >= highUncertaintyIdentityThreshold;
+      reason = isValid
+          ? 'Strong identity (${(identityConfidence * 100).toStringAsFixed(1)}%) with high duration uncertainty (${durationDiff!.inSeconds}s)'
+          : 'Identity ${(identityConfidence * 100).toStringAsFixed(1)}% insufficient for >${substantialDurationMaxSec}s mismatch';
+    } else if (durationTier == DurationMatchTier.substantial) {
+      isValid = identityConfidence >= substantialMismatchIdentityThreshold;
+      reason = isValid
+          ? 'Strong identity (${(identityConfidence * 100).toStringAsFixed(1)}%) with substantial duration mismatch (${durationDiff!.inSeconds}s)'
+          : 'Identity ${(identityConfidence * 100).toStringAsFixed(1)}% insufficient for 16-${substantialDurationMaxSec}s mismatch';
+    } else {
+      isValid = totalConfidence >= acceptanceThreshold;
+      reason = isValid
+          ? 'Matched with ${(totalConfidence * 100).toStringAsFixed(1)}% confidence'
+          : 'Confidence ${(totalConfidence * 100).toStringAsFixed(1)}% below threshold ${(acceptanceThreshold * 100).toStringAsFixed(0)}%';
+    }
 
     return LyricsMatchResult(
       isValid: isValid,
       confidence: totalConfidence,
-      reason: isValid
-          ? 'Matched with ${(totalConfidence * 100).toStringAsFixed(1)}% confidence'
-          : 'Confidence ${(totalConfidence * 100).toStringAsFixed(1)}% below threshold ${(acceptanceThreshold * 100).toStringAsFixed(0)}%',
+      reason: reason,
       titleScore: titleScore,
       artistScore: artistScore,
       durationScore: durationScore,
       languageScore: languageScore,
       versionScore: versionScore,
+      identityConfidence: identityConfidence,
+      durationDiff: durationDiff,
+      durationTier: durationTier,
+      issues: issues,
+      isProvisional: isProvisional,
+      needsSyncReview: needsSyncReview,
     );
   }
 
   /// Backward-compatible boolean validation helper.
+  static String? _extractEffectiveVersion(String rawTitle) {
+    final base = LyricsTitleNormalizer.extractVersionModifier(rawTitle);
+    if (base != null && base.isNotEmpty) return base;
+    final lower = rawTitle.toLowerCase();
+    if (RegExp(r'\bfemale\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+      return 'female';
+    }
+    if (RegExp(r'\bmale\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+      return 'male';
+    }
+    if (RegExp(r'\bduet\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+      return 'duet';
+    }
+    return null;
+  }
+
   static bool validate({
     required String queryTrackName,
     required String candidateTrackName,

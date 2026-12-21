@@ -273,8 +273,48 @@ class LyricsTimelineEntry {
   Duration? get endTime => line?.endTime ?? segment?.endTime;
 }
 
+/// Typed playback context passed into the lyrics synchronization layer.
+/// Keeps track identity, actual loaded audio duration, current position,
+/// and user-controlled offset strictly decoupled from stored LRC timestamps.
+class LyricsPlaybackContext {
+  final String trackId;
+  final String? youtubeVideoId;
+  final Duration? actualDuration;
+  final Duration playbackPosition;
+  final Duration lyricsOffset;
+
+  const LyricsPlaybackContext({
+    required this.trackId,
+    this.youtubeVideoId,
+    this.actualDuration,
+    required this.playbackPosition,
+    this.lyricsOffset = Duration.zero,
+  });
+
+  /// Effective timeline lookup position.
+  ///
+  /// Positive [lyricsOffset]: lyrics appear later.
+  /// Negative [lyricsOffset]: lyrics appear earlier.
+  Duration get effectiveLyricsPosition => playbackPosition - lyricsOffset;
+
+  LyricsPlaybackContext copyWith({
+    Duration? actualDuration,
+    Duration? playbackPosition,
+    Duration? lyricsOffset,
+  }) {
+    return LyricsPlaybackContext(
+      trackId: trackId,
+      youtubeVideoId: youtubeVideoId,
+      actualDuration: actualDuration ?? this.actualDuration,
+      playbackPosition: playbackPosition ?? this.playbackPosition,
+      lyricsOffset: lyricsOffset ?? this.lyricsOffset,
+    );
+  }
+}
+
 /// Container for resolved lyrics, explicitly capturing synchronization,
-/// word-level availability, and verified/conservative instrumental segments.
+/// word-level availability, alignment review metadata, and verified/conservative
+/// instrumental segments.
 class LyricsData with IterableMixin<LyricLine> {
   final List<LyricLine> lines;
   final bool isSynced;
@@ -283,6 +323,11 @@ class LyricsData with IterableMixin<LyricLine> {
   final bool hasWordTimestamps;
   final bool isInstrumentalTrack;
   final String? captionLanguage;
+  final int? lrclibId;
+  final Duration? lrclibDuration;
+  final Duration? durationMismatch;
+  final bool needsSyncReview;
+  final Duration? resolvedActualDuration;
 
   const LyricsData({
     required this.lines,
@@ -292,9 +337,45 @@ class LyricsData with IterableMixin<LyricLine> {
     this.hasWordTimestamps = false,
     this.isInstrumentalTrack = false,
     this.captionLanguage,
+    this.lrclibId,
+    this.lrclibDuration,
+    this.durationMismatch,
+    this.needsSyncReview = false,
+    this.resolvedActualDuration,
   });
 
   static const empty = LyricsData(lines: [], isSynced: false);
+
+  LyricsData copyWith({
+    List<LyricLine>? lines,
+    bool? isSynced,
+    String? source,
+    List<InstrumentalSegment>? segments,
+    bool? hasWordTimestamps,
+    bool? isInstrumentalTrack,
+    String? captionLanguage,
+    int? lrclibId,
+    Duration? lrclibDuration,
+    Duration? durationMismatch,
+    bool? needsSyncReview,
+    Duration? resolvedActualDuration,
+  }) {
+    return LyricsData(
+      lines: lines ?? this.lines,
+      isSynced: isSynced ?? this.isSynced,
+      source: source ?? this.source,
+      segments: segments ?? this.segments,
+      hasWordTimestamps: hasWordTimestamps ?? this.hasWordTimestamps,
+      isInstrumentalTrack: isInstrumentalTrack ?? this.isInstrumentalTrack,
+      captionLanguage: captionLanguage ?? this.captionLanguage,
+      lrclibId: lrclibId ?? this.lrclibId,
+      lrclibDuration: lrclibDuration ?? this.lrclibDuration,
+      durationMismatch: durationMismatch ?? this.durationMismatch,
+      needsSyncReview: needsSyncReview ?? this.needsSyncReview,
+      resolvedActualDuration:
+          resolvedActualDuration ?? this.resolvedActualDuration,
+    );
+  }
 
   @override
   Iterator<LyricLine> get iterator => lines.iterator;
@@ -392,6 +473,14 @@ class LyricsData with IterableMixin<LyricLine> {
         'hasWordTimestamps': hasWordTimestamps,
         'isInstrumentalTrack': isInstrumentalTrack,
         if (captionLanguage != null) 'captionLanguage': captionLanguage,
+        if (lrclibId != null) 'lrclibId': lrclibId,
+        if (lrclibDuration != null)
+          'lrclibDurationMs': lrclibDuration!.inMilliseconds,
+        if (durationMismatch != null)
+          'durationMismatchMs': durationMismatch!.inMilliseconds,
+        if (needsSyncReview) 'needsSyncReview': true,
+        if (resolvedActualDuration != null)
+          'resolvedActualDurationMs': resolvedActualDuration!.inMilliseconds,
         'lines': lines.map((l) => l.toJson()).toList(),
         if (segments.isNotEmpty)
           'segments': segments.map((s) => s.toJson()).toList(),
@@ -417,6 +506,18 @@ class LyricsData with IterableMixin<LyricLine> {
           parsedLines.any((l) => l.hasWordTimestamps),
       isInstrumentalTrack: json['isInstrumentalTrack'] as bool? ?? false,
       captionLanguage: json['captionLanguage'] as String?,
+      lrclibId: (json['lrclibId'] as num?)?.toInt(),
+      lrclibDuration: json['lrclibDurationMs'] != null
+          ? Duration(milliseconds: (json['lrclibDurationMs'] as num).toInt())
+          : null,
+      durationMismatch: json['durationMismatchMs'] != null
+          ? Duration(milliseconds: (json['durationMismatchMs'] as num).toInt())
+          : null,
+      needsSyncReview: json['needsSyncReview'] as bool? ?? false,
+      resolvedActualDuration: json['resolvedActualDurationMs'] != null
+          ? Duration(
+              milliseconds: (json['resolvedActualDurationMs'] as num).toInt())
+          : null,
     );
   }
 }
