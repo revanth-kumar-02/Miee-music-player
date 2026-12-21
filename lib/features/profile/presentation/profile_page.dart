@@ -12,7 +12,6 @@ import '../../../../core/sync/sync_manager.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../domain/profile_model.dart';
-import '../../../../core/sync/history_merge_helper.dart';
 import '../providers/listening_stats_provider.dart';
 import '../providers/profile_providers.dart';
 import 'profile_controller.dart';
@@ -81,17 +80,7 @@ class ProfilePage extends ConsumerWidget {
     // Watch dynamic data for listening statistics calculation
     final playlists = ref.watch(userPlaylistsProvider);
     final favorites = ref.watch(favoritesProvider);
-    final recentlyPlayedAsync = ref.watch(recentlyPlayedProvider);
-    final recentlyPlayedList = recentlyPlayedAsync.value ?? [];
-
-    // Calculate Dynamic Statistics from all unique playback events (not capped 100-entry shelf)
-    final localFallbackStats =
-        HistoryMergeHelper.computeStats(recentlyPlayedList);
-    final listeningStats =
-        ref.watch(listeningStatsProvider).valueOrNull ?? localFallbackStats;
-    final totalSongsPlayed = listeningStats.totalSongsPlayed;
-    final totalListeningMins = listeningStats.totalListeningMinutesFormatted;
-    final favoriteArtistCalculated = listeningStats.topArtist;
+    final listeningStatsAsync = ref.watch(listeningStatsProvider);
 
     // Member since date formatting
     final memberSince = _formatDate(profile.createdDate);
@@ -269,16 +258,91 @@ class ProfilePage extends ConsumerWidget {
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildStatItem(context, 'Songs Played', totalSongsPlayed.toString()),
-                          _buildStatItem(context, 'Listening Time', '$totalListeningMins m'),
-                          _buildStatItem(context, 'Playlists', playlists.length.toString()),
-                        ],
+                      listeningStatsAsync.when(
+                        loading: () => Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                _buildStatLoadingItem(context, 'Songs Played'),
+                                _buildStatLoadingItem(context, 'Listening Time'),
+                                _buildStatItem(context, 'Playlists', playlists.length.toString()),
+                              ],
+                            ),
+                            const Divider(height: 24.0),
+                            _buildStorageLoadingRow(context, 'Top Artist (History)'),
+                          ],
+                        ),
+                        error: (_, __) => Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                _buildStatItem(context, 'Songs Played', '—'),
+                                _buildStatItem(context, 'Listening Time', '—'),
+                                _buildStatItem(context, 'Playlists', playlists.length.toString()),
+                              ],
+                            ),
+                            const SizedBox(height: 8.0),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Unable to load listening stats',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 8.0),
+                                TextButton(
+                                  onPressed: () => ref
+                                      .read(listeningStatsProvider.notifier)
+                                      .refresh(),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8.0,
+                                    ),
+                                  ),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 16.0),
+                            _buildStorageRow(context, 'Top Artist (History)', '—'),
+                          ],
+                        ),
+                        data: (stats) => Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                _buildStatItem(
+                                  context,
+                                  'Songs Played',
+                                  stats.totalSongsPlayed.toString(),
+                                ),
+                                _buildStatItem(
+                                  context,
+                                  'Listening Time',
+                                  '${stats.totalListeningMinutesFormatted} m',
+                                ),
+                                _buildStatItem(
+                                  context,
+                                  'Playlists',
+                                  playlists.length.toString(),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 24.0),
+                            _buildStorageRow(
+                              context,
+                              'Top Artist (History)',
+                              stats.topArtist,
+                            ),
+                          ],
+                        ),
                       ),
-                      const Divider(height: 24.0),
-                      _buildStorageRow(context, 'Top Artist (History)', favoriteArtistCalculated),
                       const SizedBox(height: 8.0),
                       _buildStorageRow(context, 'Favorite Genre (Profile)', profile.favoriteGenre),
                       const SizedBox(height: 8.0),
@@ -384,6 +448,53 @@ class ProfilePage extends ConsumerWidget {
           label,
           style: theme.textTheme.labelSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatLoadingItem(BuildContext context, String label) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Container(
+          width: 56.0,
+          height: 28.0,
+          margin: const EdgeInsets.symmetric(vertical: 4.0),
+          decoration: BoxDecoration(
+            color: context.colors.borderSubtle.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(8.0),
+          ),
+        ),
+        const SizedBox(height: 4.0),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStorageLoadingRow(BuildContext context, String label) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Container(
+          width: 96.0,
+          height: 16.0,
+          decoration: BoxDecoration(
+            color: context.colors.borderSubtle.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(6.0),
           ),
         ),
       ],

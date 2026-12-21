@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/widget/miee_widget_sync_service.dart';
+import '../features/social/presentation/widgets/room_invitation_overlay.dart';
 import '../features/social/providers/social_providers.dart';
 import '../features/updates/presentation/widgets/app_update_card.dart';
 import '../features/updates/providers/app_update_providers.dart';
@@ -109,7 +110,12 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
           value: overlayStyle,
           child: isBlocked
               ? const MandatoryUpdateGate()
-              : (child ?? const SizedBox.shrink()),
+              : Stack(
+                  children: [
+                    child ?? const SizedBox.shrink(),
+                    const RoomInvitationOverlayHost(),
+                  ],
+                ),
         );
       },
     );

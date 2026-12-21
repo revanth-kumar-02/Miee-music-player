@@ -12,6 +12,7 @@ import '../data/social_push_service.dart';
 import '../data/social_repository.dart';
 import '../domain/push_notification_payload.dart';
 import '../domain/social_models.dart';
+import 'room_invitation_overlay_provider.dart';
 
 final socialRepositoryProvider = Provider<SocialRepository>((ref) {
   return SocialRepository();
@@ -19,7 +20,20 @@ final socialRepositoryProvider = Provider<SocialRepository>((ref) {
 
 final socialPushServiceProvider = Provider<SocialPushService>((ref) {
   final router = ref.watch(appRouterProvider);
-  final service = SocialPushService(router: router);
+  final service = SocialPushService(
+    router: router,
+    onRoomInvitationTap: (invitationId, {notificationId, title, actorId}) {
+      unawaited(
+        ref.read(roomInvitationOverlayProvider.notifier).enqueueById(
+              invitationId,
+              notificationId: notificationId,
+              fallbackTitle: title,
+              fallbackActorId: actorId,
+              fromUserTap: true,
+            ),
+      );
+    },
+  );
   ref.onDispose(service.dispose);
   return service;
 });
@@ -159,6 +173,17 @@ final socialRealtimeProvider = Provider<void>((ref) {
               Map<String, dynamic>.from(payload.newRecord),
             );
             if (parsed != null) {
+              if (parsed.eventType == 'room_invitation_received' &&
+                  parsed.entityId.isNotEmpty) {
+                unawaited(
+                  ref.read(roomInvitationOverlayProvider.notifier).enqueueById(
+                        parsed.entityId,
+                        notificationId: parsed.notificationId,
+                        fallbackTitle: parsed.title,
+                        fallbackActorId: parsed.actorId,
+                      ),
+                );
+              }
               unawaited(
                 ref
                     .read(socialPushServiceProvider)

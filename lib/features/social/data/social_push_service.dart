@@ -18,6 +18,8 @@ class SocialPushService {
   static const MethodChannel _channel = MethodChannel('app.miee.music/push');
 
   final GoRouter? _router;
+  final void Function(String invitationId, {String? notificationId, String? title, String? actorId})?
+      _onRoomInvitationTap;
   final Set<String> _shownNotificationIds = <String>{};
   String? _currentRegisteredToken;
   bool _initialized = false;
@@ -25,7 +27,12 @@ class SocialPushService {
   StreamSubscription<RemoteMessage>? _foregroundMsgSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
 
-  SocialPushService({GoRouter? router}) : _router = router;
+  SocialPushService({
+    GoRouter? router,
+    void Function(String invitationId, {String? notificationId, String? title, String? actorId})?
+        onRoomInvitationTap,
+  })  : _router = router,
+        _onRoomInvitationTap = onRoomInvitationTap;
 
   bool get isAndroidSupported => !kIsWeb && Platform.isAndroid;
   bool get _isFirebaseReady => isAndroidSupported && Firebase.apps.isNotEmpty;
@@ -98,16 +105,42 @@ class SocialPushService {
       });
 
       _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        final route = message.data['route']?.toString();
         final payload = PushNotificationPayload.tryFromMap(message.data);
+        final tapHandler = _onRoomInvitationTap;
+        if (payload != null &&
+            payload.eventType == 'room_invitation_received' &&
+            payload.entityId.isNotEmpty &&
+            tapHandler != null) {
+          tapHandler(
+            payload.entityId,
+            notificationId: payload.notificationId,
+            title: payload.title,
+            actorId: payload.actorId,
+          );
+          return;
+        }
+        final route = message.data['route']?.toString();
         unawaited(_navigateFromRawRoute(route ?? payload?.deepLinkRoute));
       });
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        final route = initialMessage.data['route']?.toString();
         final payload = PushNotificationPayload.tryFromMap(initialMessage.data);
-        await _navigateFromRawRoute(route ?? payload?.deepLinkRoute);
+        final tapHandler = _onRoomInvitationTap;
+        if (payload != null &&
+            payload.eventType == 'room_invitation_received' &&
+            payload.entityId.isNotEmpty &&
+            tapHandler != null) {
+          tapHandler(
+            payload.entityId,
+            notificationId: payload.notificationId,
+            title: payload.title,
+            actorId: payload.actorId,
+          );
+        } else {
+          final route = initialMessage.data['route']?.toString();
+          await _navigateFromRawRoute(route ?? payload?.deepLinkRoute);
+        }
       }
 
       await syncFcmToken();

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/sync/supabase_config.dart';
+import '../domain/room_invitation_overlay_model.dart';
 import '../domain/social_models.dart';
 
 /// Supabase-backed repository for Miee's production Friends & Social system.
@@ -347,5 +348,132 @@ class SocialRepository {
     return res is Map
         ? Map<String, dynamic>.from(res)
         : <String, dynamic>{'status': action};
+  }
+
+  /// Resolves live invitation, host profile, room metadata, listener count,
+  /// and current room playback state for the in-app Room Invitation overlay.
+  Future<RoomInvitationDetails?> getRoomInvitationDetails(
+    String invitationId, {
+    String? notificationId,
+    String? fallbackTitle,
+    String? fallbackActorId,
+  }) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) return null;
+
+    final invRow = await client
+        .from('room_invitations')
+        .select('id, room_id, host_id, status, expires_at')
+        .eq('id', invitationId)
+        .maybeSingle();
+
+    if (invRow == null) return null;
+
+    final roomId = (invRow['room_id'] ?? '').toString();
+    final hostId = (invRow['host_id'] ?? fallbackActorId ?? '').toString();
+    final status = (invRow['status'] ?? 'pending').toString();
+    final expiresAt = invRow['expires_at'] != null
+        ? DateTime.tryParse(invRow['expires_at'].toString())?.toUtc()
+        : null;
+
+    final fallback = RoomInvitationDetails.parseTitleFallback(fallbackTitle);
+    String hostName = fallback.hostName;
+    String? hostUsername;
+    String hostAvatarUrl = '';
+    String roomName = fallback.roomName;
+    String roomStatus = 'active';
+    int? listenerCount;
+    String? trackTitle;
+    String? trackArtist;
+    String? trackArtworkUrl;
+    bool? isTrackPlaying;
+
+    if (hostId.isNotEmpty) {
+      try {
+        final profile = await client
+            .from('profiles')
+            .select('display_name, username, avatar_url')
+            .eq('id', hostId)
+            .maybeSingle();
+        if (profile != null) {
+          final dn = profile['display_name']?.toString().trim();
+          if (dn != null && dn.isNotEmpty) hostName = dn;
+          hostUsername = profile['username']?.toString();
+          hostAvatarUrl = (profile['avatar_url'] ?? '').toString();
+        }
+      } catch (e) {
+        debugPrint('[SocialRepository] Host profile lookup skipped: $e');
+      }
+    }
+
+    if (roomId.isNotEmpty) {
+      try {
+        final room = await client
+            .from('rooms')
+            .select('name, status')
+            .eq('id', roomId)
+            .maybeSingle();
+        if (room != null) {
+          final rn = room['name']?.toString().trim();
+          if (rn != null && rn.isNotEmpty) roomName = rn;
+          roomStatus = (room['status'] ?? 'active').toString();
+        }
+      } catch (e) {
+        debugPrint('[SocialRepository] Room metadata lookup skipped: $e');
+      }
+
+      try {
+        final members = await client
+            .from('room_members')
+            .select('id')
+            .eq('room_id', roomId);
+        listenerCount = (members as List).length;
+      } catch (e) {
+        debugPrint('[SocialRepository] Room member count lookup skipped: $e');
+      }
+
+      try {
+        final roomState = await client
+            .from('room_state')
+            .select('title, artist, image_url, playback_status')
+            .eq('room_id', roomId)
+            .maybeSingle();
+        if (roomState != null) {
+          final title = roomState['title']?.toString().trim();
+          if (title != null && title.isNotEmpty) {
+            trackTitle = title;
+            trackArtist = roomState['artist']?.toString().trim();
+            trackArtworkUrl = roomState['image_url']?.toString().trim();
+            final pStatus = roomState['playback_status']?.toString().trim();
+            if (pStatus == 'playing') {
+              isTrackPlaying = true;
+            } else if (pStatus == 'paused') {
+              isTrackPlaying = false;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[SocialRepository] Room state lookup skipped: $e');
+      }
+    }
+
+    return RoomInvitationDetails(
+      invitationId: invRow['id'].toString(),
+      notificationId: notificationId,
+      roomId: roomId,
+      hostId: hostId,
+      hostDisplayName: hostName,
+      hostUsername: hostUsername,
+      hostAvatarUrl: hostAvatarUrl,
+      roomName: roomName,
+      listenerCount: listenerCount,
+      roomStatus: roomStatus,
+      status: status,
+      expiresAt: expiresAt,
+      currentTrackTitle: trackTitle,
+      currentTrackArtist: trackArtist,
+      currentTrackArtworkUrl: trackArtworkUrl,
+      isTrackPlaying: isTrackPlaying,
+    );
   }
 }
