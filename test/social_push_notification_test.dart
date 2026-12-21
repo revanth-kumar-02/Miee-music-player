@@ -15,7 +15,7 @@ void main() {
 
       expect(p, isNotNull);
       expect(p!.androidChannelId, PushNotificationPayload.channelSocialRequests);
-      expect(p.deepLinkRoute, '/friends?tab=1');
+      expect(p.deepLinkRoute, '/friends?tab=1&requestId=req-55');
     });
 
     test('friend_request_accepted routes to acceptor friend profile', () {
