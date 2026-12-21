@@ -1187,6 +1187,266 @@ class MusicResultClassifier {
     return true;
   }
 
+  /// Strict duration parser for autoplay/room queue generation.
+  /// Returns 0 for missing, empty, negative, malformed, or out-of-range values.
+  static int parseStrictDurationSeconds(String durationStr) {
+    final trimmed = durationStr.trim();
+    if (trimmed.isEmpty) return 0;
+    final parts = trimmed.split(':');
+    if (parts.length == 2) {
+      final mStr = parts[0].trim();
+      final sStr = parts[1].trim();
+      if (!RegExp(r'^\d+$').hasMatch(mStr) || !RegExp(r'^\d{1,2}$').hasMatch(sStr)) {
+        return 0;
+      }
+      final m = int.tryParse(mStr);
+      final s = int.tryParse(sStr);
+      if (m == null || s == null || s < 0 || s >= 60) return 0;
+      final total = m * 60 + s;
+      return total > 0 ? total : 0;
+    } else if (parts.length == 3) {
+      final hStr = parts[0].trim();
+      final mStr = parts[1].trim();
+      final sStr = parts[2].trim();
+      if (!RegExp(r'^\d+$').hasMatch(hStr) ||
+          !RegExp(r'^\d{1,2}$').hasMatch(mStr) ||
+          !RegExp(r'^\d{1,2}$').hasMatch(sStr)) {
+        return 0;
+      }
+      final h = int.tryParse(hStr);
+      final m = int.tryParse(mStr);
+      final s = int.tryParse(sStr);
+      if (h == null || m == null || s == null || m < 0 || m >= 60 || s < 0 || s >= 60) {
+        return 0;
+      }
+      final total = h * 3600 + m * 60 + s;
+      return total > 0 ? total : 0;
+    }
+    return 0;
+  }
+
+  static final RegExp _emojiAndDecorRegex = RegExp(
+    r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]+',
+    unicode: true,
+  );
+
+  static String _normalizeForMatch(String input) {
+    return input
+        .toLowerCase()
+        .replaceAll(_emojiAndDecorRegex, ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static final RegExp _devotionalKeywordRegex = RegExp(
+    r'(\b(bakthi|bhakti|paadalgal|padalgal|devotional|vinayagar|vinayaka|'
+    r'murugan|amman|ayyappan|sivan|shiva|hanuman|krishna|ganesha|ganapathi|'
+    r'mantra|mantras|sloka|slokas|shloka|shlokas|bhajan|bhajans|kirtan|'
+    r'stotram|aarti|suprabhatam|thevaram|thiruppugazh)\b|'
+    r'பக்தி|பாடல்கள்|விநாயகர்|முருகன்|அம்மன்|ஐயப்பன்|சிவன்|மந்திரம்|ஸ்லோகம்|பஜனை|திருப்புகழ்|தேவாரம்)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Detects whether a track's title or channel clearly indicates devotional content.
+  static bool isDevotionalContent({
+    required String title,
+    String channel = '',
+  }) {
+    final normTitle = _normalizeForMatch(title);
+    final normChannel = _normalizeForMatch(channel);
+    return _devotionalKeywordRegex.hasMatch(normTitle) ||
+        _devotionalKeywordRegex.hasMatch(normChannel);
+  }
+
+  static final RegExp _compilationTitleRegex = RegExp(
+    r'(\bmass\s+hits\b|\bevergreen\s+hits\b|\bmelody\s+hits\b|\bsuper\s+hits\b|'
+    r'\bmega\s+hits\b|\ball\s+hits\b|\ball\s+time\s+hits\b|\bhit\s+songs\b|'
+    r'\bhits\s+collection\b|\bsongs\s+collection\b|\bsong\s+collection\b|'
+    r'\bbest\s+of\b|\bjukebox\b|\bnon[\s-]?stop\b|\bmega[\s-]?mix\b|'
+    r'\bmashup\s+mix\b|\bcontinuous\s+mix\b|\bmedley\b|\bfull\s+album\b|'
+    r'\bfull\s+playlist\b|\bplaylist\b|\bcompilation\b|'
+    r'\btop\s*\d+\s*(songs|hits|tracks)?\b|'
+    r'\b(party|love|sad|old|new|retro|classic|golden|folk|kuthu|duet|solo|latest|trending)\s+hits\b|'
+    r'\bhits\s*(?:mix|collection|playlist|songs|vol\.?\s*\d+|volume\s*\d+)\b|'
+    r'\b(60s|70s|80s|90s|2000s|2010s|2k)\s*[-–—]?\s*(?:hits|songs|melodies|melody|collection|collections|mix|jukebox|playlist|non[\s-]?stop|classics|evergreen|special|memories)\b|'
+    r'(?:60s|70s|80s|90s|2000s|2010s|2k)\s*[-–—]?\s*(?:களின்|ஹிட்ஸ்|பாடல்கள்|மெலடிஸ்|தொகுப்பு)|'
+    r'ஹிட்ஸ்\s*(?:பாடல்கள்|தொகுப்பு|கலெக்ஷன்)|தொகுப்பு|கலெக்ஷன்|நான்ஸ்டாப்)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _artistHitsSuffixRegex = RegExp(
+    r'^(?!hits\s+different\b)[\p{L}\p{N}.&\s]{3,32}\s+hits(?:\s*[-–—|•:(].*|\s+\d{4})?$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Detects compilation, collection, medley, decade-mix, and "`<artist>` hits" titles
+  /// while preserving genuine single songs (including those with years or composer credits).
+  static bool isCompilationOrMixTitle(String rawTitle) {
+    final norm = _normalizeForMatch(rawTitle);
+    if (norm.isEmpty) return false;
+    if (_compilationTitleRegex.hasMatch(norm)) return true;
+    // Match "<artist> hits" style titles (e.g. "Anirudh Hits", "Rahman Hits | Tamil").
+    if (_artistHitsSuffixRegex.hasMatch(norm)) return true;
+    return false;
+  }
+
+  /// Checks whether a channel is an authoritative music label, Topic, VEVO, or verified artist
+  /// without treating generic words like "music" or "audio" alone as official proof.
+  static bool _isTrustedAutoplaySource(YouTubeVideo video) {
+    if (video.metadataProvider == 'musicbrainz' ||
+        video.metadataProvider == 'itunes') {
+      return true;
+    }
+    final channelLower =
+        (video.rawChannelTitle ?? video.channelTitle).toLowerCase().trim();
+    if (channelLower.endsWith(' - topic') ||
+        channelLower.contains('- topic') ||
+        channelLower.contains('vevo') ||
+        _isVerifiedMusicArtist(channelLower)) {
+      return true;
+    }
+    const authoritativeLabels = [
+      't-series',
+      'tseries',
+      'saregama',
+      'sony music',
+      'sonymusicsouth',
+      'zee music',
+      'aditya music',
+      'think music',
+      'speed records',
+      'lahari music',
+      'muzik247',
+      'tips official',
+      'satyam audios',
+      'manorama music',
+      'yrf',
+      'yash raj films',
+      'eros now',
+      'warner',
+      'universal music',
+      'atlantic',
+      'def jam',
+      'columbia',
+      'interscope',
+      'spinnin',
+      'monstercat',
+      'anjunabeats',
+      'ultra records',
+      'wunderbar films',
+      'wunderbar',
+      'divo music',
+      'divomovies',
+      'lyca productions',
+      'raaj kamal',
+      'mythri movie makers',
+      'hombale films',
+      'dvv entertainment',
+      'geetha arts',
+      'sithara entertainments',
+      'dream warrior pictures',
+      'studio green',
+      'ags entertainment',
+      'red giant movies',
+      'sun tv',
+      'sun pictures',
+      'sun nxt',
+    ];
+    return authoritativeLabels.any(channelLower.contains);
+  }
+
+  static final RegExp _aiOrLowTrustChannelRegex = RegExp(
+    r'(\bai\s+tales\b|\bai\s+tunes\b|\bai\s+tales\s*&\s*tunes\b|'
+    r'\bai\s+(?:generated|music|songs|beats|mix|melody|audio|studio)\b|'
+    r'\bgenerated\s+by\s+ai\b|'
+    r'\bmulti\s+flash\b|\bvaldemar\s+song\b|'
+    r'\b(hits|songs|jukebox|mix|playlist|compilation)\s+(hub|world|zone|station|box|corner|factory)\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _genericCinemaChannelRegex = RegExp(
+    r'\b(tamil|telugu|hindi|malayalam|kannada)\s+cinema\b',
+    caseSensitive: false,
+  );
+
+  /// Identifies obvious AI-generated or low-trust compilation/reupload channels
+  /// for autoplay/room queue generation, while protecting official/verified sources.
+  static bool isLowTrustAutoplayChannel(YouTubeVideo video) {
+    if (_isTrustedAutoplaySource(video)) return false;
+
+    final channelNorm =
+        _normalizeForMatch(video.rawChannelTitle ?? video.channelTitle);
+    final titleNorm = _normalizeForMatch(video.rawTitle ?? video.title);
+
+    if (_aiOrLowTrustChannelRegex.hasMatch(channelNorm)) {
+      return true;
+    }
+
+    if (_genericCinemaChannelRegex.hasMatch(channelNorm)) {
+      final hasSoundtrackCue = titleNorm.contains('(from ') ||
+          titleNorm.contains('[from ') ||
+          titleNorm.contains('official audio') ||
+          titleNorm.contains('official music video') ||
+          titleNorm.contains('lyrical');
+      if (isCompilationOrMixTitle(titleNorm) || !hasSoundtrackCue) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Strict single-song quality gate specifically for automatically generated
+  /// autoplay and Listening Room queues. Does NOT affect explicit user search.
+  static bool isValidAutoplayTrack(
+    YouTubeVideo video, {
+    bool seedIsDevotional = false,
+  }) {
+    final rawTitle = (video.rawTitle ?? video.title).trim();
+    final rawChannel = (video.rawChannelTitle ?? video.channelTitle).trim();
+
+    // 1. Reject missing, empty, zero, negative, or unparseable durations.
+    final durationSec = parseStrictDurationSeconds(video.duration);
+    if (durationSec <= 0) {
+      return false;
+    }
+
+    // 2. Reject compilations, decade mixes, medleys, and "<artist> hits".
+    if (isCompilationOrMixTitle(rawTitle)) {
+      return false;
+    }
+
+    // 3. Context-aware devotional guard: reject devotional tracks when seed is not devotional.
+    if (!seedIsDevotional &&
+        isDevotionalContent(title: rawTitle, channel: rawChannel)) {
+      return false;
+    }
+
+    // 4. Reject obvious AI-generated or low-trust compilation/reupload channels.
+    if (isLowTrustAutoplayChannel(video)) {
+      return false;
+    }
+
+    // 5. Enforce confidence floor: require officialMusic or strong likelyMusic (>= 50).
+    // Uncertain and rejected candidates are excluded from autoplay/room queues.
+    final verdict = classify(
+      video,
+      forIndividualPlayback: true,
+      enableLogging: false,
+    );
+    if (!verdict.isMusic) return false;
+    if (verdict.confidence == MusicTrackConfidence.officialMusic) {
+      return true;
+    }
+    if (verdict.confidence == MusicTrackConfidence.likelyMusic) {
+      return verdict.musicScore >= 50;
+    }
+    return false;
+  }
+
   /// Contextually detects editorial, storytelling, interview, or promotional spoken-word
   /// clips (including short clips uploaded by music labels like "Lyricist X shares the...").
   static bool _isEditorialOrSpokenClip({

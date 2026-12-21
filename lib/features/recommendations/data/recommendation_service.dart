@@ -323,8 +323,9 @@ class RecommendationService {
       return false;
     }
 
-    // 3. Jukeboxes, continuous mixes, back to back
-    if (title.contains('jukebox') ||
+    // 3. Jukeboxes, continuous mixes, back to back, and expanded compilation/mix patterns
+    if (MusicResultClassifier.isCompilationOrMixTitle(raw) ||
+        title.contains('jukebox') ||
         title.contains('continuous mix') ||
         title.contains('non stop') ||
         title.contains('nonstop') ||
@@ -915,6 +916,18 @@ class RecommendationService {
       currentRawTitle,
       artist: currentTrack.artist,
     );
+    final seedIsDevotional = MusicResultClassifier.isDevotionalContent(
+      title: currentRawTitle,
+      channel: currentTrack.artist,
+    );
+
+    bool isValidAutoplayVideo(YouTubeVideo v) {
+      return isLegitimateSong(v) &&
+          MusicResultClassifier.isValidAutoplayTrack(
+            v,
+            seedIsDevotional: seedIsDevotional,
+          );
+    }
 
     final currentArtist = currentTrack.artist.trim();
     final creditedArtists = _extractIndividualArtists(currentArtist);
@@ -990,7 +1003,7 @@ class RecommendationService {
           rawTitle: rawT,
           rawChannelTitle: rawA,
         );
-        if (!isLegitimateSong(v)) return false;
+        if (!isValidAutoplayVideo(v)) return false;
 
         // Exclude derivative edits (covers, karaoke, fan edits, status clips, etc.)
         final intent = QueryIntent.fromQuery(currentArtist);
@@ -1114,7 +1127,7 @@ class RecommendationService {
               .getRelatedTracks(seed, limit: limit * 2)
               .timeout(const Duration(seconds: 6), onTimeout: () => const []);
           for (final v in relatedVideos) {
-            if (isLegitimateSong(v)) {
+            if (isValidAutoplayVideo(v)) {
               collectCandidate(
                 v.toTrack(),
                 baseRelevanceScore: 100.0,
@@ -1146,7 +1159,7 @@ class RecommendationService {
               )
               .timeout(const Duration(seconds: 5), onTimeout: () => const []);
           for (final v in artistTracks) {
-            if (isLegitimateSong(v)) {
+            if (isValidAutoplayVideo(v)) {
               collectCandidate(
                 v.toTrack(reliableArtist: artistQuery),
                 baseRelevanceScore: 70.0,
@@ -1170,7 +1183,7 @@ class RecommendationService {
               .search('$primaryArtistQuery ${currentTrack.albumName}'.trim())
               .timeout(const Duration(seconds: 5), onTimeout: () => const []);
           for (final v in albumTracks) {
-            if (isLegitimateSong(v)) {
+            if (isValidAutoplayVideo(v)) {
               collectCandidate(
                 v.toTrack(reliableArtist: primaryArtistQuery),
                 baseRelevanceScore: 85.0,
@@ -1251,7 +1264,7 @@ class RecommendationService {
             for (var idx = 0; idx < relatedCandidates.length; idx++) {
               final rel = relatedCandidates[idx];
               for (final v in relatedBatches[idx]) {
-                if (!isLegitimateSong(v)) continue;
+                if (!isValidAutoplayVideo(v)) continue;
                 final track = v.toTrack(reliableArtist: rel.name);
                 if (!isValidCandidate(track)) continue;
                 final key = SearchDeduplicator.computeRecordingKey(track);
