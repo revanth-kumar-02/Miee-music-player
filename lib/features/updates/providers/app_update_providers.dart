@@ -195,6 +195,12 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           errorMessage: installResult.message,
         );
       }
+    } on AppUpdateDownloadException catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        status: UpdateStatus.error,
+        errorMessage: e.userMessage,
+      );
     } on DioException catch (e) {
       if (!mounted) return;
       if (e.type == DioExceptionType.cancel) {

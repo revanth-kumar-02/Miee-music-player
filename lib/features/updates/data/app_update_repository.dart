@@ -17,6 +17,39 @@ typedef ActiveReleaseFetcher = Future<AppRelease?> Function();
 typedef SignedApkUrlResolver = Future<String> Function(String storagePath);
 typedef UpdatesDirectoryResolver = Future<Directory> Function();
 
+enum AppUpdateErrorKind {
+  notFound,
+  permissionDenied,
+  expiredUrl,
+  network,
+  invalidMetadata,
+  sizeMismatch,
+  checksumMismatch,
+}
+
+/// Typed, user-safe exception for APK download & verification failures.
+/// Never contains signed URL tokens or credentials.
+class AppUpdateDownloadException implements Exception {
+  final AppUpdateErrorKind kind;
+  final String userMessage;
+  final String? releaseId;
+  final int? versionCode;
+  final String? bucket;
+  final String? objectPath;
+
+  const AppUpdateDownloadException({
+    required this.kind,
+    required this.userMessage,
+    this.releaseId,
+    this.versionCode,
+    this.bucket,
+    this.objectPath,
+  });
+
+  @override
+  String toString() => userMessage;
+}
+
 /// Repository handling release metadata retrieval, local caching, dismissal
 /// persistence, APK downloading, and SHA-256 integrity verification.
 class AppUpdateRepository {
@@ -178,17 +211,84 @@ class AppUpdateRepository {
     return dir;
   }
 
-  Future<String> resolveSignedDownloadUrl(String storagePath) async {
-    if (!AppRelease.isValidStoragePath(storagePath)) {
-      throw FormatException('Invalid APK storage path: $storagePath');
+  /// Normalizes a Storage object path safely without altering valid
+  /// `releases/...apk` paths (strips accidental leading slashes or a
+  /// duplicated `app-releases/` bucket prefix).
+  static String normalizeObjectPath(String rawPath) {
+    var cleaned = rawPath.trim();
+    while (cleaned.startsWith('/')) {
+      cleaned = cleaned.substring(1);
+    }
+    const bucketPrefix = '$releasesBucket/';
+    if (cleaned.startsWith(bucketPrefix)) {
+      cleaned = cleaned.substring(bucketPrefix.length);
+    }
+    return cleaned;
+  }
+
+  /// Resolves a short-lived signed download URL from Supabase Storage.
+  Future<String> resolveSignedDownloadUrl(
+    String storagePath, {
+    String? releaseId,
+    int? versionCode,
+  }) async {
+    final normalizedPath = normalizeObjectPath(storagePath);
+    if (!AppRelease.isValidStoragePath(normalizedPath)) {
+      throw AppUpdateDownloadException(
+        kind: AppUpdateErrorKind.invalidMetadata,
+        userMessage: 'The update metadata is invalid. Please try again later.',
+        releaseId: releaseId,
+        versionCode: versionCode,
+        bucket: releasesBucket,
+        objectPath: normalizedPath,
+      );
     }
     final override = _signedApkUrlResolverOverride;
     if (override != null) {
-      return override(storagePath);
+      return override(normalizedPath);
     }
-    return Supabase.instance.client.storage
-        .from(releasesBucket)
-        .createSignedUrl(storagePath, signedUrlTtl.inSeconds);
+    try {
+      return await Supabase.instance.client.storage
+          .from(releasesBucket)
+          .createSignedUrl(normalizedPath, signedUrlTtl.inSeconds);
+    } on StorageException catch (e) {
+      final status = e.statusCode?.toString() ?? '';
+      final msg = e.message.toLowerCase();
+      debugPrint(
+        '[AppUpdate] Storage error (release=$releaseId, build=$versionCode, '
+        'bucket=$releasesBucket, path=$normalizedPath, status=$status, error=${e.error})',
+      );
+      if (status == '404' || msg.contains('not found') || e.error == 'not_found') {
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.notFound,
+          userMessage:
+              'The update file could not be found. Please try again later.',
+          releaseId: releaseId,
+          versionCode: versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
+        );
+      }
+      if (status == '403' || msg.contains('denied') || msg.contains('unauthorized')) {
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.permissionDenied,
+          userMessage:
+              'You do not have permission to download this update right now.',
+          releaseId: releaseId,
+          versionCode: versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
+        );
+      }
+      throw AppUpdateDownloadException(
+        kind: AppUpdateErrorKind.network,
+        userMessage: 'Unable to reach update storage. Please try again.',
+        releaseId: releaseId,
+        versionCode: versionCode,
+        bucket: releasesBucket,
+        objectPath: normalizedPath,
+      );
+    }
   }
 
   /// Downloads [release]'s APK to an app-private directory, streams progress,
@@ -199,11 +299,26 @@ class AppUpdateRepository {
     required CancelToken cancelToken,
     void Function(int received, int total)? onProgress,
   }) async {
-    if (!AppRelease.isValidStoragePath(release.apkStoragePath)) {
-      throw const FormatException('Release APK storage path is invalid.');
+    final normalizedPath = normalizeObjectPath(release.apkStoragePath);
+    if (!AppRelease.isValidStoragePath(normalizedPath)) {
+      throw AppUpdateDownloadException(
+        kind: AppUpdateErrorKind.invalidMetadata,
+        userMessage: 'The update metadata is invalid. Please try again later.',
+        releaseId: release.id,
+        versionCode: release.versionCode,
+        bucket: releasesBucket,
+        objectPath: normalizedPath,
+      );
     }
     if (!AppRelease.isValidSha256(release.apkSha256)) {
-      throw const FormatException('Release SHA-256 checksum is invalid.');
+      throw AppUpdateDownloadException(
+        kind: AppUpdateErrorKind.invalidMetadata,
+        userMessage: 'The update checksum metadata is invalid.',
+        releaseId: release.id,
+        versionCode: release.versionCode,
+        bucket: releasesBucket,
+        objectPath: normalizedPath,
+      );
     }
 
     final updatesDir = await _resolveUpdatesDir();
@@ -228,11 +343,22 @@ class AppUpdateRepository {
 
     await _safeDelete(tempFile);
 
-    final signedUrl = await resolveSignedDownloadUrl(release.apkStoragePath);
+    final signedUrl = await resolveSignedDownloadUrl(
+      normalizedPath,
+      releaseId: release.id,
+      versionCode: release.versionCode,
+    );
     final parsedUri = Uri.tryParse(signedUrl);
     if (parsedUri == null ||
         (parsedUri.scheme != 'https' && parsedUri.scheme != 'http')) {
-      throw const FormatException('Resolved APK download URL is invalid.');
+      throw AppUpdateDownloadException(
+        kind: AppUpdateErrorKind.invalidMetadata,
+        userMessage: 'Resolved APK download URL is invalid.',
+        releaseId: release.id,
+        versionCode: release.versionCode,
+        bucket: releasesBucket,
+        objectPath: normalizedPath,
+      );
     }
 
     try {
@@ -254,16 +380,28 @@ class AppUpdateRepository {
       final actualSize = await tempFile.length();
       if (actualSize != release.fileSize) {
         await _safeDelete(tempFile);
-        throw StateError(
-          'APK file size mismatch (expected ${release.fileSize} bytes, got $actualSize bytes).',
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.sizeMismatch,
+          userMessage:
+              'APK file size mismatch (expected ${release.fileSize} bytes, got $actualSize bytes).',
+          releaseId: release.id,
+          versionCode: release.versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
         );
       }
 
       final actualSha256 = await computeFileSha256(tempFile);
       if (actualSha256 != release.apkSha256.toLowerCase()) {
         await _safeDelete(tempFile);
-        throw StateError(
-          'APK checksum verification failed (file may be corrupted or tampered).',
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.checksumMismatch,
+          userMessage:
+              'APK checksum verification failed (file may be corrupted or tampered).',
+          releaseId: release.id,
+          versionCode: release.versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
         );
       }
 
@@ -271,6 +409,33 @@ class AppUpdateRepository {
         await _safeDelete(finalFile);
       }
       return await tempFile.rename(finalPath);
+    } on DioException catch (e) {
+      await _safeDelete(tempFile);
+      if (e.type == DioExceptionType.cancel) rethrow;
+      final status = e.response?.statusCode;
+      if (status == 404) {
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.notFound,
+          userMessage:
+              'The update file could not be found. Please try again later.',
+          releaseId: release.id,
+          versionCode: release.versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
+        );
+      }
+      if (status == 403 || status == 401) {
+        throw AppUpdateDownloadException(
+          kind: AppUpdateErrorKind.expiredUrl,
+          userMessage:
+              'The update download link expired. Tap Retry update to try again.',
+          releaseId: release.id,
+          versionCode: release.versionCode,
+          bucket: releasesBucket,
+          objectPath: normalizedPath,
+        );
+      }
+      rethrow;
     } catch (_) {
       await _safeDelete(tempFile);
       rethrow;
