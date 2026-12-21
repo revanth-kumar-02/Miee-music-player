@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -18,10 +21,14 @@ class SocialPushService {
   final Set<String> _shownNotificationIds = <String>{};
   String? _currentRegisteredToken;
   bool _initialized = false;
+  StreamSubscription<String>? _tokenRefreshSub;
+  StreamSubscription<RemoteMessage>? _foregroundMsgSub;
+  StreamSubscription<RemoteMessage>? _openedAppSub;
 
   SocialPushService({GoRouter? router}) : _router = router;
 
   bool get isAndroidSupported => !kIsWeb && Platform.isAndroid;
+  bool get _isFirebaseReady => isAndroidSupported && Firebase.apps.isNotEmpty;
 
   SupabaseClient? get _client {
     if (!SupabaseConfig.hasActiveSupabase || !SupabaseConfig.isInitialized) {
@@ -34,33 +41,104 @@ class SocialPushService {
     }
   }
 
-  /// Ensures Android notification channels exist and wires tap callbacks.
+  Future<void> _navigateFromRawRoute(String? rawRoute) async {
+    final route = sanitizeSocialNotificationRoute(rawRoute);
+    final router = _router;
+    if (route != null && router != null) {
+      await router.push<void>(route);
+    }
+  }
+
+  /// Ensures Android notification channels exist, wires tap callbacks,
+  /// and connects Firebase Cloud Messaging listeners when Firebase is ready.
   Future<void> initialize() async {
     if (_initialized || !isAndroidSupported) return;
     _initialized = true;
 
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onNotificationTap') {
-        final route = sanitizeSocialNotificationRoute(call.arguments?.toString());
-        final router = _router;
-        if (route != null && router != null) {
-          await router.push<void>(route);
-        }
+        await _navigateFromRawRoute(call.arguments?.toString());
       }
     });
 
     try {
       await _channel.invokeMethod<bool>('ensureChannels');
-      final initialRoute = sanitizeSocialNotificationRoute(
-        await _channel.invokeMethod<String>('getInitialNotificationRoute'),
-      );
-      final router = _router;
-      if (initialRoute != null && router != null) {
-        await router.push<void>(initialRoute);
-      }
+      final initialRoute =
+          await _channel.invokeMethod<String>('getInitialNotificationRoute');
+      await _navigateFromRawRoute(initialRoute);
     } catch (e) {
       debugPrint('[SocialPush] Channel init skipped: $e');
     }
+
+    if (!_isFirebaseReady) return;
+
+    try {
+      final messaging = FirebaseMessaging.instance;
+
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((token) {
+        unawaited(
+          registerDeviceToken(token).catchError((Object e) {
+            debugPrint('[SocialPush] Token refresh registration failed: $e');
+          }),
+        );
+      });
+
+      _foregroundMsgSub = FirebaseMessaging.onMessage.listen((message) {
+        final data = <String, dynamic>{
+          ...message.data,
+          if (message.notification?.title != null)
+            'title': message.notification!.title,
+          if (message.notification?.body != null)
+            'body': message.notification!.body,
+        };
+        final payload = PushNotificationPayload.tryFromMap(data);
+        if (payload != null) {
+          unawaited(showForegroundNotification(payload));
+        }
+      });
+
+      _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        final route = message.data['route']?.toString();
+        final payload = PushNotificationPayload.tryFromMap(message.data);
+        unawaited(_navigateFromRawRoute(route ?? payload?.deepLinkRoute));
+      });
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null) {
+        final route = initialMessage.data['route']?.toString();
+        final payload = PushNotificationPayload.tryFromMap(initialMessage.data);
+        await _navigateFromRawRoute(route ?? payload?.deepLinkRoute);
+      }
+
+      await syncFcmToken();
+    } catch (e) {
+      debugPrint('[SocialPush] FCM listener setup skipped: $e');
+    }
+  }
+
+  /// Fetches the current Android FCM token and registers it with Supabase
+  /// for the active authenticated user.
+  Future<void> syncFcmToken({String? deviceLabel}) async {
+    if (!_isFirebaseReady) return;
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) return;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty && token != _currentRegisteredToken) {
+        await registerDeviceToken(token, deviceLabel: deviceLabel);
+      }
+    } catch (e) {
+      debugPrint('[SocialPush] FCM token fetch skipped: $e');
+    }
+  }
+
+  void dispose() {
+    unawaited(_tokenRefreshSub?.cancel());
+    unawaited(_foregroundMsgSub?.cancel());
+    unawaited(_openedAppSub?.cancel());
+    _tokenRefreshSub = null;
+    _foregroundMsgSub = null;
+    _openedAppSub = null;
   }
 
   Future<bool> hasPermission() async {

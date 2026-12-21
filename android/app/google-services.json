@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "115955107727",
+    "project_id": "miee-020708",
+    "storage_bucket": "miee-020708.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:115955107727:android:e721011335dee11bf5edfa",
+        "android_client_info": {
+          "package_name": "app.miee.music"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBXg67O7YRMjukNowBMYajzKY6h4NcMTfM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

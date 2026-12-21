@@ -11,6 +11,7 @@ import '../../library/providers/library_providers.dart';
 import '../../profile/presentation/profile_controller.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../../rooms/providers/room_providers.dart';
+import '../../social/providers/social_providers.dart';
 import '../providers/auth_providers.dart';
 
 class AuthState {
@@ -234,8 +235,16 @@ class AuthController extends StateNotifier<AuthState> {
       // 2. Reset guest mode
       _ref.read(guestModeProvider.notifier).state = false;
 
-      // 3. Best-effort flush of pending offline sync operations before clearing local user data
+      // 3. Best-effort flush of pending offline sync operations and FCM token
+      // cleanup before clearing local user data (while session is still valid).
       if (SupabaseConfig.hasActiveSupabase) {
+        try {
+          await _ref
+              .read(socialPushServiceProvider)
+              .unregisterCurrentDeviceToken();
+        } catch (e) {
+          debugPrint('[AuthController] Note: FCM unregister during signOut: $e');
+        }
         try {
           await _ref.container
               .read(syncManagerProvider)

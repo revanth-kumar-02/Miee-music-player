@@ -19,7 +19,9 @@ final socialRepositoryProvider = Provider<SocialRepository>((ref) {
 
 final socialPushServiceProvider = Provider<SocialPushService>((ref) {
   final router = ref.watch(appRouterProvider);
-  return SocialPushService(router: router);
+  final service = SocialPushService(router: router);
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 /// Accepted friends list for the currently authenticated user.
@@ -118,6 +120,10 @@ final socialRealtimeProvider = Provider<void>((ref) {
   final client = Supabase.instance.client;
   final uid = authUser.uid;
   final channel = client.channel('miee_social_$uid');
+
+  // Bind the current Android FCM token whenever an authenticated session starts
+  // or switches accounts.
+  unawaited(ref.read(socialPushServiceProvider).syncFcmToken());
 
   channel
       .onPostgresChanges(
