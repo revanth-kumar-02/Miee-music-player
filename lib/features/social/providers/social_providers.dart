@@ -3,15 +3,23 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../app/router/app_router.dart';
 import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/providers.dart';
 import '../../../core/sync/supabase_config.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../data/social_push_service.dart';
 import '../data/social_repository.dart';
+import '../domain/push_notification_payload.dart';
 import '../domain/social_models.dart';
 
 final socialRepositoryProvider = Provider<SocialRepository>((ref) {
   return SocialRepository();
+});
+
+final socialPushServiceProvider = Provider<SocialPushService>((ref) {
+  final router = ref.watch(appRouterProvider);
+  return SocialPushService(router: router);
 });
 
 /// Accepted friends list for the currently authenticated user.
@@ -138,8 +146,20 @@ final socialRealtimeProvider = Provider<void>((ref) {
           column: 'recipient_id',
           value: uid,
         ),
-        callback: (_) {
+        callback: (payload) {
           ref.invalidate(socialNotificationsProvider);
+          if (payload.eventType == PostgresChangeEvent.insert) {
+            final parsed = PushNotificationPayload.tryFromMap(
+              Map<String, dynamic>.from(payload.newRecord),
+            );
+            if (parsed != null) {
+              unawaited(
+                ref
+                    .read(socialPushServiceProvider)
+                    .showForegroundNotification(parsed),
+              );
+            }
+          }
         },
       )
       .subscribe();

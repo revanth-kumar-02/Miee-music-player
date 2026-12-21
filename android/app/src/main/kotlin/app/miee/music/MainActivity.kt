@@ -7,6 +7,7 @@ import android.nfc.tech.Ndef
 import android.os.Bundle
 import app.miee.music.audio.AudioOutputManager
 import app.miee.music.musicdrop.MusicDropManager
+import app.miee.music.notifications.SocialNotificationHelper
 import app.miee.music.update.AppUpdateInstaller
 import app.miee.music.widget.MieeWidgetManager
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -18,6 +19,7 @@ class MainActivity : AudioServiceActivity() {
     private var musicDropManager: MusicDropManager? = null
     private var audioOutputManager: AudioOutputManager? = null
     private var appUpdateInstaller: AppUpdateInstaller? = null
+    private var socialNotificationHelper: SocialNotificationHelper? = null
     private var widgetChannel: MethodChannel? = null
     private var pendingIntentToHandle: Intent? = null
     private var nfcAdapter: NfcAdapter? = null
@@ -32,6 +34,11 @@ class MainActivity : AudioServiceActivity() {
         val audioManager = AudioOutputManager(this)
         audioManager.attachActivity(this)
         audioOutputManager = audioManager
+
+        SocialNotificationHelper.ensureChannels(this)
+        val notifHelper = SocialNotificationHelper(this)
+        notifHelper.attachActivity(this)
+        socialNotificationHelper = notifHelper
 
         handleIntent(intent)
     }
@@ -70,6 +77,16 @@ class MainActivity : AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             AppUpdateInstaller.CHANNEL_NAME
         ).setMethodCallHandler(updateInstaller)
+
+        val notifHelper = socialNotificationHelper ?: SocialNotificationHelper(this).also {
+            socialNotificationHelper = it
+        }
+        notifHelper.attachActivity(this)
+        val pushChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SocialNotificationHelper.CHANNEL_NAME
+        )
+        notifHelper.bindChannel(pushChannel)
 
         val wChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -157,6 +174,8 @@ class MainActivity : AudioServiceActivity() {
             musicDropManager?.notifyOpenDropRequested(transferId)
         }
 
+        socialNotificationHelper?.handleIntent(intent)
+
         // Handle incoming NDEF NFC intent
         if (NfcAdapter.ACTION_NDEF_DISCOVERED == intent.action ||
             NfcAdapter.ACTION_TAG_DISCOVERED == intent.action) {
@@ -183,6 +202,7 @@ class MainActivity : AudioServiceActivity() {
         musicDropManager?.attachActivity(this)
         audioOutputManager?.attachActivity(this)
         appUpdateInstaller?.attachActivity(this)
+        socialNotificationHelper?.attachActivity(this)
         enableNfcReaderMode()
     }
 
@@ -236,12 +256,14 @@ class MainActivity : AudioServiceActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         musicDropManager?.handlePermissionsResult(requestCode, permissions, grantResults)
+        socialNotificationHelper?.handlePermissionsResult(requestCode, grantResults)
     }
 
     override fun onDestroy() {
         musicDropManager?.detachActivity(this)
         audioOutputManager?.detachActivity()
         appUpdateInstaller?.detachActivity()
+        socialNotificationHelper?.detachActivity()
         super.onDestroy()
     }
 }
