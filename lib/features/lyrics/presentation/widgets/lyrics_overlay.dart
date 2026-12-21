@@ -32,6 +32,8 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
   final Map<int, GlobalKey> _lineKeys = {};
   int _currentLineIndex = -1;
   String? _lastTrackId;
+  LyricsData? _cachedLyricsData;
+  List<LyricsTimelineEntry> _cachedTimeline = const [];
 
   // Bounded interpolation state (never acts as source of truth; synced to PlayerController)
   late final Ticker _interpTicker;
@@ -127,10 +129,16 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
     if (_lastTrackId != activeTrack.id) {
       _lastTrackId = activeTrack.id;
       _currentLineIndex = -1;
+      _cachedLyricsData = null;
+      _cachedTimeline = const [];
       _lineKeys.clear();
       _lastUserScrollAt = null;
       _lastEnginePos = Duration.zero;
       _lastEnginePosAt = DateTime.now();
+      _isActivelyPlaying = false;
+      if (_interpTicker.isActive) {
+        _interpTicker.stop();
+      }
       _interpolatedPos.value = Duration.zero;
     }
 
@@ -152,7 +160,11 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
         }
 
         final isSynced = lyricsData.isSynced;
-        final timeline = lyricsData.buildTimeline();
+        if (!identical(_cachedLyricsData, lyricsData)) {
+          _cachedLyricsData = lyricsData;
+          _cachedTimeline = lyricsData.buildTimeline();
+        }
+        final timeline = _cachedTimeline;
         int activeIndex = -1;
 
         if (isSynced && timeline.isNotEmpty) {
@@ -164,8 +176,15 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
           if (activeIndex != _currentLineIndex) {
             _currentLineIndex = activeIndex;
             if (activeIndex >= 0) {
+              final targetTrackId = activeTrack.id;
+              final targetIndex = activeIndex;
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                _scrollToActiveLine(activeIndex);
+                if (!mounted ||
+                    _lastTrackId != targetTrackId ||
+                    _currentLineIndex != targetIndex) {
+                  return;
+                }
+                _scrollToActiveLine(targetIndex);
               });
             }
           }
@@ -620,7 +639,10 @@ class _LyricsOverlayState extends ConsumerState<LyricsOverlay>
                       child: OutlinedButton(
                         onPressed: () {
                           HapticFeedback.lightImpact();
-                          ref.invalidate(lyricsProvider(widget.track));
+                          final active =
+                              ref.read(playerControllerProvider).currentTrack ??
+                                  widget.track;
+                          ref.invalidate(lyricsProvider(active));
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFF6F6F4),

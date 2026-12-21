@@ -14,6 +14,15 @@ import '../domain/lyrics_search_query_builder.dart';
 import '../domain/lyrics_title_normalizer.dart';
 import '../domain/lyrics_validator.dart';
 
+/// Internal result wrapper distinguishing genuine "no lyrics found" misses
+/// from transient network/timeout/5xx errors so errors are never cached as empty.
+class _ResolvedLyricsResult {
+  final LyricsData data;
+  final bool hadTransientError;
+
+  const _ResolvedLyricsResult(this.data, {this.hadTransientError = false});
+}
+
 /// Entry representing a cached lyrics result with timestamp for negative caching TTL.
 class _CachedLyricsEntry {
   final LyricsData data;
@@ -169,16 +178,18 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
 
     final future = _resolveLyrics(track);
-    _inFlightRequests[key] = future;
+    _inFlightRequests[key] = future.then((r) => r.data);
 
     try {
-      final result = await future;
-      // Cache result with timestamp (including negative result with TTL)
-      _cache[key] = _CachedLyricsEntry(result, DateTime.now());
-      if (result.isNotEmpty) {
-        _writePersistentCache(key, result);
+      final resolved = await future;
+      // Only cache genuine misses — never cache transient network/timeout/5xx errors
+      if (!resolved.hadTransientError) {
+        _cache[key] = _CachedLyricsEntry(resolved.data, DateTime.now());
+        if (resolved.data.isNotEmpty) {
+          _writePersistentCache(key, resolved.data);
+        }
       }
-      return result;
+      return resolved.data;
     } catch (e) {
       // Do NOT cache transient network errors permanently so user can retry
       rethrow;
@@ -234,7 +245,8 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
   }
 
-  Future<LyricsData> _resolveLyrics(MusicItem track) async {
+  Future<_ResolvedLyricsResult> _resolveLyrics(MusicItem track) async {
+    bool hadTransientError = false;
     // Step A: Local .lrc file check for offline tracks
     if (!track.isYoutube && track.filePath.isNotEmpty) {
       try {
@@ -252,7 +264,7 @@ class LrclibLyricsRepository implements LyricsRepository {
                 source: 'local_lrc',
               );
               if (parsed.isNotEmpty) {
-                return parsed;
+                return _ResolvedLyricsResult(parsed);
               }
             }
           }
@@ -342,14 +354,14 @@ class LrclibLyricsRepository implements LyricsRepository {
                   if (durationDiff > 15) {
                     final parsed = LyricParser.parse(synced);
                     if (parsed.isNotEmpty) {
-                      return LyricsData(
+                      return _ResolvedLyricsResult(LyricsData(
                         lines: parsed
                             .map((l) =>
                                 LyricLine(time: Duration.zero, text: l.text))
                             .toList(),
                         isSynced: false,
                         source: 'lrclib_get_unsynced_duration_mismatch',
-                      );
+                      ));
                     }
                   } else {
                     final detailed = LyricParser.parseDetailed(
@@ -358,18 +370,20 @@ class LrclibLyricsRepository implements LyricsRepository {
                       source: 'lrclib_get_synced',
                       isInstrumentalTrack: isInstrumentalFlag,
                     );
-                    if (detailed.isNotEmpty) return detailed;
+                    if (detailed.isNotEmpty) {
+                      return _ResolvedLyricsResult(detailed);
+                    }
                   }
                 } else if (isInstrumentalFlag &&
                     (plain == null || plain.trim().isEmpty)) {
                   final dur = itemDuration ?? trackDuration;
                   if (dur != null && dur > const Duration(seconds: 5)) {
-                    return LyricParser.parseDetailed(
+                    return _ResolvedLyricsResult(LyricParser.parseDetailed(
                       '',
                       trackDuration: dur,
                       source: 'lrclib_get_instrumental',
                       isInstrumentalTrack: true,
-                    );
+                    ));
                   }
                 }
                 if (plain != null && plain.trim().isNotEmpty) {
@@ -382,6 +396,7 @@ class LrclibLyricsRepository implements LyricsRepository {
             }
           }
         } catch (e) {
+          hadTransientError = true;
           debugPrint(
               '[Lyrics] LRCLIB get query failed for "${candidate.trackName}": $e. Continuing to search candidates...');
         }
@@ -471,14 +486,14 @@ class LrclibLyricsRepository implements LyricsRepository {
                 if (durationDiff > 15) {
                   final parsed = LyricParser.parse(synced);
                   if (parsed.isNotEmpty) {
-                    return LyricsData(
+                    return _ResolvedLyricsResult(LyricsData(
                       lines: parsed
                           .map((l) =>
                               LyricLine(time: Duration.zero, text: l.text))
                           .toList(),
                       isSynced: false,
                       source: 'lrclib_search_unsynced_duration_mismatch',
-                    );
+                    ));
                   }
                 } else {
                   final detailed = LyricParser.parseDetailed(
@@ -487,13 +502,16 @@ class LrclibLyricsRepository implements LyricsRepository {
                     source: 'lrclib_search_synced',
                     isInstrumentalTrack: isInst,
                   );
-                  if (detailed.isNotEmpty) return detailed;
+                  if (detailed.isNotEmpty) {
+                    return _ResolvedLyricsResult(detailed);
+                  }
                 }
               }
             }
           }
         }
       } catch (e) {
+        hadTransientError = true;
         debugPrint(
             '[Lyrics] LRCLIB search failed for "${candidate.trackName}": $e');
       }
@@ -517,13 +535,13 @@ class LrclibLyricsRepository implements LyricsRepository {
         if (durationDiff > 15) {
           final parsed = LyricParser.parse(synced);
           if (parsed.isNotEmpty) {
-            return LyricsData(
+            return _ResolvedLyricsResult(LyricsData(
               lines: parsed
                   .map((l) => LyricLine(time: Duration.zero, text: l.text))
                   .toList(),
               isSynced: false,
               source: 'lrclib_search_unsynced_duration_mismatch',
-            );
+            ));
           }
         } else {
           final detailed = LyricParser.parseDetailed(
@@ -532,7 +550,9 @@ class LrclibLyricsRepository implements LyricsRepository {
             source: 'lrclib_search_synced',
             isInstrumentalTrack: isInst,
           );
-          if (detailed.isNotEmpty) return detailed;
+          if (detailed.isNotEmpty) {
+            return _ResolvedLyricsResult(detailed);
+          }
         }
       }
       final plain = bestCandidateItem['plainLyrics'] as String?;
@@ -547,7 +567,7 @@ class LrclibLyricsRepository implements LyricsRepository {
         RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(track.id)) {
       final ytCaptions = await _fetchYouTubeClosedCaptions(track);
       if (ytCaptions != null && ytCaptions.isNotEmpty) {
-        return ytCaptions;
+        return _ResolvedLyricsResult(ytCaptions);
       }
     }
 
@@ -560,12 +580,15 @@ class LrclibLyricsRepository implements LyricsRepository {
           .map((text) => LyricLine(time: Duration.zero, text: text))
           .toList();
       if (plainLines.isNotEmpty) {
-        return LyricsData(
-            lines: plainLines, isSynced: false, source: 'plain_fallback');
+        return _ResolvedLyricsResult(LyricsData(
+            lines: plainLines, isSynced: false, source: 'plain_fallback'));
       }
     }
 
-    return LyricsData.empty;
+    return _ResolvedLyricsResult(
+      LyricsData.empty,
+      hadTransientError: hadTransientError,
+    );
   }
 
   /// Fetches timed closed captions directly from YouTube for official video songs / lyric videos.

@@ -218,6 +218,23 @@ class LyricsSearchQueryBuilder {
       }
     }
 
+    // Stage 9: If artist was missing or a record-label channel, try extracting
+    // clauses separated by " - " or " | " (e.g. "Artist - Title" / "Title | Artist").
+    if (primaryArtist.isEmpty) {
+      final sourceForSplit = (rawTitle != null && rawTitle.trim().isNotEmpty)
+          ? rawTitle
+          : title;
+      final segments = sourceForSplit
+          .split(RegExp(r'\s*(?:[|\u2013\u2014]|\s-\s)\s*'))
+          .map(LyricsTitleNormalizer.normalize)
+          .where((s) => s.isNotEmpty && s.length >= 2)
+          .toList();
+      if (segments.length >= 2) {
+        addCandidate(segments.first, '', 'Stage 9a: Leading title segment');
+        addCandidate(segments[1], '', 'Stage 9b: Secondary title segment');
+      }
+    }
+
     return candidates.take(10).toList();
   }
 

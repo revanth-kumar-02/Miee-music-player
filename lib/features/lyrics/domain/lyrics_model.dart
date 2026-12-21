@@ -425,6 +425,8 @@ class LyricsData with IterableMixin<LyricLine> {
 class LyricParser {
   static final RegExp _lineTagRegex = RegExp(r'\[(\d+):(\d+)(?:\.(\d+))?\]');
   static final RegExp _wordTagRegex = RegExp(r'<(\d+):(\d+)(?:\.(\d+))?>');
+  static final RegExp _offsetTagRegex =
+      RegExp(r'^\[offset:\s*([+-]?\d+)\s*\]$', caseSensitive: false);
 
   static final RegExp _explicitInstrumentalCueRegex = RegExp(
     r'^(?:\[(?:instrumental|music|interlude|intro|outro|இசை)\]|\((?:instrumental|music|interlude|intro|outro)\)|♪+|♫+)$',
@@ -435,7 +437,11 @@ class LyricParser {
       String minStr, String secStr, String? msStr) {
     final minutes = int.tryParse(minStr);
     final seconds = int.tryParse(secStr);
-    if (minutes == null || seconds == null || minutes < 0 || seconds < 0) {
+    if (minutes == null ||
+        seconds == null ||
+        minutes < 0 ||
+        seconds < 0 ||
+        seconds >= 60) {
       return null;
     }
     final rawMs = (msStr ?? '00').replaceAll(RegExp(r'[^0-9]'), '');
@@ -470,9 +476,26 @@ class LyricParser {
     final rawLines = lrcText.split('\n');
     final List<LyricLine> lyrics = [];
 
+    // Standard LRC `[offset:±ms]`: positive shifts lyrics earlier (subtract),
+    // negative shifts lyrics later (add).
+    int offsetMs = 0;
+    for (var raw in rawLines) {
+      final offsetMatch = _offsetTagRegex.firstMatch(raw.trim());
+      if (offsetMatch != null) {
+        offsetMs = int.tryParse(offsetMatch.group(1)!) ?? 0;
+      }
+    }
+
+    Duration applyOffset(Duration raw) {
+      if (offsetMs == 0) return raw;
+      final shiftedMs = raw.inMilliseconds - offsetMs;
+      return Duration(milliseconds: shiftedMs < 0 ? 0 : shiftedMs);
+    }
+
     for (var line in rawLines) {
       line = line.trim();
       if (line.isEmpty) continue;
+      if (_offsetTagRegex.hasMatch(line)) continue;
 
       final matches = _lineTagRegex.allMatches(line).toList();
       if (matches.isEmpty) continue;
@@ -480,7 +503,18 @@ class LyricParser {
       final rawBody = line.substring(matches.last.end).trim();
       final wordResult = _parseEnhancedWords(rawBody);
       final cleanText = wordResult.$1;
-      final words = wordResult.$2;
+      final shiftedWords = offsetMs == 0 || wordResult.$2.isEmpty
+          ? wordResult.$2
+          : wordResult.$2
+              .map(
+                (w) => LyricsWord(
+                  text: w.text,
+                  startTime: applyOffset(w.startTime),
+                  endTime: w.endTime != null ? applyOffset(w.endTime!) : null,
+                  confidence: w.confidence,
+                ),
+              )
+              .toList();
       final cueType = classifyInstrumentalCue(cleanText);
 
       for (final match in matches) {
@@ -493,11 +527,11 @@ class LyricParser {
 
         lyrics.add(
           LyricLine(
-            time: duration,
+            time: applyOffset(duration),
             text: cleanText,
-            words: matches.length == 1 ? words : const [],
+            words: matches.length == 1 ? shiftedWords : const [],
             isInstrumentalCue: cueType != null,
-            source: words.isNotEmpty
+            source: shiftedWords.isNotEmpty
                 ? LyricsTimingSource.enhancedLrc
                 : LyricsTimingSource.lrc,
             confidence: SyncConfidence.high,
