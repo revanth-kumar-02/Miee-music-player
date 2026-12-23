@@ -1196,7 +1196,8 @@ class MusicResultClassifier {
     if (parts.length == 2) {
       final mStr = parts[0].trim();
       final sStr = parts[1].trim();
-      if (!RegExp(r'^\d+$').hasMatch(mStr) || !RegExp(r'^\d{1,2}$').hasMatch(sStr)) {
+      if (!RegExp(r'^\d+$').hasMatch(mStr) ||
+          !RegExp(r'^\d{1,2}$').hasMatch(sStr)) {
         return 0;
       }
       final m = int.tryParse(mStr);
@@ -1216,7 +1217,13 @@ class MusicResultClassifier {
       final h = int.tryParse(hStr);
       final m = int.tryParse(mStr);
       final s = int.tryParse(sStr);
-      if (h == null || m == null || s == null || m < 0 || m >= 60 || s < 0 || s >= 60) {
+      if (h == null ||
+          m == null ||
+          s == null ||
+          m < 0 ||
+          m >= 60 ||
+          s < 0 ||
+          s >= 60) {
         return 0;
       }
       final total = h * 3600 + m * 60 + s;
@@ -1440,12 +1447,16 @@ class MusicResultClassifier {
       forIndividualPlayback: true,
       enableLogging: false,
     );
-    if (!verdict.isMusic) return verdict.rejectionReason ?? 'classifier_rejected';
+    if (!verdict.isMusic) {
+      return verdict.rejectionReason ?? 'classifier_rejected';
+    }
     if (verdict.confidence == MusicTrackConfidence.officialMusic) {
       return null;
     }
     if (verdict.confidence == MusicTrackConfidence.likelyMusic) {
-      return verdict.musicScore >= 50 ? null : 'low_confidence_${verdict.musicScore}';
+      return verdict.musicScore >= 50
+          ? null
+          : 'low_confidence_${verdict.musicScore}';
     }
     return 'confidence_${verdict.confidence.name}';
   }

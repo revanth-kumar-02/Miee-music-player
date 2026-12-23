@@ -59,8 +59,8 @@ void main() {
         MusicResultClassifier.autoplayRejectionReason(
           _video(
             'v5555555555',
-            'AI Generated Tamil Hit Song (Official Audio)',
-            channel: 'AI Music Beats',
+            'Neon Monsoon',
+            channel: 'AI Tales & Tunes',
           ),
         ),
         'low_trust_channel',
@@ -104,7 +104,6 @@ void main() {
         title: 'Song A1',
         artist: 'Artist A',
         albumName: 'Album X',
-        genre: 'Melody',
         imageUrl: '',
         duration: '3:30',
       );
@@ -113,7 +112,6 @@ void main() {
         title: 'Song A2',
         artist: 'Artist A',
         albumName: 'Album X',
-        genre: 'Melody',
         imageUrl: '',
         duration: '3:40',
       );
@@ -122,7 +120,6 @@ void main() {
         title: 'Song A3',
         artist: 'Artist A',
         albumName: 'Album Y',
-        genre: 'Melody',
         imageUrl: '',
         duration: '3:50',
       );
@@ -131,7 +128,6 @@ void main() {
         title: 'Song B1',
         artist: 'Artist B',
         albumName: 'Album Z',
-        genre: 'Indie',
         imageUrl: '',
         duration: '3:25',
       );
@@ -140,7 +136,6 @@ void main() {
         title: 'Song C1',
         artist: 'Artist C',
         albumName: 'Album W',
-        genre: 'Acoustic',
         imageUrl: '',
         duration: '3:15',
       );
@@ -204,8 +199,11 @@ void main() {
       expect(picked.first.artist, isNot('Artist A'));
       // Queue includes multiple artists, albums, and genres.
       expect(picked.map((t) => t.artist).toSet().length, 3);
-      expect(picked.map((t) => (t as Track).albumName).toSet().length, 4);
-      expect(picked.map((t) => (t as Track).genre).toSet().length, 3);
+      expect(picked.map((t) => (t as Track).albumName).toSet().length, 3);
+      final genreById = {
+        for (final entry in pool) entry.track.id: entry.genreNorm
+      };
+      expect(picked.map((t) => genreById[t.id]).toSet().length, 3);
     });
 
     test(

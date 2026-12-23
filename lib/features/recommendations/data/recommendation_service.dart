@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/network/network_request_coordinator.dart';
 import '../../../shared/models/music_item.dart';
@@ -926,14 +925,16 @@ class RecommendationService {
   /// - soft spacing penalties for consecutive same artist / album / genre.
   @visibleForTesting
   static List<MusicItem> selectDiverseUpcoming({
-    required List<({
-      MusicItem track,
-      double score,
-      String artistNorm,
-      String albumNorm,
-      String genreNorm,
-      String strategy,
-    })> pool,
+    required List<
+            ({
+              MusicItem track,
+              double score,
+              String artistNorm,
+              String albumNorm,
+              String genreNorm,
+              String strategy,
+            })>
+        pool,
     required int limit,
     int maxTracksPerArtist = 2,
     Map<String, int>? initialArtistCounts,
@@ -943,8 +944,7 @@ class RecommendationService {
   }) {
     if (pool.isEmpty || limit <= 0) return const [];
 
-    final remaining = List.of(pool)
-      ..sort((a, b) => b.score.compareTo(a.score));
+    final remaining = List.of(pool)..sort((a, b) => b.score.compareTo(a.score));
     final selected = <MusicItem>[];
     final artistCounts = <String, int>{...?initialArtistCounts};
     String lastArtist = (seedArtistNorm ?? '').trim();
@@ -1057,19 +1057,13 @@ class RecommendationService {
     final primaryArtistQuery = creditedArtists.firstOrNull ?? currentArtist;
     final currentArtistNorm =
         SearchDeduplicator.normalizeArtist(primaryArtistQuery);
-    final seedAlbumNorm = (currentTrack is Track && currentTrack.albumName != null)
-        ? currentTrack.albumName!.trim().toLowerCase()
-        : '';
-    final seedGenreRaw = (currentTrack is Track && currentTrack.genre.trim().isNotEmpty)
-        ? currentTrack.genre.trim()
-        : '';
-    final seedGenreNorm = seedGenreRaw.toLowerCase();
-    final profileGenres = (profile?.selectedGenres ?? const <String>[])
-        .map((g) => g.trim())
-        .where((g) => g.isNotEmpty)
-        .toList();
-    final activeGenre =
-        seedGenreRaw.isNotEmpty ? seedGenreRaw : (profileGenres.firstOrNull ?? '');
+    final seedAlbumNorm =
+        (currentTrack is Track && currentTrack.albumName != null)
+            ? currentTrack.albumName!.trim().toLowerCase()
+            : '';
+    const seedGenreRaw = '';
+    const seedGenreNorm = '';
+    const activeGenre = '';
 
     final currentBaseTitle = SearchDeduplicator.queueSongTitleKey(currentTrack);
 
@@ -1183,9 +1177,7 @@ class RecommendationService {
       final candAlbumNorm = (track is Track && track.albumName != null)
           ? track.albumName!.trim().toLowerCase()
           : '';
-      final candGenreNorm = (track is Track && track.genre.trim().isNotEmpty)
-          ? track.genre.trim().toLowerCase()
-          : (genreHint ?? '').trim().toLowerCase();
+      final candGenreNorm = (genreHint ?? '').trim().toLowerCase();
       double score = baseRelevanceScore;
 
       // Track-anchored affinity: modest boost for seed artist, never dominating diversity.
@@ -1442,8 +1434,7 @@ class RecommendationService {
     if (scoredPool.length < limit &&
         effectiveLanguage.isNotEmpty &&
         relatedGenres.isNotEmpty) {
-      final rotatedGenre =
-          relatedGenres[expansionRound % relatedGenres.length];
+      final rotatedGenre = relatedGenres[expansionRound % relatedGenres.length];
       try {
         final relGenreQuery = '$effectiveLanguage $rotatedGenre songs';
         final relGenreVideos = await _youtubeRepo
