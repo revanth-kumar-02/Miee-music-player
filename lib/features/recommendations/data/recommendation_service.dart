@@ -1378,8 +1378,14 @@ class RecommendationService {
       debugPrint('[RecommendationService] Upcoming queue expansion error: $e');
     }
 
-    // Strategy D: Related artists (bounded, max 2 artists) when pool needs more diversity
-    if (scoredPool.length < limit &&
+    // Strategy D: Related artists (bounded, max 2 artists) when pool lacks enough tracks OR artist diversity
+    int distinctPoolArtistCount() => scoredPool
+        .map((e) => e.artistNorm)
+        .where((a) => a.isNotEmpty)
+        .toSet()
+        .length;
+
+    if ((scoredPool.length < limit || distinctPoolArtistCount() < 3) &&
         primaryArtistQuery.isNotEmpty &&
         primaryArtistQuery.toLowerCase() != 'unknown' &&
         primaryArtistQuery.toLowerCase() != 'various artists') {
@@ -1397,7 +1403,7 @@ class RecommendationService {
               .where((a) =>
                   SearchDeduplicator.normalizeArtist(a.name) !=
                   currentArtistNorm)
-              .take(2)
+              .take(4)
               .toList();
           if (relatedCandidates.isNotEmpty) {
             final relatedBatches = await Future.wait(
@@ -1431,7 +1437,7 @@ class RecommendationService {
 
     // Strategy C: Same language, related genres (rotated across repeated expansions)
     final relatedGenres = relatedGenresFor(activeGenre);
-    if (scoredPool.length < limit &&
+    if ((scoredPool.length < limit || distinctPoolArtistCount() < 3) &&
         effectiveLanguage.isNotEmpty &&
         relatedGenres.isNotEmpty) {
       final rotatedGenre = relatedGenres[expansionRound % relatedGenres.length];
@@ -1457,7 +1463,8 @@ class RecommendationService {
     }
 
     // Strategy E: Broader language-matched discovery (rotates across repeated expansions)
-    if (scoredPool.length < limit && effectiveLanguage.isNotEmpty) {
+    if ((scoredPool.length < limit || distinctPoolArtistCount() < 3) &&
+        effectiveLanguage.isNotEmpty) {
       const broaderQueries = [
         'indie melody songs',
         'latest songs',
@@ -1505,7 +1512,7 @@ class RecommendationService {
 
     debugPrint(
       '[AutoplayDiag] seed="${currentTrack.title}" lang=$effectiveLanguage round=$expansionRound '
-      'pool=${scoredPool.length} selected=${upcoming.length} rejections=$rejectionCounts',
+      'pool=${scoredPool.length} artists=${distinctPoolArtistCount()} selected=${upcoming.length} rejections=$rejectionCounts',
     );
     return upcoming;
   }
