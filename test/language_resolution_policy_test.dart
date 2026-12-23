@@ -1,4 +1,8 @@
 import 'package:Miee/core/network/network_request_coordinator.dart';
+import 'package:Miee/core/storage/adapters/track_hive_model.dart';
+import 'package:Miee/features/history/domain/listening_event.dart';
+import 'package:Miee/features/history/domain/listening_history_repository.dart';
+import 'package:Miee/features/profile/domain/user_profile.dart';
 import 'package:dio/dio.dart';
 import 'package:Miee/features/recommendations/data/recommendation_service.dart';
 import 'package:Miee/features/recommendations/domain/music_language_service.dart';
@@ -44,6 +48,21 @@ class _StubYouTubeRepo extends YouTubeRepository {
     CancelToken? cancelToken,
   }) async =>
       const [];
+}
+
+class _StubHistoryRepo implements ListeningHistoryRepository {
+  final List<ListeningEvent> events;
+  _StubHistoryRepo(this.events);
+
+  @override
+  Future<List<ListeningEvent>> getRecentHistory({
+    required String? uid,
+    int limit = 30,
+  }) async =>
+      events;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 YouTubeVideo _video({
@@ -298,6 +317,104 @@ void main() {
 
       expect(upcoming.map((t) => t.id), contains('youtube_tamilVar001'));
       expect(upcoming.map((t) => t.id), isNot(contains('youtube_teluguVar01')));
+    });
+
+    test(
+        'TrackHiveModel preserves expectedLanguage, languageCertainty, versionType, and versionLabel',
+        () {
+      const original = Track(
+        id: 'youtube_hiveTam0001',
+        title: 'Singari (From "Dude")',
+        artist: 'Sai Abhyankkar',
+        imageUrl: '',
+        duration: '3:28',
+        expectedLanguage: 'Tamil',
+        languageCertainty: LanguageCertainty.known,
+        versionType: RecordingVersionType.officialAudio,
+        versionLabel: 'Official Audio',
+      );
+      final restored = TrackHiveModel.fromTrack(original).toTrack();
+      expect(restored.expectedLanguage, 'Tamil');
+      expect(restored.languageCertainty, LanguageCertainty.known);
+      expect(restored.versionType, RecordingVersionType.officialAudio);
+      expect(restored.versionLabel, 'Official Audio');
+    });
+
+    test(
+        'Autoplay infers language from listening history when profile preferredLanguages is empty and rejects Telugu/Hindi dubbed tracks',
+        () async {
+      final historyEvents = [
+        ListeningEvent(
+          id: 'ev-1',
+          trackId: 'youtube_h1111111111',
+          title: 'Aasa Kooda [Tamil]',
+          artist: 'Sai Abhyankkar',
+          source: 'youtube',
+          timestamp: DateTime(2026, 12, 23, 10, 0),
+          durationSec: 210,
+          listenedSec: 200,
+          completionRatio: 0.95,
+        ),
+        ListeningEvent(
+          id: 'ev-2',
+          trackId: 'youtube_h2222222222',
+          title: 'Pavazha Malli [Tamil]',
+          artist: 'Sai Abhyankkar',
+          source: 'youtube',
+          timestamp: DateTime(2026, 12, 23, 10, 5),
+          durationSec: 220,
+          listenedSec: 210,
+          completionRatio: 0.95,
+        ),
+      ];
+      final repo = _StubYouTubeRepo(
+        related: [
+          _video(
+            id: 'telDub00001',
+            title: 'Dheema (From "Love Insurance Kompany (Telugu)")',
+            channel: 'Sony Music South',
+          ),
+          _video(
+            id: 'hinDub00001',
+            title: 'Fear Song [Hindi]',
+            channel: 'T-Series',
+          ),
+          _video(
+            id: 'tamOrig0001',
+            title: 'Ennai Vittu (Official Audio) [Tamil]',
+            channel: 'Think Music India',
+          ),
+        ],
+      );
+      final service = RecommendationService(
+        youtubeRepo: repo,
+        historyRepo: _StubHistoryRepo(historyEvents),
+      );
+      final profile = UserProfile.initial(
+        uid: 'user-1',
+        email: 'user@miee.app',
+        displayName: 'Listener',
+      );
+      const untaggedSeed = Track(
+        id: 'youtube_0_Lm2PzEeZ8',
+        title: 'Singari (From "Dude")',
+        artist: 'Sai Abhyankkar',
+        imageUrl: '',
+        duration: '3:28',
+      );
+
+      final upcoming = await service.getUpcomingQueueRecommendations(
+        currentTrack: untaggedSeed,
+        currentQueue: const [untaggedSeed],
+        profile: profile,
+        limit: 5,
+      );
+
+      expect(upcoming.map((t) => t.id), contains('youtube_tamOrig0001'));
+      expect(upcoming.map((t) => t.id), isNot(contains('youtube_telDub0001')));
+      expect(upcoming.map((t) => t.id), isNot(contains('youtube_hinDub0001')));
+      // Inferred preference must NOT mutate UserProfile.
+      expect(profile.preferredLanguages, isEmpty);
     });
   });
 }

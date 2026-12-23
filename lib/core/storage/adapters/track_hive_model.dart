@@ -1,4 +1,6 @@
 import 'package:hive/hive.dart';
+import '../../../features/youtube/domain/recording_version_info.dart';
+import '../../../features/youtube/domain/song_language_classifier.dart';
 import '../../../shared/models/track.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/utils/display_title_normalizer.dart';
@@ -28,6 +30,10 @@ class TrackHiveModel extends HiveObject {
   final String? mbid;
   final String? recordingMbid;
   final String? releaseMbid;
+  final String? expectedLanguage;
+  final String? languageCertainty;
+  final String? versionType;
+  final String? versionLabel;
 
   String get displayTitle => DisplayTitleNormalizer.normalize(title);
 
@@ -52,6 +58,10 @@ class TrackHiveModel extends HiveObject {
     this.mbid,
     this.recordingMbid,
     this.releaseMbid,
+    this.expectedLanguage,
+    this.languageCertainty,
+    this.versionType,
+    this.versionLabel,
   });
 
   /// Converts a domain [MusicItem] into a [TrackHiveModel].
@@ -85,6 +95,10 @@ class TrackHiveModel extends HiveObject {
         mbid: track.mbid,
         recordingMbid: track.recordingMbid,
         releaseMbid: track.releaseMbid,
+        expectedLanguage: track.expectedLanguage,
+        languageCertainty: track.languageCertainty?.name,
+        versionType: track.versionType?.name,
+        versionLabel: track.versionLabel,
       );
     }
 
@@ -123,6 +137,18 @@ class TrackHiveModel extends HiveObject {
       mbid: mbid,
       recordingMbid: recordingMbid,
       releaseMbid: releaseMbid,
+      expectedLanguage: expectedLanguage,
+      languageCertainty: languageCertainty != null
+          ? LanguageCertainty.values
+              .where((v) => v.name == languageCertainty)
+              .firstOrNull
+          : null,
+      versionType: versionType != null
+          ? RecordingVersionType.values
+              .where((v) => v.name == versionType)
+              .firstOrNull
+          : null,
+      versionLabel: versionLabel,
     );
   }
 }
@@ -160,13 +186,17 @@ class TrackHiveModelAdapter extends TypeAdapter<TrackHiveModel> {
       mbid: fields[17]?.toString(),
       recordingMbid: fields[18]?.toString(),
       releaseMbid: fields[19]?.toString(),
+      expectedLanguage: fields[20]?.toString(),
+      languageCertainty: fields[21]?.toString(),
+      versionType: fields[22]?.toString(),
+      versionLabel: fields[23]?.toString(),
     );
   }
 
   @override
   void write(BinaryWriter writer, TrackHiveModel obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(24)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -206,6 +236,14 @@ class TrackHiveModelAdapter extends TypeAdapter<TrackHiveModel> {
       ..writeByte(18)
       ..write(obj.recordingMbid)
       ..writeByte(19)
-      ..write(obj.releaseMbid);
+      ..write(obj.releaseMbid)
+      ..writeByte(20)
+      ..write(obj.expectedLanguage)
+      ..writeByte(21)
+      ..write(obj.languageCertainty)
+      ..writeByte(22)
+      ..write(obj.versionType)
+      ..writeByte(23)
+      ..write(obj.versionLabel);
   }
 }

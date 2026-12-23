@@ -1069,7 +1069,27 @@ class RecommendationService {
 
     final currentBaseTitle = SearchDeduplicator.queueSongTitleKey(currentTrack);
 
-    final preferredLanguages = profile?.preferredLanguages ?? const <String>[];
+    final configuredLanguages = profile?.preferredLanguages ?? const <String>[];
+    List<String> preferredLanguages = configuredLanguages;
+    // Precedence step 4: when neither explicit/seed nor configured preferredLanguages
+    // is available, infer from reliable listening history without saving it as explicit.
+    if (preferredLanguages.isEmpty && seedLanguage == 'Unknown') {
+      final uid = profile?.uid;
+      if (uid != null && uid.trim().isNotEmpty) {
+        try {
+          final history = await _historyRepo
+              .getRecentHistory(uid: uid, limit: 30)
+              .timeout(const Duration(seconds: 2), onTimeout: () => const []);
+          preferredLanguages = MusicLanguageService.getPreferredLanguages(
+            history: history,
+            profile: profile,
+          );
+        } catch (e) {
+          debugPrint(
+              '[RecommendationService] Listening history language inference failed: $e');
+        }
+      }
+    }
     final effectiveLanguage = seedLanguage != 'Unknown'
         ? seedLanguage
         : (preferredLanguages.isNotEmpty ? preferredLanguages.first : '');
@@ -1179,8 +1199,7 @@ class RecommendationService {
         requestedLanguage: langContext,
         candidate: candLangClass,
       );
-      if (seedLanguage != 'Unknown' &&
-          compat == LanguageCompatibility.mismatch) {
+      if (langContext != null && compat == LanguageCompatibility.mismatch) {
         recordRejection('language_mismatch_${candLangClass.language}');
         return;
       }

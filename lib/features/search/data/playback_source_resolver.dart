@@ -580,7 +580,31 @@ class PlaybackSourceResolver {
             langReady) {
           debugPrint(
               '[PlaybackSourceResolver] High-confidence match found on query #$qIndex: "${bestOverall.video.title}" (${bestOverall.video.id}) score: ${bestOverall.score} langConf: ${bestOverall.languageConfidence.name}');
-          return bestOverall.video;
+          final earlyVideo = bestOverall.video;
+          final earlyInfo = earlyVideo.resolvedVersionInfo;
+          final earlyIsUncorroborated =
+              expectedLanguage != null && !bestOverall.hasLanguageCorroboration;
+          final earlyCertainty = earlyIsUncorroborated
+              ? LanguageCertainty.unknown
+              : (bestOverall.languageConfidence ==
+                      CandidateLanguageConfidence.verifiedMatch
+                  ? LanguageCertainty.known
+                  : (bestOverall.languageConfidence ==
+                          CandidateLanguageConfidence.supporting
+                      ? LanguageCertainty.supporting
+                      : earlyInfo.languageCertainty));
+          final earlyLang = earlyIsUncorroborated
+              ? null
+              : (expectedLanguage ?? earlyInfo.expectedLanguage);
+          return earlyVideo.copyWith(
+            albumName: earlyVideo.albumName ?? album,
+            versionInfo: earlyInfo.copyWith(
+              expectedLanguage: earlyLang,
+              languageCertainty: earlyCertainty,
+              albumName: earlyVideo.albumName ?? album,
+              sourceVideoId: earlyVideo.id,
+            ),
+          );
         }
       }
     }
@@ -1262,9 +1286,8 @@ class PlaybackSourceResolver {
     // an official upload titled "Undercover Unit Theme").
     final compoundSegments = _extractCompoundTitleSegments(effectiveTarget);
     if (compoundSegments.isNotEmpty) {
-      final normAlbum = album != null
-          ? _normalizeForComparison(extractCoreTitle(album))
-          : '';
+      final normAlbum =
+          album != null ? _normalizeForComparison(extractCoreTitle(album)) : '';
       final normArtist = _normalizeForComparison(cleanArtist);
       for (final seg in compoundSegments) {
         final normSeg = _normalizeForComparison(seg);
