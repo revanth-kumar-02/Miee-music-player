@@ -449,9 +449,10 @@ class SearchDeduplicator {
             : track.artist);
     final versionInfo = _extractVersion(rawTitle, track.title);
     final baseTitle = _normalizeBaseTitle(track.title, rawTitle, rawArtist);
-    final lang =
-        MusicLanguageService.detectLanguage(rawTitle, artist: rawArtist);
-    final langSuffix = (lang != 'Unknown') ? '|$lang' : '';
+    final langClass = SongLanguageClassifier.classifyItemDetailed(track);
+    final langSuffix = (langClass.hasSupporting && langClass.language != null)
+        ? '|${langClass.language}'
+        : '';
     final isGeneric = _isGenericUploader(rawArtist);
     final normArtist = isGeneric ? 'generic' : _normalizeArtist(rawArtist);
     final resolvedArtist = normArtist.isNotEmpty ? normArtist : 'unknown';
@@ -558,9 +559,8 @@ class SearchDeduplicator {
   /// without affecting search result display.
   static String queueSongTitleKey(MusicItem item) {
     final raw = (item is Track) ? (item.rawTitle ?? item.title) : item.title;
-    var base = _normalizeBaseTitle(item.title, raw, item.artist)
-        .toLowerCase()
-        .trim();
+    var base =
+        _normalizeBaseTitle(item.title, raw, item.artist).toLowerCase().trim();
     base = base.replaceAll(_queueVersionTagRegex, ' ');
     base = base.replaceAll(_queueVariantSuffixRegex, ' ');
     base = base.replaceAll(RegExp(r'[\(\)\[\]\-–—\|]+'), ' ');
@@ -647,10 +647,11 @@ class SearchDeduplicator {
     return _normalizeArtist(primary.isNotEmpty ? primary : cleaned);
   }
 
-  /// Computes a canonical key: `canonical_title|canonical_artist|version_tag`
+  /// Computes a canonical key: `canonical_title|canonical_artist|version_tag[|language]`
   static String computeCanonicalKey(YouTubeVideo video) {
     final sig = _computeCanonicalSignature(video);
-    return '${sig.normalizedTitle}|${sig.normalizedArtist}|${sig.versionTag}';
+    final langSuffix = sig.language != 'Unknown' ? '|${sig.language}' : '';
+    return '${sig.normalizedTitle}|${sig.normalizedArtist}|${sig.versionTag}$langSuffix';
   }
 
   /// Evaluates whether two signatures represent identical recordings or distinct songs.

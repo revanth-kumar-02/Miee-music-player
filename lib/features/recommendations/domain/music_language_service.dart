@@ -34,62 +34,28 @@ class MusicLanguageService {
   ///
   /// Returns 'Unknown' if the language cannot be determined conservatively.
   /// Never assumes multilingual artists record in only one language.
+  /// Detects the language of a track by delegating directly to the shared
+  /// [SongLanguageClassifier.classifyTextDetailed] policy.
+  ///
+  /// Returns `'Unknown'` when no reliable track/release/script/label evidence exists.
+  /// Never infers definitive song language from artist identity alone.
   static String detectLanguage(
     String title, {
     String artist = '',
     String? channelTitle,
+    String? albumName,
   }) {
-    final lowerTitle = title.toLowerCase();
-    final lowerArtist = artist.toLowerCase();
-    final lowerChannel = (channelTitle ?? '').toLowerCase();
-    final combined = '$lowerTitle $lowerArtist $lowerChannel';
-
-    // 1. Script detection (Strongest signal)
-    if (RegExp(r'[\u0B80-\u0BFF]').hasMatch(title)) return 'Tamil';
-    if (RegExp(r'[\u0C00-\u0C7F]').hasMatch(title)) return 'Telugu';
-    if (RegExp(r'[\u0900-\u097F]').hasMatch(title)) return 'Hindi';
-    if (RegExp(r'[\u0D00-\u0D7F]').hasMatch(title)) return 'Malayalam';
-    if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(title)) return 'Kannada';
-    if (RegExp(r'[\u0A00-\u0A7F]').hasMatch(title)) return 'Punjabi';
-    if (RegExp(r'[\u0980-\u09FF]').hasMatch(title)) return 'Bengali';
-    if (RegExp(r'[\uAC00-\uD7AF\u1100-\u11FF]').hasMatch(title)) return 'Korean';
-    if (RegExp(r'[\u3040-\u30FF]').hasMatch(title)) return 'Japanese';
-
-    // 2. Explicit keyword tags with word boundaries in title
-    if (RegExp(r'\b(tamil|tamizh)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Tamil';
-    }
-    if (RegExp(r'\b(telugu)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Telugu';
-    }
-    if (RegExp(r'\b(hindi|bollywood)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Hindi';
-    }
-    if (RegExp(r'\b(malayalam)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Malayalam';
-    }
-    if (RegExp(r'\b(kannada)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Kannada';
-    }
-    if (RegExp(r'\b(punjabi)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Punjabi';
-    }
-    if (RegExp(r'\b(bengali|bangla)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Bengali';
-    }
-    if (RegExp(r'\b(english)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'English';
-    }
-    if (RegExp(r'\b(k-pop|kpop)\b', caseSensitive: false).hasMatch(combined)) {
-      return 'Korean';
-    }
-    if (RegExp(r'\b(spanish|español|latino)\b', caseSensitive: false).hasMatch(lowerTitle)) {
-      return 'Spanish';
-    }
-
-    // Never infer a definitive song language from artist metadata alone;
-    // return 'Unknown' so untagged multilingual recordings are not mislabeled.
-    return 'Unknown';
+    final res = SongLanguageClassifier.classifyTextDetailed(
+      title: title,
+      channelTitle: (channelTitle != null && channelTitle.trim().isNotEmpty)
+          ? channelTitle
+          : artist,
+      albumName: albumName,
+      artistHint: artist,
+    );
+    return (res.hasSupporting && res.language != null)
+        ? res.language!
+        : 'Unknown';
   }
 
   /// Retrieves known languages for curated artists from the discovery catalog.
@@ -179,14 +145,10 @@ class MusicLanguageService {
           .toList()
         ..sort((a, b) => b.value.compareTo(a.value));
       final maxCount = positive.first.value;
-      final primary = positive
-          .where((e) => e.value == maxCount)
-          .map((e) => e.key)
-          .toList();
-      final secondary = positive
-          .where((e) => e.value < maxCount)
-          .map((e) => e.key)
-          .toList();
+      final primary =
+          positive.where((e) => e.value == maxCount).map((e) => e.key).toList();
+      final secondary =
+          positive.where((e) => e.value < maxCount).map((e) => e.key).toList();
       return PrimaryLanguagePreference(
         primaryLanguages: primary,
         secondaryLanguages: secondary,
@@ -232,35 +194,32 @@ class MusicLanguageService {
       return baseRank;
     }
 
-    final classification = SongLanguageClassifier.classifyTextDetailed(
-      title: track.title,
-      artistHint: track.artist,
-    );
+    final classification = SongLanguageClassifier.classifyItemDetailed(track);
 
     if (!classification.hasSupporting || classification.language == null) {
       return baseRank;
     }
 
     final detLower = classification.language!.toLowerCase().trim();
-    final primarySet = (tiedPrimaryLanguages != null &&
-            tiedPrimaryLanguages.isNotEmpty)
-        ? tiedPrimaryLanguages.map((l) => l.toLowerCase().trim()).toSet()
-        : {preferredLanguages.first.toLowerCase().trim()};
+    final primarySet =
+        (tiedPrimaryLanguages != null && tiedPrimaryLanguages.isNotEmpty)
+            ? tiedPrimaryLanguages.map((l) => l.toLowerCase().trim()).toSet()
+            : {preferredLanguages.first.toLowerCase().trim()};
 
     if (primarySet.contains(detLower)) {
       return baseRank +
           (classification.certainty == LanguageCertainty.known ? 140.0 : 110.0);
     }
 
-    final isSecondary = preferredLanguages
-        .any((l) => l.toLowerCase().trim() == detLower);
+    final isSecondary =
+        preferredLanguages.any((l) => l.toLowerCase().trim() == detLower);
     if (isSecondary) {
       return baseRank +
           (classification.certainty == LanguageCertainty.known ? 55.0 : 35.0);
     }
 
-    // Mismatched known/supporting language
-    return baseRank - 100.0;
+    // Mismatched known/supporting language (heavily penalized so popularity cannot override)
+    return baseRank - 140.0;
   }
 
   /// Normalizes track key for deduplication.
@@ -272,7 +231,10 @@ class MusicLanguageService {
         .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '')
         .trim();
     if (cleanTitle.isEmpty) cleanTitle = title.toLowerCase().trim();
-    var cleanArtist = artist.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').trim();
+    var cleanArtist = artist
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '')
+        .trim();
     if (cleanArtist.isEmpty) cleanArtist = artist.toLowerCase().trim();
     return '$cleanTitle|$cleanArtist';
   }

@@ -248,9 +248,18 @@ class SearchRepository {
     final nextAlbum = album ?? existing.albumName;
     final nextArtwork = artwork ?? existing.highResArtworkUrl;
     final nextArtist = artist ?? existing.canonicalArtist;
+    final existingVersion = existing.versionInfo;
+    final incomingVersion = incoming.versionInfo;
+    final nextVersion = (incomingVersion != null &&
+            (existingVersion == null ||
+                (!existingVersion.hasSupportingLanguage &&
+                    incomingVersion.hasSupportingLanguage)))
+        ? incomingVersion
+        : existingVersion;
     if (nextAlbum == existing.albumName &&
         nextArtwork == existing.highResArtworkUrl &&
-        nextArtist == existing.canonicalArtist) {
+        nextArtist == existing.canonicalArtist &&
+        identical(nextVersion, existing.versionInfo)) {
       return existing;
     }
     return existing.copyWith(
@@ -258,6 +267,7 @@ class SearchRepository {
       albumName: nextAlbum,
       highResArtworkUrl: nextArtwork,
       canonicalArtist: nextArtist,
+      versionInfo: nextVersion,
     );
   }
 

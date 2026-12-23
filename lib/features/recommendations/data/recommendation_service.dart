@@ -1027,10 +1027,12 @@ class RecommendationService {
         (currentTrack is Track && currentTrack.rawTitle != null)
             ? currentTrack.rawTitle!
             : currentTrack.title;
-    final seedLanguage = MusicLanguageService.detectLanguage(
-      currentRawTitle,
-      artist: currentTrack.artist,
-    );
+    final seedLangClass =
+        SongLanguageClassifier.classifyItemDetailed(currentTrack);
+    final seedLanguage =
+        seedLangClass.hasSupporting && seedLangClass.language != null
+            ? seedLangClass.language!
+            : 'Unknown';
     final seedIsDevotional = MusicResultClassifier.isDevotionalContent(
       title: currentRawTitle,
       channel: currentTrack.artist,
@@ -1165,6 +1167,24 @@ class RecommendationService {
     }) {
       if (!isValidCandidate(track)) return;
 
+      // Seed-track language alignment via unified SongLanguageClassifier policy.
+      // Evaluate BEFORE reserving seenPoolBaseKeys so a rejected wrong-language
+      // variant (e.g., Telugu) can never block the matching Tamil recording.
+      final candLangClass = SongLanguageClassifier.classifyItemDetailed(track);
+      final langContext = SongLanguageClassifier.resolveLanguageContext(
+        explicitLanguage: seedLanguage != 'Unknown' ? seedLanguage : null,
+        preferredLanguages: preferredLanguages,
+      );
+      final compat = SongLanguageClassifier.evaluateCompatibility(
+        requestedLanguage: langContext,
+        candidate: candLangClass,
+      );
+      if (seedLanguage != 'Unknown' &&
+          compat == LanguageCompatibility.mismatch) {
+        recordRejection('language_mismatch_${candLangClass.language}');
+        return;
+      }
+
       final key = SearchDeduplicator.computeRecordingKey(track);
       final baseKey =
           SearchDeduplicator.computeLanguageAgnosticRecordingKey(track);
@@ -1188,26 +1208,19 @@ class RecommendationService {
         score += 6.0;
       }
 
-      // Seed-track language alignment: prefer matching language, penalize conflicting language.
-      final candRawTitle = (track is Track && track.rawTitle != null)
-          ? track.rawTitle!
-          : track.title;
-      final candLang = MusicLanguageService.detectLanguage(
-        candRawTitle,
-        artist: track.artist,
-      );
-      if (seedLanguage != 'Unknown' && candLang != 'Unknown') {
-        if (candLang.toLowerCase() == seedLanguage.toLowerCase()) {
-          score += 25.0;
-        } else {
-          score -= 35.0;
-        }
+      if (compat == LanguageCompatibility.match) {
+        score +=
+            candLangClass.certainty == LanguageCertainty.known ? 30.0 : 22.0;
+      } else if (compat == LanguageCompatibility.mismatch) {
+        score -= 55.0;
       }
 
-      // Secondary language tie-breaker from user profile.
-      if (preferredLanguages.isNotEmpty && candLang != 'Unknown') {
-        final langIdx = preferredLanguages
-            .indexWhere((l) => l.toLowerCase() == candLang.toLowerCase());
+      // Secondary language tie-breaker from user profile (only for verified languages).
+      if (preferredLanguages.isNotEmpty &&
+          candLangClass.hasSupporting &&
+          candLangClass.language != null) {
+        final langIdx = preferredLanguages.indexWhere(
+            (l) => l.toLowerCase() == candLangClass.language!.toLowerCase());
         if (langIdx == 0) {
           score += 10.0;
         } else if (langIdx > 0) {
