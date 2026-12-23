@@ -1401,7 +1401,10 @@ class MusicResultClassifier {
 
   /// Strict single-song quality gate specifically for automatically generated
   /// autoplay and Listening Room queues. Does NOT affect explicit user search.
-  static bool isValidAutoplayTrack(
+  ///
+  /// Returns `null` when [video] is eligible for autoplay, or a structured
+  /// rejection reason string when rejected.
+  static String? autoplayRejectionReason(
     YouTubeVideo video, {
     bool seedIsDevotional = false,
   }) {
@@ -1411,23 +1414,23 @@ class MusicResultClassifier {
     // 1. Reject missing, empty, zero, negative, or unparseable durations.
     final durationSec = parseStrictDurationSeconds(video.duration);
     if (durationSec <= 0) {
-      return false;
+      return 'missing_duration';
     }
 
     // 2. Reject compilations, decade mixes, medleys, and "<artist> hits".
     if (isCompilationOrMixTitle(rawTitle)) {
-      return false;
+      return 'compilation_or_mix';
     }
 
     // 3. Context-aware devotional guard: reject devotional tracks when seed is not devotional.
     if (!seedIsDevotional &&
         isDevotionalContent(title: rawTitle, channel: rawChannel)) {
-      return false;
+      return 'devotional_drift';
     }
 
     // 4. Reject obvious AI-generated or low-trust compilation/reupload channels.
     if (isLowTrustAutoplayChannel(video)) {
-      return false;
+      return 'low_trust_channel';
     }
 
     // 5. Enforce confidence floor: require officialMusic or strong likelyMusic (>= 50).
@@ -1437,14 +1440,27 @@ class MusicResultClassifier {
       forIndividualPlayback: true,
       enableLogging: false,
     );
-    if (!verdict.isMusic) return false;
+    if (!verdict.isMusic) return verdict.rejectionReason ?? 'classifier_rejected';
     if (verdict.confidence == MusicTrackConfidence.officialMusic) {
-      return true;
+      return null;
     }
     if (verdict.confidence == MusicTrackConfidence.likelyMusic) {
-      return verdict.musicScore >= 50;
+      return verdict.musicScore >= 50 ? null : 'low_confidence_${verdict.musicScore}';
     }
-    return false;
+    return 'confidence_${verdict.confidence.name}';
+  }
+
+  /// Strict single-song quality gate specifically for automatically generated
+  /// autoplay and Listening Room queues. Does NOT affect explicit user search.
+  static bool isValidAutoplayTrack(
+    YouTubeVideo video, {
+    bool seedIsDevotional = false,
+  }) {
+    return autoplayRejectionReason(
+          video,
+          seedIsDevotional: seedIsDevotional,
+        ) ==
+        null;
   }
 
   /// Contextually detects editorial, storytelling, interview, or promotional spoken-word

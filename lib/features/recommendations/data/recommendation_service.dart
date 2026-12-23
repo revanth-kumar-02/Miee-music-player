@@ -887,13 +887,128 @@ class RecommendationService {
   /// - Excludes derivative edits (karaoke, covers, fan edits, compilation mixes, live recordings).
   /// - Strictly NEVER falls back to unrelated regional trending songs or arbitrary curated artists.
   /// - If no reliable recommendation is available, returns an empty list leaving the queue untouched.
+  int _autoplayExpansionRound = 0;
+
+  static const Map<String, List<String>> _relatedGenreMap = {
+    'film score': ['melody', 'romantic', 'indie', 'acoustic'],
+    'melody': ['indie', 'romantic', 'acoustic', 'pop'],
+    'indie': ['melody', 'acoustic', 'pop', 'folk'],
+    'romantic': ['melody', 'acoustic', 'indie', 'pop'],
+    'pop': ['indie', 'hip-hop', 'melody', 'electronic'],
+    'hip-hop': ['rap', 'pop', 'electronic', 'indie'],
+    'rap': ['hip-hop', 'pop', 'electronic'],
+    'rock': ['indie', 'alternative', 'acoustic', 'pop'],
+    'acoustic': ['indie', 'melody', 'folk', 'romantic'],
+    'folk': ['acoustic', 'indie', 'melody'],
+    'kuthu': ['mass', 'dance', 'pop', 'hip-hop'],
+    'mass': ['kuthu', 'dance', 'hip-hop', 'film score'],
+    'electronic': ['pop', 'hip-hop', 'indie'],
+  };
+
+  /// Returns related genres for controlled genre diversity without inventing
+  /// an unrelated genre when [genre] is empty/unknown.
+  @visibleForTesting
+  static List<String> relatedGenresFor(String genre) {
+    final norm = genre.trim().toLowerCase();
+    if (norm.isEmpty) return const [];
+    final direct = _relatedGenreMap[norm];
+    if (direct != null) return direct;
+    for (final entry in _relatedGenreMap.entries) {
+      if (norm.contains(entry.key) || entry.key.contains(norm)) {
+        return entry.value;
+      }
+    }
+    return const [];
+  }
+
+  /// Selects up to [limit] tracks deterministically from [pool] using:
+  /// - hard `maxTracksPerArtist = 2` cap,
+  /// - soft spacing penalties for consecutive same artist / album / genre.
+  @visibleForTesting
+  static List<MusicItem> selectDiverseUpcoming({
+    required List<({
+      MusicItem track,
+      double score,
+      String artistNorm,
+      String albumNorm,
+      String genreNorm,
+      String strategy,
+    })> pool,
+    required int limit,
+    int maxTracksPerArtist = 2,
+    Map<String, int>? initialArtistCounts,
+    String? seedArtistNorm,
+    String? seedAlbumNorm,
+    String? seedGenreNorm,
+  }) {
+    if (pool.isEmpty || limit <= 0) return const [];
+
+    final remaining = List.of(pool)
+      ..sort((a, b) => b.score.compareTo(a.score));
+    final selected = <MusicItem>[];
+    final artistCounts = <String, int>{...?initialArtistCounts};
+    String lastArtist = (seedArtistNorm ?? '').trim();
+    String lastAlbum = (seedAlbumNorm ?? '').trim();
+    String lastGenre = (seedGenreNorm ?? '').trim();
+
+    while (selected.length < limit && remaining.isNotEmpty) {
+      int bestIdx = -1;
+      double bestEffectiveScore = double.negativeInfinity;
+
+      for (int i = 0; i < remaining.length; i++) {
+        final cand = remaining[i];
+        final aCount = artistCounts[cand.artistNorm] ?? 0;
+        if (cand.artistNorm.isNotEmpty && aCount >= maxTracksPerArtist) {
+          continue;
+        }
+
+        double effective = cand.score;
+        // Encourage artist, album, and genre variety without overriding hard filters.
+        if (cand.artistNorm.isNotEmpty && cand.artistNorm == lastArtist) {
+          effective -= 30.0;
+        } else if (aCount > 0) {
+          effective -= 10.0 * aCount;
+        }
+        if (cand.albumNorm.isNotEmpty && cand.albumNorm == lastAlbum) {
+          effective -= 18.0;
+        }
+        if (cand.genreNorm.isNotEmpty && cand.genreNorm == lastGenre) {
+          effective -= 12.0;
+        }
+
+        if (effective > bestEffectiveScore) {
+          bestEffectiveScore = effective;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx < 0) break;
+      final picked = remaining.removeAt(bestIdx);
+      selected.add(picked.track);
+      if (picked.artistNorm.isNotEmpty) {
+        artistCounts[picked.artistNorm] =
+            (artistCounts[picked.artistNorm] ?? 0) + 1;
+      }
+      lastArtist = picked.artistNorm;
+      lastAlbum = picked.albumNorm;
+      lastGenre = picked.genreNorm;
+    }
+
+    return selected;
+  }
+
   Future<List<MusicItem>> getUpcomingQueueRecommendations({
     required MusicItem currentTrack,
     required List<MusicItem> currentQueue,
     UserProfile? profile,
     int limit = 10,
   }) async {
-    final upcoming = <MusicItem>[];
+    final expansionRound = _autoplayExpansionRound++;
+    final rejectionCounts = <String, int>{};
+    void recordRejection(String reason) {
+      rejectionCounts[reason] = (rejectionCounts[reason] ?? 0) + 1;
+    }
+
     final queueKeys = currentQueue
         .map((t) => SearchDeduplicator.computeRecordingKey(t))
         .toSet();
@@ -922,11 +1037,19 @@ class RecommendationService {
     );
 
     bool isValidAutoplayVideo(YouTubeVideo v) {
-      return isLegitimateSong(v) &&
-          MusicResultClassifier.isValidAutoplayTrack(
-            v,
-            seedIsDevotional: seedIsDevotional,
-          );
+      if (!isLegitimateSong(v)) {
+        recordRejection('not_legitimate_song');
+        return false;
+      }
+      final reason = MusicResultClassifier.autoplayRejectionReason(
+        v,
+        seedIsDevotional: seedIsDevotional,
+      );
+      if (reason != null) {
+        recordRejection(reason);
+        return false;
+      }
+      return true;
     }
 
     final currentArtist = currentTrack.artist.trim();
@@ -934,17 +1057,39 @@ class RecommendationService {
     final primaryArtistQuery = creditedArtists.firstOrNull ?? currentArtist;
     final currentArtistNorm =
         SearchDeduplicator.normalizeArtist(primaryArtistQuery);
+    final seedAlbumNorm = (currentTrack is Track && currentTrack.albumName != null)
+        ? currentTrack.albumName!.trim().toLowerCase()
+        : '';
+    final seedGenreRaw = (currentTrack is Track && currentTrack.genre.trim().isNotEmpty)
+        ? currentTrack.genre.trim()
+        : '';
+    final seedGenreNorm = seedGenreRaw.toLowerCase();
+    final profileGenres = (profile?.selectedGenres ?? const <String>[])
+        .map((g) => g.trim())
+        .where((g) => g.isNotEmpty)
+        .toList();
+    final activeGenre =
+        seedGenreRaw.isNotEmpty ? seedGenreRaw : (profileGenres.firstOrNull ?? '');
 
     final currentBaseTitle = SearchDeduplicator.queueSongTitleKey(currentTrack);
 
     final preferredLanguages = profile?.preferredLanguages ?? const <String>[];
+    final effectiveLanguage = seedLanguage != 'Unknown'
+        ? seedLanguage
+        : (preferredLanguages.isNotEmpty ? preferredLanguages.first : '');
     final onboardingArtistsNorm = (profile?.selectedArtists ?? const [])
         .map((a) => SearchDeduplicator.normalizeArtist(a.name))
         .where((a) => a.isNotEmpty)
         .toSet();
 
-    final scoredPool =
-        <({MusicItem track, double score, String artistNorm, String reason})>[];
+    final scoredPool = <({
+      MusicItem track,
+      double score,
+      String artistNorm,
+      String albumNorm,
+      String genreNorm,
+      String strategy,
+    })>[];
     final seenPoolIds = <String>{};
     final seenPoolKeys = <String>{};
     final seenPoolBaseKeys = <String>{};
@@ -961,6 +1106,7 @@ class RecommendationService {
           seenPoolKeys.contains(key) ||
           seenPoolBaseKeys.contains(baseKey) ||
           seenPoolIds.contains(normId)) {
+        recordRejection('duplicate_track');
         QueueDiagnostics.logDuplicateRejected(
           track: track,
           duplicateReason: 'Track already present in queue ($normId)',
@@ -978,6 +1124,7 @@ class RecommendationService {
           candidateBaseTitle == currentBaseTitle &&
           (currentBaseTitle.length >= 4 ||
               candidateArtistNorm != currentArtistNorm)) {
+        recordRejection('duplicate_version');
         return false;
       }
 
@@ -1008,6 +1155,7 @@ class RecommendationService {
             editType == EditType.compilationMix ||
             editType == EditType.mashupRemake ||
             editType == EditType.nonMusicEntertainment) {
+          recordRejection('derivative_edit_${editType.name}');
           return false;
         }
       }
@@ -1018,7 +1166,8 @@ class RecommendationService {
     void collectCandidate(
       MusicItem track, {
       required double baseRelevanceScore,
-      required String sourceReason,
+      required String strategy,
+      String? genreHint,
     }) {
       if (!isValidCandidate(track)) return;
 
@@ -1031,11 +1180,20 @@ class RecommendationService {
       seenPoolIds.add(normId);
 
       final candArtistNorm = SearchDeduplicator.normalizeArtist(track.artist);
+      final candAlbumNorm = (track is Track && track.albumName != null)
+          ? track.albumName!.trim().toLowerCase()
+          : '';
+      final candGenreNorm = (track is Track && track.genre.trim().isNotEmpty)
+          ? track.genre.trim().toLowerCase()
+          : (genreHint ?? '').trim().toLowerCase();
       double score = baseRelevanceScore;
 
       // Track-anchored affinity: modest boost for seed artist, never dominating diversity.
       if (currentArtistNorm.isNotEmpty && candArtistNorm == currentArtistNorm) {
-        score += 15.0;
+        score += 12.0;
+      } else if (candArtistNorm.isNotEmpty) {
+        // Gentle diversity reward for introducing distinct artists.
+        score += 6.0;
       }
 
       // Seed-track language alignment: prefer matching language, penalize conflicting language.
@@ -1067,14 +1225,16 @@ class RecommendationService {
 
       // Onboarding artist preference is a light secondary signal, not a filter.
       if (onboardingArtistsNorm.contains(candArtistNorm)) {
-        score += 10.0;
+        score += 8.0;
       }
 
       scoredPool.add((
         track: track,
         score: score,
         artistNorm: candArtistNorm,
-        reason: sourceReason,
+        albumNorm: candAlbumNorm,
+        genreNorm: candGenreNorm,
+        strategy: strategy,
       ));
     }
 
@@ -1124,7 +1284,8 @@ class RecommendationService {
               collectCandidate(
                 v.toTrack(),
                 baseRelevanceScore: 100.0,
-                sourceReason: 'Related to "${currentTrack.title}"',
+                strategy: 'related_tracks',
+                genreHint: seedGenreRaw,
               );
             }
           }
@@ -1135,7 +1296,7 @@ class RecommendationService {
         }
       }
 
-      // 2. Secondary: Same-artist catalog using extracted primary/collaborator artists
+      // Strategy A: Same-artist catalog using extracted primary/collaborator artists
       for (final artistQuery in creditedArtists.take(2)) {
         if (artistQuery.isEmpty ||
             artistQuery.toLowerCase() == 'unknown' ||
@@ -1156,7 +1317,8 @@ class RecommendationService {
               collectCandidate(
                 v.toTrack(reliableArtist: artistQuery),
                 baseRelevanceScore: 70.0,
-                sourceReason: 'Same artist catalog: "$artistQuery"',
+                strategy: 'same_artist',
+                genreHint: seedGenreRaw,
               );
             }
           }
@@ -1167,7 +1329,7 @@ class RecommendationService {
         }
       }
 
-      // 3. Tertiary: Same album tracks when album metadata is available
+      // Tertiary: Same album tracks when album metadata is available
       if (currentTrack is Track &&
           currentTrack.albumName != null &&
           currentTrack.albumName!.isNotEmpty) {
@@ -1180,7 +1342,8 @@ class RecommendationService {
               collectCandidate(
                 v.toTrack(reliableArtist: primaryArtistQuery),
                 baseRelevanceScore: 85.0,
-                sourceReason: 'Same album: "${currentTrack.albumName}"',
+                strategy: 'same_album',
+                genreHint: seedGenreRaw,
               );
             }
           }
@@ -1190,6 +1353,32 @@ class RecommendationService {
           debugPrint('[RecommendationService] Album tracks error: $e');
         }
       }
+
+      // Strategy B: Same genre, different artists (when genre metadata exists)
+      if (activeGenre.isNotEmpty) {
+        try {
+          final langPrefix =
+              effectiveLanguage.isNotEmpty ? '$effectiveLanguage ' : '';
+          final genreQuery = '$langPrefix$activeGenre songs'.trim();
+          final genreVideos = await _youtubeRepo
+              .search(genreQuery)
+              .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+          for (final v in genreVideos) {
+            if (isValidAutoplayVideo(v)) {
+              collectCandidate(
+                v.toTrack(),
+                baseRelevanceScore: 76.0,
+                strategy: 'same_genre',
+                genreHint: activeGenre,
+              );
+            }
+          }
+        } on TimeoutException catch (e) {
+          debugPrint('[RecommendationService] Same-genre search timed out: $e');
+        } catch (e) {
+          debugPrint('[RecommendationService] Same-genre search failed: $e');
+        }
+      }
     } on TimeoutException catch (e) {
       debugPrint(
           '[RecommendationService] Upcoming queue expansion timed out: $e');
@@ -1197,28 +1386,8 @@ class RecommendationService {
       debugPrint('[RecommendationService] Upcoming queue expansion error: $e');
     }
 
-    if (scoredPool.isEmpty) return const [];
-
-    // Sort deterministically by relevance score descending
-    scoredPool.sort((a, b) => b.score.compareTo(a.score));
-
-    // Apply strict per-artist diversity cap (max 2 per normalized artist).
-    // Never backfill same-artist deferred candidates beyond this cap.
-    const int maxTracksPerArtist = 2;
-    final artistCounts = <String, int>{};
-
-    for (final entry in scoredPool) {
-      if (upcoming.length >= limit) break;
-      final count = artistCounts[entry.artistNorm] ?? 0;
-      if (entry.artistNorm.isEmpty || count < maxTracksPerArtist) {
-        artistCounts[entry.artistNorm] = count + 1;
-        upcoming.add(entry.track);
-      }
-    }
-
-    // If diverse candidates didn't reach [limit], perform bounded related-artist
-    // discovery (max 2 related artists) instead of repeating the same artist.
-    if (upcoming.length < limit &&
+    // Strategy D: Related artists (bounded, max 2 artists) when pool needs more diversity
+    if (scoredPool.length < limit &&
         primaryArtistQuery.isNotEmpty &&
         primaryArtistQuery.toLowerCase() != 'unknown' &&
         primaryArtistQuery.toLowerCase() != 'various artists') {
@@ -1249,38 +1418,15 @@ class RecommendationService {
                   )
                   .catchError((_) => <YouTubeVideo>[])),
             );
-            final relatedPool = <({
-              MusicItem track,
-              double score,
-              String artistNorm,
-            })>[];
             for (var idx = 0; idx < relatedCandidates.length; idx++) {
               final rel = relatedCandidates[idx];
               for (final v in relatedBatches[idx]) {
                 if (!isValidAutoplayVideo(v)) continue;
-                final track = v.toTrack(reliableArtist: rel.name);
-                if (!isValidCandidate(track)) continue;
-                final key = SearchDeduplicator.computeRecordingKey(track);
-                final baseKey =
-                    SearchDeduplicator.computeLanguageAgnosticRecordingKey(
-                        track);
-                final normId = _normalizeTrackId(track.id);
-                seenPoolKeys.add(key);
-                seenPoolBaseKeys.add(baseKey);
-                seenPoolIds.add(normId);
-                relatedPool.add((
-                  track: track,
-                  score: 60.0,
-                  artistNorm: SearchDeduplicator.normalizeArtist(track.artist),
-                ));
-              }
-            }
-            for (final entry in relatedPool) {
-              if (upcoming.length >= limit) break;
-              final count = artistCounts[entry.artistNorm] ?? 0;
-              if (entry.artistNorm.isEmpty || count < maxTracksPerArtist) {
-                artistCounts[entry.artistNorm] = count + 1;
-                upcoming.add(entry.track);
+                collectCandidate(
+                  v.toTrack(reliableArtist: rel.name),
+                  baseRelevanceScore: 68.0,
+                  strategy: 'related_artist',
+                );
               }
             }
           }
@@ -1291,74 +1437,85 @@ class RecommendationService {
       }
     }
 
-    // Bounded same-language continuation fallback for indie/regional tracks
-    // when related videos and related artists cannot fill the queue.
-    // Respects maxTracksPerArtist and never falls back to arbitrary global charts.
-    if (upcoming.length < limit) {
-      final fallbackLanguage = seedLanguage != 'Unknown'
-          ? seedLanguage
-          : (preferredLanguages.isNotEmpty ? preferredLanguages.first : '');
-      if (fallbackLanguage.isNotEmpty) {
-        try {
-          final langQuery = '$fallbackLanguage indie melody songs';
-          final langVideos = await _youtubeRepo
-              .search(langQuery)
-              .timeout(const Duration(seconds: 5), onTimeout: () => const []);
-          final langPool = <({
-            MusicItem track,
-            String artistNorm,
-            String baseTitle,
-          })>[];
-          final usedBaseTitles = <String>{
-            if (currentBaseTitle.length >= 4) currentBaseTitle,
-            ...upcoming
-                .map((t) => SearchDeduplicator.normalizeBaseTitle(
-                      t.title,
-                      rawTitle: (t is Track) ? t.rawTitle : t.title,
-                      artist: t.artist,
-                    ).toLowerCase().trim())
-                .where((b) => b.length >= 4),
-          };
-          for (final v in langVideos) {
-            if (!isValidAutoplayVideo(v)) continue;
-            final track = v.toTrack();
-            if (!isValidCandidate(track)) continue;
-            final bt = SearchDeduplicator.normalizeBaseTitle(
-              track.title,
-              rawTitle: track.rawTitle,
-              artist: track.artist,
-            ).toLowerCase().trim();
-            if (bt.length >= 4 && !usedBaseTitles.add(bt)) continue;
-            seenPoolKeys.add(SearchDeduplicator.computeRecordingKey(track));
-            seenPoolBaseKeys.add(
-                SearchDeduplicator.computeLanguageAgnosticRecordingKey(track));
-            seenPoolIds.add(_normalizeTrackId(track.id));
-            langPool.add((
-              track: track,
-              artistNorm: SearchDeduplicator.normalizeArtist(track.artist),
-              baseTitle: bt,
-            ));
+    // Strategy C: Same language, related genres (rotated across repeated expansions)
+    final relatedGenres = relatedGenresFor(activeGenre);
+    if (scoredPool.length < limit &&
+        effectiveLanguage.isNotEmpty &&
+        relatedGenres.isNotEmpty) {
+      final rotatedGenre =
+          relatedGenres[expansionRound % relatedGenres.length];
+      try {
+        final relGenreQuery = '$effectiveLanguage $rotatedGenre songs';
+        final relGenreVideos = await _youtubeRepo
+            .search(relGenreQuery)
+            .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+        for (final v in relGenreVideos) {
+          if (isValidAutoplayVideo(v)) {
+            collectCandidate(
+              v.toTrack(),
+              baseRelevanceScore: 62.0,
+              strategy: 'related_genre',
+              genreHint: rotatedGenre,
+            );
           }
-          for (final entry in langPool) {
-            if (upcoming.length >= limit) break;
-            final count = artistCounts[entry.artistNorm] ?? 0;
-            if (entry.artistNorm.isEmpty || count < maxTracksPerArtist) {
-              artistCounts[entry.artistNorm] = count + 1;
-              upcoming.add(entry.track);
-            }
-          }
-        } catch (e) {
-          debugPrint(
-              '[RecommendationService] Language-matched queue fallback failed: $e');
         }
+      } catch (e) {
+        debugPrint(
+            '[RecommendationService] Related-genre discovery failed: $e');
+      }
+    }
+
+    // Strategy E: Broader language-matched discovery (rotates across repeated expansions)
+    if (scoredPool.length < limit && effectiveLanguage.isNotEmpty) {
+      const broaderQueries = [
+        'indie melody songs',
+        'latest songs',
+        'acoustic love songs',
+        'fresh hits songs',
+      ];
+      final suffix = broaderQueries[expansionRound % broaderQueries.length];
+      try {
+        final langQuery = '$effectiveLanguage $suffix';
+        final langVideos = await _youtubeRepo
+            .search(langQuery)
+            .timeout(const Duration(seconds: 5), onTimeout: () => const []);
+        for (final v in langVideos) {
+          if (isValidAutoplayVideo(v)) {
+            collectCandidate(
+              v.toTrack(),
+              baseRelevanceScore: 54.0,
+              strategy: 'language_discovery',
+            );
+          }
+        }
+      } catch (e) {
+        debugPrint(
+            '[RecommendationService] Language-matched queue fallback failed: $e');
       }
     }
 
     // STRICT POLICY: Never fallback to unrelated trending chart songs or arbitrary curated artists!
-    // If no genuinely related tracks are available, return empty list leaving queue untouched.
-    if (upcoming.isEmpty) return const [];
+    if (scoredPool.isEmpty) {
+      debugPrint(
+        '[AutoplayDiag] seed="${currentTrack.title}" lang=$effectiveLanguage round=$expansionRound '
+        'pool=0 selected=0 rejections=$rejectionCounts',
+      );
+      return const [];
+    }
 
-    upcoming.shuffle(Random());
+    final upcoming = selectDiverseUpcoming(
+      pool: scoredPool,
+      limit: limit,
+      maxTracksPerArtist: 2,
+      seedArtistNorm: currentArtistNorm,
+      seedAlbumNorm: seedAlbumNorm,
+      seedGenreNorm: seedGenreNorm,
+    );
+
+    debugPrint(
+      '[AutoplayDiag] seed="${currentTrack.title}" lang=$effectiveLanguage round=$expansionRound '
+      'pool=${scoredPool.length} selected=${upcoming.length} rejections=$rejectionCounts',
+    );
     return upcoming;
   }
 
