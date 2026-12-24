@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import '../../../shared/models/music_item.dart';
 import '../../history/domain/listening_event.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
@@ -129,6 +130,80 @@ class MusicLanguageService {
     return result;
   }
 
+  /// Computes a normalized language affinity distribution (values sum to 1.0)
+  /// from meaningful listening history events.
+  ///
+  /// Considers:
+  /// - Meaningful playback duration (`listenedSec >= 10`, `completionRatio >= 0.15` when duration > 30s)
+  /// - Repetition across distinct plays (deduplicates identical rapid re-logs)
+  /// - Recency decay (half-life ~14 days)
+  /// - Track-level language confidence (`known` weighted higher than `supporting`)
+  ///
+  /// Returns an empty map when no reliable language evidence exists.
+  static Map<String, double> getLanguageDistribution({
+    required List<ListeningEvent> history,
+    DateTime? now,
+    int minMeaningfulPlays = 2,
+  }) {
+    if (history.isEmpty) return const {};
+
+    final referenceTime = now ?? DateTime.now();
+    final Map<String, double> weightedScores = {};
+    final Set<String> seenEventKeys = {};
+    int meaningfulCount = 0;
+
+    for (final event in history) {
+      if (event.listenedSec < 10) continue;
+      if (event.durationSec > 30 && event.completionRatio < 0.15) continue;
+
+      // Deduplicate identical play events logged within the same minute.
+      final minuteBucket = event.timestamp.millisecondsSinceEpoch ~/ 60000;
+      final eventKey =
+          '${event.trackId}|${event.title.toLowerCase().trim()}|$minuteBucket';
+      if (!seenEventKeys.add(eventKey)) continue;
+
+      final classification = SongLanguageClassifier.classifyTextDetailed(
+        title: event.title,
+        artistHint: event.artist,
+      );
+      if (!classification.hasSupporting || classification.language == null) {
+        continue;
+      }
+
+      meaningfulCount++;
+      final lang = classification.language!;
+      final durationMinutes = event.listenedSec / 60.0;
+      final playWeight = 1.0 + math.min(durationMinutes, 4.0);
+      final confidenceWeight =
+          classification.certainty == LanguageCertainty.known ? 1.0 : 0.85;
+
+      final ageDays = math.max(
+        0.0,
+        referenceTime.difference(event.timestamp).inHours / 24.0,
+      );
+      // 14-day half-life exponential recency decay.
+      final recencyWeight = math.pow(0.5, ageDays / 14.0).toDouble();
+
+      weightedScores[lang] =
+          (weightedScores[lang] ?? 0.0) +
+          (playWeight * confidenceWeight * recencyWeight);
+    }
+
+    if (meaningfulCount < minMeaningfulPlays || weightedScores.isEmpty) {
+      return const {};
+    }
+
+    final total = weightedScores.values.fold<double>(0.0, (a, b) => a + b);
+    if (total <= 0.0) return const {};
+
+    final sortedEntries = weightedScores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return {
+      for (final entry in sortedEntries)
+        entry.key: double.parse((entry.value / total).toStringAsFixed(4)),
+    };
+  }
+
   /// Resolves [PrimaryLanguagePreference] from onboarding selection counts
   /// (preserving ties at the highest count), persisted [UserProfile.preferredLanguages],
   /// or listening history. Returns [PrimaryLanguagePreference.none] when no
@@ -140,15 +215,18 @@ class MusicLanguageService {
   }) {
     if (onboardingSelectionCounts != null &&
         onboardingSelectionCounts.values.any((c) => c > 0)) {
-      final positive = onboardingSelectionCounts.entries
-          .where((e) => e.value > 0)
-          .toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
+      final positive =
+          onboardingSelectionCounts.entries.where((e) => e.value > 0).toList()
+            ..sort((a, b) => b.value.compareTo(a.value));
       final maxCount = positive.first.value;
-      final primary =
-          positive.where((e) => e.value == maxCount).map((e) => e.key).toList();
-      final secondary =
-          positive.where((e) => e.value < maxCount).map((e) => e.key).toList();
+      final primary = positive
+          .where((e) => e.value == maxCount)
+          .map((e) => e.key)
+          .toList();
+      final secondary = positive
+          .where((e) => e.value < maxCount)
+          .map((e) => e.key)
+          .toList();
       return PrimaryLanguagePreference(
         primaryLanguages: primary,
         secondaryLanguages: secondary,
@@ -203,16 +281,17 @@ class MusicLanguageService {
     final detLower = classification.language!.toLowerCase().trim();
     final primarySet =
         (tiedPrimaryLanguages != null && tiedPrimaryLanguages.isNotEmpty)
-            ? tiedPrimaryLanguages.map((l) => l.toLowerCase().trim()).toSet()
-            : {preferredLanguages.first.toLowerCase().trim()};
+        ? tiedPrimaryLanguages.map((l) => l.toLowerCase().trim()).toSet()
+        : {preferredLanguages.first.toLowerCase().trim()};
 
     if (primarySet.contains(detLower)) {
       return baseRank +
           (classification.certainty == LanguageCertainty.known ? 140.0 : 110.0);
     }
 
-    final isSecondary =
-        preferredLanguages.any((l) => l.toLowerCase().trim() == detLower);
+    final isSecondary = preferredLanguages.any(
+      (l) => l.toLowerCase().trim() == detLower,
+    );
     if (isSecondary) {
       return baseRank +
           (classification.certainty == LanguageCertainty.known ? 55.0 : 35.0);
