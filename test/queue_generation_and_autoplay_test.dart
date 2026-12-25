@@ -100,7 +100,9 @@ Track _makeTrack({
 }
 
 void main() {
-  group('Queue Generation, Autoplay & Reliability Regression Suite (15 Scenarios)', () {
+  group(
+      'Queue Generation, Autoplay & Reliability Regression Suite (15 Scenarios)',
+      () {
     late QueueManager queueManager;
     late _MockQueueStateRepository mockRepo;
 
@@ -125,12 +127,16 @@ void main() {
       expect(queueManager.currentTrack?.id, 'local_1');
 
       // Next Up calculation: queue.length - 1 - currentIndex
-      final remaining = queueManager.queue.length - 1 - queueManager.currentIndex;
-      expect(remaining, 0, reason: 'Next Up must be completely empty when 1 song is playing');
+      final remaining =
+          queueManager.queue.length - 1 - queueManager.currentIndex;
+      expect(remaining, 0,
+          reason: 'Next Up must be completely empty when 1 song is playing');
     });
 
     // 2. Playing one YouTube song
-    test('2. Playing one YouTube song initializes queue with only that song and empty Next Up', () {
+    test(
+        '2. Playing one YouTube song initializes queue with only that song and empty Next Up',
+        () {
       final ytTrack = _makeTrack(
         id: 'youtube_abc12345678',
         title: 'Video Song',
@@ -142,8 +148,10 @@ void main() {
 
       expect(queueManager.queue.length, 1);
       expect(queueManager.currentTrack?.artist, 'Lana Del Rey');
-      final remaining = queueManager.queue.length - 1 - queueManager.currentIndex;
-      expect(remaining, 0, reason: 'No auto-generated tracks populated silently');
+      final remaining =
+          queueManager.queue.length - 1 - queueManager.currentIndex;
+      expect(remaining, 0,
+          reason: 'No auto-generated tracks populated silently');
     });
 
     // 3. Adding a song manually
@@ -162,7 +170,8 @@ void main() {
     });
 
     // 4. Playing an album
-    test('4. Playing an album enqueues entire album preserving track sequence', () {
+    test('4. Playing an album enqueues entire album preserving track sequence',
+        () {
       final albumTracks = List.generate(
         8,
         (i) => _makeTrack(
@@ -191,7 +200,9 @@ void main() {
     });
 
     // 5. Playing a playlist
-    test('5. Playing a playlist maintains user-defined playlist order without extraneous additions', () {
+    test(
+        '5. Playing a playlist maintains user-defined playlist order without extraneous additions',
+        () {
       final playlist = [
         _makeTrack(id: 'p1', title: 'Playlist Intro', artist: 'Artist 1'),
         _makeTrack(id: 'p2', title: 'Midtempo Groove', artist: 'Artist 2'),
@@ -207,7 +218,9 @@ void main() {
     });
 
     // 6. Playing search results
-    test('6. Tapping a single search result starts queue with that individual track', () {
+    test(
+        '6. Tapping a single search result starts queue with that individual track',
+        () {
       final searchResultVideo = _makeTrack(
         id: 'youtube_dQw4w9WgXcQ',
         title: 'Search Hit',
@@ -222,14 +235,19 @@ void main() {
     });
 
     // 7. Recommendations loading independently
-    test('7. Viewing recommendations does not touch or mutate active playback queue', () {
-      final activeSong = _makeTrack(id: 'active_1', title: 'Playing Now', artist: 'Artist');
+    test(
+        '7. Viewing recommendations does not touch or mutate active playback queue',
+        () {
+      final activeSong =
+          _makeTrack(id: 'active_1', title: 'Playing Now', artist: 'Artist');
       queueManager.setQueue([activeSong], startIndex: 0);
 
       // Simulating independent recommendation fetch
       final recommendations = [
-        _makeTrack(id: 'rec_1', title: 'Recommended Track 1', artist: 'Other Artist'),
-        _makeTrack(id: 'rec_2', title: 'Recommended Track 2', artist: 'Other Artist'),
+        _makeTrack(
+            id: 'rec_1', title: 'Recommended Track 1', artist: 'Other Artist'),
+        _makeTrack(
+            id: 'rec_2', title: 'Recommended Track 2', artist: 'Other Artist'),
       ];
 
       // Recommendations fetched for display in UI carousel
@@ -246,9 +264,10 @@ void main() {
       queueManager.setQueue([track1, track2], startIndex: 0);
 
       // Preloader inspects next track
-      final nextCandidate = queueManager.currentIndex + 1 < queueManager.queue.length
-          ? queueManager.queue[queueManager.currentIndex + 1]
-          : null;
+      final nextCandidate =
+          queueManager.currentIndex + 1 < queueManager.queue.length
+              ? queueManager.queue[queueManager.currentIndex + 1]
+              : null;
 
       expect(nextCandidate?.id, 't2');
       // Queue length and current index must remain untouched
@@ -257,7 +276,8 @@ void main() {
     });
 
     // 9. Natural track completion
-    test('9. Natural track completion advances to next track and stops at end', () {
+    test('9. Natural track completion advances to next track and stops at end',
+        () {
       final t1 = _makeTrack(id: 't1', title: 'Track 1', artist: 'Artist');
       final t2 = _makeTrack(id: 't2', title: 'Track 2', artist: 'Artist');
       queueManager.setQueue([t1, t2], startIndex: 0);
@@ -274,7 +294,9 @@ void main() {
     });
 
     // 10. Autoplay enabled and disabled
-    test('10. Autoplay condition checks: only expands when enabled and remaining == 0', () {
+    test(
+        '10. Autoplay condition checks: only expands when enabled and remaining == 0',
+        () {
       final t1 = _makeTrack(id: 't1', title: 'Track 1', artist: 'Artist');
       final t2 = _makeTrack(id: 't2', title: 'Track 2', artist: 'Artist');
       queueManager.setQueue([t1, t2], startIndex: 0);
@@ -297,7 +319,9 @@ void main() {
     });
 
     // 11. Manual queue reordering
-    test('11. Manual queue reordering updates positions while preserving current track', () {
+    test(
+        '11. Manual queue reordering updates positions while preserving current track',
+        () {
       final t1 = _makeTrack(id: 't1', title: 'Track 1', artist: 'Artist');
       final t2 = _makeTrack(id: 't2', title: 'Track 2', artist: 'Artist');
       final t3 = _makeTrack(id: 't3', title: 'Track 3', artist: 'Artist');
@@ -312,7 +336,9 @@ void main() {
     });
 
     // 12. Removing queue entries
-    test('12. Removing queue entries updates queue length and current index cleanly', () {
+    test(
+        '12. Removing queue entries updates queue length and current index cleanly',
+        () {
       final t1 = _makeTrack(id: 't1', title: 'Track 1', artist: 'Artist');
       final t2 = _makeTrack(id: 't2', title: 'Track 2', artist: 'Artist');
       final t3 = _makeTrack(id: 't3', title: 'Track 3', artist: 'Artist');
@@ -329,7 +355,9 @@ void main() {
     });
 
     // 13. Rapid track switching
-    test('13. Generation token invalidates stale asynchronous callbacks during rapid switching', () {
+    test(
+        '13. Generation token invalidates stale asynchronous callbacks during rapid switching',
+        () {
       int generationToken = 0;
 
       // User taps Song A
@@ -346,7 +374,9 @@ void main() {
     });
 
     // 14. Restoring the queue after app restart
-    test('14. Queue snapshot restoration reproduces exact track list, index, and playback state', () {
+    test(
+        '14. Queue snapshot restoration reproduces exact track list, index, and playback state',
+        () {
       final originalQueue = [
         _makeTrack(id: 's1', title: 'Saved 1', artist: 'Artist 1'),
         _makeTrack(id: 's2', title: 'Saved 2', artist: 'Artist 2'),
@@ -377,7 +407,9 @@ void main() {
     });
 
     // 15. Duplicate and stale asynchronous insertion attempts
-    test('15. Duplicate track ID and identical recording keys are strictly rejected', () {
+    test(
+        '15. Duplicate track ID and identical recording keys are strictly rejected',
+        () {
       final t1 = _makeTrack(
         id: 'youtube_video_1',
         title: 'Song Title',
@@ -409,7 +441,8 @@ void main() {
         return true;
       }
 
-      expect(canAdd(duplicateIdTrack), isFalse, reason: 'Duplicate ID must be rejected');
+      expect(canAdd(duplicateIdTrack), isFalse,
+          reason: 'Duplicate ID must be rejected');
       expect(canAdd(duplicateRecordingKeyTrack), isFalse,
           reason: 'Identical recording key must be rejected');
 
@@ -422,7 +455,9 @@ void main() {
     });
   });
 
-  group('Blocking just_audio play() lifecycle & Collaborative/Timeout Regression', () {
+  group(
+      'Blocking just_audio play() lifecycle & Collaborative/Timeout Regression',
+      () {
     late Directory tempHiveDir;
 
     setUpAll(() async {
@@ -444,7 +479,9 @@ void main() {
       }
     });
 
-    test('Single-track queue expands while play() future is still pending and never duplicates on completion', () async {
+    test(
+        'Single-track queue expands while play() future is still pending and never duplicates on completion',
+        () async {
       final handler = _BlockingFakeAudioHandler();
       final recService = _RecordingFakeRecommendationService(
         upcoming: [
@@ -462,7 +499,8 @@ void main() {
           ),
         ],
       );
-      final container = _buildTestContainer(handler: handler, recService: recService);
+      final container =
+          _buildTestContainer(handler: handler, recService: recService);
       addTearDown(container.dispose);
 
       final controller = container.read(playerControllerProvider.notifier);
@@ -492,16 +530,21 @@ void main() {
       final handler = _BlockingFakeAudioHandler();
       final recService = _RecordingFakeRecommendationService(
         upcoming: [
-          _makeTrack(id: 'youtube_extra123456', title: 'Extra Track', artist: 'Artist X'),
+          _makeTrack(
+              id: 'youtube_extra123456',
+              title: 'Extra Track',
+              artist: 'Artist X'),
         ],
       );
-      final container = _buildTestContainer(handler: handler, recService: recService);
+      final container =
+          _buildTestContainer(handler: handler, recService: recService);
       addTearDown(container.dispose);
 
       final controller = container.read(playerControllerProvider.notifier);
       final tracks = List.generate(
         5,
-        (i) => _makeTrack(id: 'youtube_trk0000000$i', title: 'Track $i', artist: 'Artist $i'),
+        (i) => _makeTrack(
+            id: 'youtube_trk0000000$i', title: 'Track $i', artist: 'Artist $i'),
       );
 
       controller.setQueue(tracks, startIndex: 0, playingFrom: 'Playlist');
@@ -515,16 +558,21 @@ void main() {
       expect(recService.calls, 1);
     });
 
-    test('Repeat-one mode and autoplay-disabled suppress queue expansion', () async {
+    test('Repeat-one mode and autoplay-disabled suppress queue expansion',
+        () async {
       final handler = _BlockingFakeAudioHandler();
       final recService = _RecordingFakeRecommendationService(
-        upcoming: [_makeTrack(id: 'youtube_rel11111111', title: 'Rel', artist: 'Art')],
+        upcoming: [
+          _makeTrack(id: 'youtube_rel11111111', title: 'Rel', artist: 'Art')
+        ],
       );
-      final container = _buildTestContainer(handler: handler, recService: recService);
+      final container =
+          _buildTestContainer(handler: handler, recService: recService);
       addTearDown(container.dispose);
 
       final controller = container.read(playerControllerProvider.notifier);
-      final seed = _makeTrack(id: 'youtube_seed1111111', title: 'Seed', artist: 'Artist');
+      final seed = _makeTrack(
+          id: 'youtube_seed1111111', title: 'Seed', artist: 'Artist');
 
       await controller.toggleRepeatMode(); // off -> one
       controller.selectTrack(seed, [seed]);
@@ -533,22 +581,27 @@ void main() {
 
       await controller.toggleRepeatMode(); // one -> all
       await controller.toggleRepeatMode(); // all -> off
-      container.read(settingsProvider.notifier).setAutoPlayNext(false);
+      await container.read(settingsProvider.notifier).setAutoPlayNext(false);
       controller.selectTrack(seed, [seed]);
       await Future<void>.delayed(Duration.zero);
       expect(recService.calls, 0);
     });
 
-    test('Stale playback request and empty recommendation response are handled safely', () async {
+    test(
+        'Stale playback request and empty recommendation response are handled safely',
+        () async {
       final handler = _BlockingFakeAudioHandler();
       final gate = Completer<List<MusicItem>>();
       final recService = _RecordingFakeRecommendationService(completer: gate);
-      final container = _buildTestContainer(handler: handler, recService: recService);
+      final container =
+          _buildTestContainer(handler: handler, recService: recService);
       addTearDown(container.dispose);
 
       final controller = container.read(playerControllerProvider.notifier);
-      final t1 = _makeTrack(id: 'youtube_trk11111111', title: 'First', artist: 'Artist A');
-      final t2 = _makeTrack(id: 'youtube_trk22222222', title: 'Second', artist: 'Artist B');
+      final t1 = _makeTrack(
+          id: 'youtube_trk11111111', title: 'First', artist: 'Artist A');
+      final t2 = _makeTrack(
+          id: 'youtube_trk22222222', title: 'Second', artist: 'Artist B');
 
       controller.selectTrack(t1, [t1]);
       await Future<void>.delayed(Duration.zero);
@@ -558,20 +611,28 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       gate.complete([
-        _makeTrack(id: 'youtube_stale111111', title: 'Stale', artist: 'Artist A'),
+        _makeTrack(
+            id: 'youtube_stale111111', title: 'Stale', artist: 'Artist A'),
       ]);
       await Future<void>.delayed(Duration.zero);
 
       expect(
-        container.read(queueManagerProvider).queue.any((t) => t.id == 'youtube_stale111111'),
+        container
+            .read(queueManagerProvider)
+            .queue
+            .any((t) => t.id == 'youtube_stale111111'),
         isFalse,
       );
-      expect(container.read(queueManagerProvider).currentTrack?.id, 'youtube_trk22222222');
+      expect(container.read(queueManagerProvider).currentTrack?.id,
+          'youtube_trk22222222');
     });
 
-    test('Collaborative artist extraction & timeout fallback in RecommendationService', () async {
+    test(
+        'Collaborative artist extraction & timeout fallback in RecommendationService',
+        () async {
       final queriedArtists = <String>[];
-      final ytRepo = _CollabAndTimeoutYouTubeRepo(queriedArtists: queriedArtists);
+      final ytRepo =
+          _CollabAndTimeoutYouTubeRepo(queriedArtists: queriedArtists);
       final recService = RecommendationService(
         youtubeRepo: ytRepo,
         artistRepo: _NoopArtistRepo(),
@@ -597,7 +658,8 @@ void main() {
       expect(
         queriedArtists.any((a) => a.contains(',')),
         isFalse,
-        reason: 'Must extract individual artists instead of querying full multi-artist string',
+        reason:
+            'Must extract individual artists instead of querying full multi-artist string',
       );
       expect(results, isNotEmpty);
       expect(results.first.title, contains('Aathiram'));
@@ -664,7 +726,8 @@ class _BlockingFakeAudioHandler implements MieeAudioHandler {
   @override
   Future<void> Function()? onQueueApproachingEnd;
   @override
-  void Function(String trackId, String resolvedVideoId)? onPlaybackSourceResolved;
+  void Function(String trackId, String resolvedVideoId)?
+      onPlaybackSourceResolved;
 
   @override
   Future<void> loadQueue(List<MusicItem> tracks,
@@ -726,6 +789,11 @@ class _RecordingFakeRecommendationService extends RecommendationService {
     required List<MusicItem> currentQueue,
     UserProfile? profile,
     int limit = 10,
+    Duration recentRecommendationWindow =
+        RecommendationService.defaultRecentRecommendationWindow,
+    Duration recentPlaybackExclusionWindow =
+        RecommendationService.defaultRecentPlaybackExclusionWindow,
+    DateTime? now,
   }) async {
     calls++;
     if (completer != null) return completer!.future;
@@ -865,8 +933,10 @@ ProviderContainer _buildTestContainer({
   return ProviderContainer(
     overrides: [
       audioHandlerProvider.overrideWithValue(handler),
-      queueStateRepositoryProvider.overrideWithValue(_MockQueueStateRepository()),
-      recentlyPlayedRepositoryProvider.overrideWithValue(_NoopRecentlyPlayedRepo()),
+      queueStateRepositoryProvider
+          .overrideWithValue(_MockQueueStateRepository()),
+      recentlyPlayedRepositoryProvider
+          .overrideWithValue(_NoopRecentlyPlayedRepo()),
       recommendationServiceProvider.overrideWithValue(recService),
       listeningHistoryRepositoryProvider.overrideWithValue(_NoopHistoryRepo()),
       currentAuthUserProvider.overrideWithValue(null),

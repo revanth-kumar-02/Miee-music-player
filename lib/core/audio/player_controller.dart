@@ -138,6 +138,10 @@ class PlayerController extends StateNotifier<PlaybackState> {
           isShuffleEnabled: snapshot.isShuffleEnabled,
           repeatMode: repeat,
           position: Duration(milliseconds: snapshot.positionMs),
+          queueVersion: 1,
+          queueGenerationStatus: restoredTracks.length > 1
+              ? QueueGenerationStatus.ready
+              : QueueGenerationStatus.idle,
         );
         final serviceRepeat = _toServiceRepeatMode(repeat);
         unawaited(_enqueueHandlerRepeatMode(serviceRepeat));
@@ -547,6 +551,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
     _hasMoreArtistTracks = true;
     _isExpandingQueue = false;
     _expandingCompleter = null;
+    _lastExpandedQueueKey = null;
 
     // Deduplicate tracks by stable track identity (canonical video ID for online, ID/filePath for local),
     // strictly preserving the first occurrence, relative queue order, and the target startIndex.
@@ -639,6 +644,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
     final track = _queueManager.currentTrack;
     if (track != null) {
       playTrack(track, playingFrom: playingFrom);
+      _maybeTriggerProactiveQueueExpansion(track);
     }
   }
 
@@ -702,7 +708,6 @@ class PlayerController extends StateNotifier<PlaybackState> {
     if (freshTracks.isEmpty) return;
 
     _queueManager.addTracks(freshTracks);
-    await _handler.appendTracks(freshTracks);
     _persistQueueSnapshot();
     state = state.copyWith(
       currentTrack: _queueManager.currentTrack,
@@ -710,8 +715,21 @@ class PlayerController extends StateNotifier<PlaybackState> {
       queueGenerationStatus: QueueGenerationStatus.ready,
       clearQueueGenerationError: true,
     );
+    await _handler.appendTracks(freshTracks);
     debugLog(
         '[Queue] Appended ${freshTracks.length} diverse upcoming tracks to Next Up');
+  }
+
+  /// Notifies Riverpod listeners that [QueueManager] was mutated externally
+  /// (e.g. Listening Room remote queue sync) without changing the active track.
+  void notifyQueueChanged() {
+    state = state.copyWith(
+      currentTrack: _queueManager.currentTrack,
+      queueVersion: state.queueVersion + 1,
+      queueGenerationStatus: _queueManager.queue.length > 1
+          ? QueueGenerationStatus.ready
+          : state.queueGenerationStatus,
+    );
   }
 
   void _maybeTriggerProactiveQueueExpansion(MusicItem track) {
@@ -898,7 +916,6 @@ class PlayerController extends StateNotifier<PlaybackState> {
         if (freshTracks.isNotEmpty) {
           final indexBefore = _queueManager.queue.length;
           _queueManager.addTracks(freshTracks);
-          await _handler.appendTracks(freshTracks);
           _persistQueueSnapshot();
           state = state.copyWith(
             currentTrack: _queueManager.currentTrack,
@@ -906,6 +923,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
             queueGenerationStatus: QueueGenerationStatus.ready,
             clearQueueGenerationError: true,
           );
+          await _handler.appendTracks(freshTracks);
           for (int i = 0; i < freshTracks.length; i++) {
             final t = freshTracks[i];
             QueueDiagnostics.logTrackInsertion(
@@ -939,6 +957,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
     } catch (e) {
       debugLog('[QueueExpansion] Dynamic queue expansion failed: $e');
       if (token == _queueGenerationToken) {
+        _lastExpandedQueueKey = null;
         state = state.copyWith(
           queueGenerationStatus: QueueGenerationStatus.error,
           queueGenerationError: 'Unable to load upcoming recommendations',
@@ -1277,10 +1296,12 @@ class PlayerController extends StateNotifier<PlaybackState> {
         });
       }
 
+      var queueMutated = false;
       if (targetIndex >= 0) {
         _queueManager.setIndex(targetIndex);
         _queueManager.replaceTrackAt(targetIndex, resolvedTrack);
       } else {
+        queueMutated = true;
         if (_queueManager.queue.isEmpty) {
           _queueManager.setQueue([resolvedTrack], startIndex: 0);
           targetIndex = 0;
@@ -1300,12 +1321,12 @@ class PlayerController extends StateNotifier<PlaybackState> {
       state = state.copyWith(
         currentTrack: resolvedTrack,
         loadingTrackId: resolvedTrack.id,
-        queueVersion: resolvedTrack.id != originalTrackId
+        queueVersion: (resolvedTrack.id != originalTrackId || queueMutated)
             ? state.queueVersion + 1
             : state.queueVersion,
       );
 
-      if (resolvedTrack.id != originalTrackId) {
+      if (resolvedTrack.id != originalTrackId || queueMutated) {
         _persistQueueSnapshot();
       }
 
@@ -1317,6 +1338,13 @@ class PlayerController extends StateNotifier<PlaybackState> {
         initialPosition: resumePos > Duration.zero ? resumePos : null,
       );
       if (token != _playRequestToken) return;
+      if (_queueManager.queue.length != queueSnapshot.length) {
+        await _handler.syncQueueOrder(
+          _queueManager.queue,
+          _queueManager.currentIndex,
+        );
+        if (token != _playRequestToken) return;
+      }
       _enrichActiveTrackArtwork(resolvedTrack, token);
       await _handler.play();
       if (token != _playRequestToken) return;
@@ -1470,8 +1498,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
   Future<void> play() async {
     final trackMatchesLast = state.currentTrack != null &&
         (_handler.loadedAudioTrackId != null
-            ? isSameTrackId(
-                _handler.loadedAudioTrackId, state.currentTrack!.id)
+            ? isSameTrackId(_handler.loadedAudioTrackId, state.currentTrack!.id)
             : (_handler.lastTrackId == null ||
                 isSameTrackId(_handler.lastTrackId, state.currentTrack!.id)));
     final isResumableStatus = state.status != PlaybackStatus.completed &&
@@ -1722,7 +1749,6 @@ class PlayerController extends StateNotifier<PlaybackState> {
   Future<void> addTrackToQueue(MusicItem track) async {
     final indexBefore = _queueManager.queue.length;
     _queueManager.addTrack(track);
-    await _handler.appendTrack(track);
     _persistQueueSnapshot();
     state = state.copyWith(
       queueVersion: state.queueVersion + 1,
@@ -1730,6 +1756,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
           ? QueueGenerationStatus.ready
           : state.queueGenerationStatus,
     );
+    await _handler.appendTrack(track);
     QueueDiagnostics.logTrackInsertion(
       track: track,
       reason: 'User explicitly added to queue',
@@ -1755,12 +1782,12 @@ class PlayerController extends StateNotifier<PlaybackState> {
         : _queueManager.queue.length;
 
     _queueManager.insertTrack(insertIndex, track);
-    await _handler.insertTrack(insertIndex, track);
     _persistQueueSnapshot();
     state = state.copyWith(
       queueVersion: state.queueVersion + 1,
       queueGenerationStatus: QueueGenerationStatus.ready,
     );
+    await _handler.insertTrack(insertIndex, track);
     QueueDiagnostics.logTrackInsertion(
       track: track,
       reason: 'User explicitly selected play next',
@@ -1775,15 +1802,7 @@ class PlayerController extends StateNotifier<PlaybackState> {
         ? _queueManager.queue[index]
         : null;
     _queueManager.removeTrackAt(index);
-    await _handler.removeTrackAt(index);
     _persistQueueSnapshot();
-    if (removedTrack != null) {
-      QueueDiagnostics.logTrackRemoved(
-        index: index,
-        removedTrack: removedTrack,
-        remainingSize: _queueManager.queue.length,
-      );
-    }
     if (_queueManager.queue.isEmpty) {
       clearQueue();
     } else {
@@ -1794,20 +1813,28 @@ class PlayerController extends StateNotifier<PlaybackState> {
             removedTrack != null ? state.queueVersion + 1 : state.queueVersion,
       );
     }
+    await _handler.removeTrackAt(index);
+    if (removedTrack != null) {
+      QueueDiagnostics.logTrackRemoved(
+        index: index,
+        removedTrack: removedTrack,
+        remainingSize: _queueManager.queue.length,
+      );
+    }
   }
 
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
     _queueManager.reorder(oldIndex, newIndex);
-    await _handler.reorderQueue(oldIndex, newIndex);
     _persistQueueSnapshot();
+    state = state.copyWith(
+      currentTrack: _queueManager.currentTrack,
+      queueVersion: state.queueVersion + 1,
+    );
+    await _handler.reorderQueue(oldIndex, newIndex);
     QueueDiagnostics.logQueueReorder(
       oldIndex: oldIndex,
       newIndex: newIndex,
       queueLength: _queueManager.queue.length,
-    );
-    state = state.copyWith(
-      currentTrack: _queueManager.currentTrack,
-      queueVersion: state.queueVersion + 1,
     );
   }
 

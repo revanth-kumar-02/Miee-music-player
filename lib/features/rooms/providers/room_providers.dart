@@ -58,13 +58,15 @@ class RoomState {
       activeRoom: clearActiveRoom ? null : (activeRoom ?? this.activeRoom),
       members: members ?? this.members,
       messages: messages ?? this.messages,
-      playbackState: clearPlaybackState ? null : (playbackState ?? this.playbackState),
+      playbackState:
+          clearPlaybackState ? null : (playbackState ?? this.playbackState),
       isHost: isHost ?? this.isHost,
       isLoading: isLoading ?? this.isLoading,
       isSyncing: isSyncing ?? this.isSyncing,
       isSendingMessage: isSendingMessage ?? this.isSendingMessage,
       syncStatusText: syncStatusText ?? this.syncStatusText,
-      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      errorMessage:
+          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       roomEnded: roomEnded ?? this.roomEnded,
     );
   }
@@ -86,7 +88,9 @@ class RoomController extends StateNotifier<RoomState> {
 
   void _initHostPlaybackListener() {
     _ref.listen<PlaybackState>(playerControllerProvider, (prev, next) {
-      if (!state.isHost || state.activeRoom == null || _isApplyingRemoteUpdate) {
+      if (!state.isHost ||
+          state.activeRoom == null ||
+          _isApplyingRemoteUpdate) {
         return;
       }
       _onHostPlaybackChanged(prev, next);
@@ -147,14 +151,16 @@ class RoomController extends StateNotifier<RoomState> {
     required int durationMs,
   }) async {
     final queueSnapshot = _ref.read(queueManagerProvider).queue;
-    final queueMaps = queueSnapshot.map((t) => {
-      'id': t.id,
-      'title': t.title,
-      'artist': t.artist,
-      'imageUrl': t.imageUrl,
-      'durationMs': _parseDurationMs(t.duration),
-      'isYoutube': t.isYoutube,
-    }).toList();
+    final queueMaps = queueSnapshot
+        .map((t) => {
+              'id': t.id,
+              'title': t.title,
+              'artist': t.artist,
+              'imageUrl': t.imageUrl,
+              'durationMs': _parseDurationMs(t.duration),
+              'isYoutube': t.isYoutube,
+            })
+        .toList();
 
     _stateRevision++;
     final roomPlayback = RoomPlaybackState(
@@ -218,7 +224,9 @@ class RoomController extends StateNotifier<RoomState> {
       await _broadcastHostState(
         roomId: room.id,
         track: currentPlayback.currentTrack,
-        status: currentPlayback.status == PlaybackStatus.playing ? 'playing' : 'paused',
+        status: currentPlayback.status == PlaybackStatus.playing
+            ? 'playing'
+            : 'paused',
         positionMs: currentPlayback.position.inMilliseconds,
         durationMs: currentPlayback.duration.inMilliseconds,
       );
@@ -330,18 +338,22 @@ class RoomController extends StateNotifier<RoomState> {
     final currentLocalTrack = localState.currentTrack;
 
     _isApplyingRemoteUpdate = true;
-    state = state.copyWith(isSyncing: true, syncStatusText: 'Syncing with host...');
+    state =
+        state.copyWith(isSyncing: true, syncStatusText: 'Syncing with host...');
 
     try {
       // 1. Sync remote queue to listener's local QueueManager
       final remoteQueue = remoteState.queue;
       if (remoteQueue.isNotEmpty) {
         final queueManager = _ref.read(queueManagerProvider);
-        final tracks = remoteQueue.map((m) => _buildTrackFromQueueMap(m)).toList();
+        final tracks =
+            remoteQueue.map((m) => _buildTrackFromQueueMap(m)).toList();
         final currentIdx = tracks.indexWhere(
           (t) => isSameTrackId(t.id, remoteState.currentTrackId ?? ''),
         );
-        queueManager.setQueue(tracks, startIndex: currentIdx >= 0 ? currentIdx : 0);
+        queueManager.setQueue(tracks,
+            startIndex: currentIdx >= 0 ? currentIdx : 0);
+        playerCtrl.notifyQueueChanged();
       }
 
       // 2. Check if track needs to change
@@ -350,7 +362,8 @@ class RoomController extends StateNotifier<RoomState> {
           (currentLocalTrack == null ||
               !isSameTrackId(currentLocalTrack.id, remoteTrackId))) {
         final trackToPlay = _buildTrackFromRemote(remoteState);
-        await playerCtrl.playTrack(trackToPlay, playingFrom: 'Room: ${state.activeRoom?.name}');
+        await playerCtrl.playTrack(trackToPlay,
+            playingFrom: 'Room: ${state.activeRoom?.name}');
       }
 
       // 3. Play / Pause status synchronization
@@ -379,7 +392,8 @@ class RoomController extends StateNotifier<RoomState> {
       final canSeek = now.difference(_lastSeekSync).inSeconds >= 3;
       if (drift > 3500 && canSeek) {
         _lastSeekSync = now;
-        final maxDur = remoteState.durationMs > 0 ? remoteState.durationMs : expectedPosMs;
+        final maxDur =
+            remoteState.durationMs > 0 ? remoteState.durationMs : expectedPosMs;
         final targetPosition = Duration(
           milliseconds: expectedPosMs.clamp(0, maxDur),
         );
@@ -433,7 +447,8 @@ class RoomController extends StateNotifier<RoomState> {
     final formattedDuration = _formatDurationString(durationMs);
 
     if (isYoutube) {
-      final cleanId = id.startsWith('youtube_') ? id.replaceFirst('youtube_', '') : id;
+      final cleanId =
+          id.startsWith('youtube_') ? id.replaceFirst('youtube_', '') : id;
       return YouTubeVideo(
         id: cleanId,
         title: title,
@@ -455,7 +470,9 @@ class RoomController extends StateNotifier<RoomState> {
 
   MusicItem _buildTrackFromRemote(RoomPlaybackState s) {
     final rawId = s.currentTrackId ?? 'unknown';
-    final cleanId = rawId.startsWith('youtube_') ? rawId.replaceFirst('youtube_', '') : rawId;
+    final cleanId = rawId.startsWith('youtube_')
+        ? rawId.replaceFirst('youtube_', '')
+        : rawId;
     final formattedDuration = _formatDurationString(s.durationMs);
 
     if (s.isYoutube) {
@@ -538,12 +555,14 @@ class RoomController extends StateNotifier<RoomState> {
   Future<void> hostPlayTrack(MusicItem track) async {
     if (!state.isHost || state.activeRoom == null) return;
     final playerCtrl = _ref.read(playerControllerProvider.notifier);
-    await playerCtrl.playTrack(track, playingFrom: 'Room: ${state.activeRoom?.name}');
+    await playerCtrl.playTrack(track,
+        playingFrom: 'Room: ${state.activeRoom?.name}');
   }
 
   /// Host action: Play a track that was suggested in chat.
   Future<void> hostPlaySuggestedTrack(RoomMessage message) async {
-    if (!state.isHost || state.activeRoom == null || !message.isSongSuggestion) return;
+    if (!state.isHost || state.activeRoom == null || !message.isSongSuggestion)
+      return;
     final track = _buildTrackFromSuggestion(message);
     await hostPlayTrack(track);
   }
@@ -558,7 +577,9 @@ class RoomController extends StateNotifier<RoomState> {
     await _broadcastHostState(
       roomId: state.activeRoom!.id,
       track: currentPlayback.currentTrack,
-      status: currentPlayback.status == PlaybackStatus.playing ? 'playing' : 'paused',
+      status: currentPlayback.status == PlaybackStatus.playing
+          ? 'playing'
+          : 'paused',
       positionMs: currentPlayback.position.inMilliseconds,
       durationMs: currentPlayback.duration.inMilliseconds,
     );
@@ -574,7 +595,9 @@ class RoomController extends StateNotifier<RoomState> {
     await _broadcastHostState(
       roomId: state.activeRoom!.id,
       track: currentPlayback.currentTrack,
-      status: currentPlayback.status == PlaybackStatus.playing ? 'playing' : 'paused',
+      status: currentPlayback.status == PlaybackStatus.playing
+          ? 'playing'
+          : 'paused',
       positionMs: currentPlayback.position.inMilliseconds,
       durationMs: currentPlayback.duration.inMilliseconds,
     );
@@ -590,7 +613,9 @@ class RoomController extends StateNotifier<RoomState> {
     await _broadcastHostState(
       roomId: state.activeRoom!.id,
       track: currentPlayback.currentTrack,
-      status: currentPlayback.status == PlaybackStatus.playing ? 'playing' : 'paused',
+      status: currentPlayback.status == PlaybackStatus.playing
+          ? 'playing'
+          : 'paused',
       positionMs: currentPlayback.position.inMilliseconds,
       durationMs: currentPlayback.duration.inMilliseconds,
     );
@@ -606,7 +631,9 @@ class RoomController extends StateNotifier<RoomState> {
     await _broadcastHostState(
       roomId: state.activeRoom!.id,
       track: currentPlayback.currentTrack,
-      status: currentPlayback.status == PlaybackStatus.playing ? 'playing' : 'paused',
+      status: currentPlayback.status == PlaybackStatus.playing
+          ? 'playing'
+          : 'paused',
       positionMs: currentPlayback.position.inMilliseconds,
       durationMs: currentPlayback.duration.inMilliseconds,
     );
@@ -614,14 +641,17 @@ class RoomController extends StateNotifier<RoomState> {
 
   /// Host action: Append a suggested track to the room queue.
   Future<void> hostQueueSuggestedTrack(RoomMessage message) async {
-    if (!state.isHost || state.activeRoom == null || !message.isSongSuggestion) return;
+    if (!state.isHost || state.activeRoom == null || !message.isSongSuggestion)
+      return;
     final track = _buildTrackFromSuggestion(message);
     await hostQueueTrack(track);
   }
 
   MusicItem _buildTrackFromSuggestion(RoomMessage msg) {
     final rawId = msg.trackId ?? 'unknown';
-    final cleanId = rawId.startsWith('youtube_') ? rawId.replaceFirst('youtube_', '') : rawId;
+    final cleanId = rawId.startsWith('youtube_')
+        ? rawId.replaceFirst('youtube_', '')
+        : rawId;
     if (msg.isYoutube) {
       return YouTubeVideo(
         id: cleanId,
@@ -697,7 +727,8 @@ final roomRepositoryProvider = Provider<RoomRepository>((ref) {
   return RoomRepository();
 });
 
-final roomControllerProvider = StateNotifierProvider<RoomController, RoomState>((ref) {
+final roomControllerProvider =
+    StateNotifierProvider<RoomController, RoomState>((ref) {
   final repo = ref.watch(roomRepositoryProvider);
   return RoomController(repo, ref);
 });
