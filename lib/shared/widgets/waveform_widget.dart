@@ -104,7 +104,7 @@ class WaveformWidget extends StatefulWidget {
 class _WaveformWidgetState extends State<WaveformWidget>
     with SingleTickerProviderStateMixin {
   /// Restrained oscillation cycle matching mobile Now Playing expectation.
-  static const Duration _kWavePeriod = Duration(milliseconds: 2400);
+  static const Duration _kWavePeriod = Duration(milliseconds: 1600);
 
   /// Validated against `just_audio`'s `createPositionStream(maxPeriod: 200ms)`
   /// plus frame-dispatch headroom so interpolation bridges normal ticks at
@@ -134,16 +134,15 @@ class _WaveformWidgetState extends State<WaveformWidget>
   @visibleForTesting
   ValueNotifier<double> get progressNotifier => _progressNotifier;
 
-  // Curated deterministic 52-bar amplitude curve with lively left/right ends
-  // and sharp peaks/valleys across the full width (matches Lyrics barCount: 52).
+  // Curated deterministic 46-bar amplitude curve with short taper bars at
+  // index 0 (left), index 31 (Now Playing right end), and index 45 (Lyrics right end).
   static const List<double> _defaultHeights = [
-    28.0, 36.0, 44.0, 32.0, 24.0, 38.0, 28.0, 40.0,
-    48.0, 36.0, 22.0, 38.0, 52.0, 60.0, 44.0, 30.0,
-    50.0, 64.0, 42.0, 26.0, 38.0, 48.0, 56.0, 34.0,
-    22.0, 42.0, 58.0, 68.0, 52.0, 38.0, 24.0, 36.0,
+    16.0, 28.0, 36.0, 44.0, 32.0, 24.0, 38.0, 28.0,
+    40.0, 48.0, 36.0, 22.0, 38.0, 52.0, 60.0, 44.0,
+    30.0, 50.0, 64.0, 42.0, 26.0, 38.0, 48.0, 56.0,
+    34.0, 22.0, 42.0, 58.0, 68.0, 52.0, 34.0, 16.0,
     44.0, 30.0, 24.0, 38.0, 48.0, 34.0, 26.0, 42.0,
-    50.0, 36.0, 46.0, 56.0, 38.0, 28.0, 40.0, 32.0,
-    44.0, 34.0, 42.0, 28.0,
+    50.0, 36.0, 46.0, 56.0, 34.0, 16.0,
   ];
 
   bool get _hasValidDuration =>

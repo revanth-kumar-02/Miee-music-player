@@ -336,7 +336,7 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                           activeProgress: progress,
                           trackKey: currentTrack?.id,
                           height: 44,
-                          barCount: 52,
+                          barCount: 46,
                           activeColor: cobalt,
                           inactiveColor: Colors.white.withValues(alpha: 0.28),
                           onScrub: hasDuration

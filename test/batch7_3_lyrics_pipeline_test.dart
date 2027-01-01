@@ -99,6 +99,21 @@ void main() {
     });
 
     test(
+        'accepts Alaakaa Loova YouTube MV (4:12 = 252s) against LRCLIB studio track (3:30 = 210s)',
+        () {
+      final result = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Alaakaa Loova (Tamil)',
+        candidateTrackName: 'Alaakaa Loova',
+        queryArtistName: 'Dhanush',
+        candidateArtistName: 'Sai Abhyankkar, Rokesh',
+        queryDuration: const Duration(seconds: 252),
+        candidateDuration: const Duration(seconds: 210),
+      );
+      expect(result.isValid, isTrue, reason: result.reason);
+      expect(result.needsSyncReview, isTrue);
+    });
+
+    test(
         'accepts Vazhithunaiye when actor Pradeep Ranganathan is credited instead of Leon James',
         () {
       final result = LyricsValidator.evaluateMatch(

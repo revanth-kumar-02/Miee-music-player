@@ -532,14 +532,17 @@ class LyricsValidator {
     final noLangConflict = queryLang == null ||
         candLang == null ||
         queryLang.toLowerCase() == candLang.toLowerCase();
+    final hasAllowableMvDuration = hasTightDurationMatch ||
+        durationTier == DurationMatchTier.moderate ||
+        durationTier == DurationMatchTier.substantial;
     final allowSoundtrackArtistMismatch = artistScore <= 0.0 &&
         titleScore >= 0.95 &&
-        hasTightDurationMatch &&
         noLangConflict &&
-        (hasMatchingAlbum ||
+        ((hasMatchingAlbum && hasTightDurationMatch) ||
             (!hasConflictingAlbum &&
                 sameIndustrySoundtrack &&
-                isDistinctiveSoundtrackTitle));
+                isDistinctiveSoundtrackTitle &&
+                hasAllowableMvDuration));
 
     if (allowSoundtrackArtistMismatch) {
       artistScore = 0.78;
