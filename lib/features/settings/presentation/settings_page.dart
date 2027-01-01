@@ -1385,41 +1385,52 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           },
                         ),
                         Divider(height: 1),
-                        ListTile(
-                          leading: Icon(Icons.info_outline,
-                              color: context.colors.textPrimary),
-                          title: Text(
-                            'Miee Version',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: context.colors.textPrimary),
-                          ),
-                          subtitle: Text(
-                              'v3.0.0 (Build 3) • Production Release',
-                              style: TextStyle(
-                                  color: context.colors.textSecondary)),
-                          trailing: Icon(Icons.chevron_right,
-                              color: context.colors.textSecondary),
-                          onTap: () =>
-                              Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LegalDocumentPage(
-                                  initialTab: LegalTab.about),
-                            ),
-                          ),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final installed =
+                                ref.watch(appUpdateProvider).installedVersion;
+                            final versionText = installed != null
+                                ? 'v${installed.versionName} (Build ${installed.versionCode})'
+                                : 'v3.0.0 (Build 3)';
+                            return ListTile(
+                              leading: Icon(Icons.info_outline,
+                                  color: context.colors.textPrimary),
+                              title: Text(
+                                'Miee Version',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: context.colors.textPrimary),
+                              ),
+                              subtitle: Text(
+                                '$versionText • Production Release',
+                                style: TextStyle(
+                                    color: context.colors.textSecondary),
+                              ),
+                              trailing: Icon(Icons.chevron_right,
+                                  color: context.colors.textSecondary),
+                              onTap: () =>
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const LegalDocumentPage(
+                                      initialTab: LegalTab.about),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         Divider(height: 1),
                         ListTile(
-                          leading: Icon(Icons.library_books_outlined,
+                          leading: Icon(Icons.gavel_outlined,
                               color: context.colors.textPrimary),
                           title: Text(
-                            'Open Source Licenses',
+                            'Legal',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 color: context.colors.textPrimary),
                           ),
                           subtitle: Text(
-                            'Review third-party library notices and license terms',
+                            'Privacy policy, terms of service, and licenses',
                             style:
                                 TextStyle(color: context.colors.textSecondary),
                           ),
@@ -1429,55 +1440,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const LegalDocumentPage(
-                                  initialTab: LegalTab.licenses),
-                            ),
-                          ),
-                        ),
-                        Divider(height: 1),
-                        ListTile(
-                          leading: Icon(Icons.privacy_tip_outlined,
-                              color: context.colors.textPrimary),
-                          title: Text(
-                            'Privacy Policy',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: context.colors.textPrimary),
-                          ),
-                          subtitle: Text(
-                              'Review data handling, cloud sync, and user rights',
-                              style: TextStyle(
-                                  color: context.colors.textSecondary)),
-                          trailing: Icon(Icons.chevron_right,
-                              color: context.colors.textSecondary),
-                          onTap: () =>
-                              Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LegalDocumentPage(
                                   initialTab: LegalTab.privacyPolicy),
-                            ),
-                          ),
-                        ),
-                        Divider(height: 1),
-                        ListTile(
-                          leading: Icon(Icons.gavel_outlined,
-                              color: context.colors.textPrimary),
-                          title: Text(
-                            'Terms of Service',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: context.colors.textPrimary),
-                          ),
-                          subtitle: Text(
-                              'Review conditions of usage, content rights, and disclaimers',
-                              style: TextStyle(
-                                  color: context.colors.textSecondary)),
-                          trailing: Icon(Icons.chevron_right,
-                              color: context.colors.textSecondary),
-                          onTap: () =>
-                              Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LegalDocumentPage(
-                                  initialTab: LegalTab.termsOfService),
                             ),
                           ),
                         ),
