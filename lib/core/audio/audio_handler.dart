@@ -776,14 +776,16 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         _pushPlaybackState(playerState: playerState);
         return;
       }
-      if (_loopMode == LoopMode.one) {
+      if (_loopMode == LoopMode.all) {
+        // User-defined Miee semantics: Repeat All loops the current track continuously
+        // until the user turns it off or skips manually.
         _logDiagnosticTransition(
-          'LOOP_ONE_REPEAT',
+          'LOOP_ALL_REPEAT_CURRENT',
           playerState: playerState,
           extra: 'completedTrackId=$completedTrackId,index=$_currentIndex',
         );
         debugPrint(
-            '[Queue] LoopMode.one active at completion; repeating current track');
+            '[Queue] LoopMode.all active at completion; continuously repeating current track');
         _lastValidPosition = Duration.zero;
         unawaited(() async {
           try {
@@ -792,10 +794,39 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
               await _player.play();
             }
           } catch (e) {
-            debugPrint('[Queue] LoopMode.one repeat failed: $e');
+            debugPrint('[Queue] LoopMode.all repeat failed: $e');
           }
         }());
         return;
+      }
+      if (_loopMode == LoopMode.one) {
+        // User-defined Miee semantics: Repeat One replays the current track
+        // exactly 1 extra time, then turns off and advances to the next song.
+        if (_repeatOneRemaining > 0) {
+          _repeatOneRemaining--;
+          _logDiagnosticTransition(
+            'LOOP_ONE_REPLAY_ONCE',
+            playerState: playerState,
+            extra:
+                'completedTrackId=$completedTrackId,index=$_currentIndex,remaining=$_repeatOneRemaining',
+          );
+          debugPrint(
+              '[Queue] LoopMode.one replaying current track once (remaining=$_repeatOneRemaining)');
+          _lastValidPosition = Duration.zero;
+          unawaited(() async {
+            try {
+              await _player.seek(Duration.zero);
+              if (!_userExplicitlyPaused) {
+                await _player.play();
+              }
+            } catch (e) {
+              debugPrint('[Queue] LoopMode.one repeat failed: $e');
+            }
+          }());
+          return;
+        }
+        // Single replay consumed: turn repeat off and advance to next track.
+        unawaited(setRepeatMode(AudioServiceRepeatMode.none));
       }
       if (_lastHandledCompletionToken == _activeLoadToken) {
         _logDiagnosticTransition(
@@ -2846,9 +2877,14 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     await _player.seek(pos);
   }
 
+  int _repeatOneRemaining = 0;
+
   Future<void> _syncEngineLoopMode() async {
+    // User-defined Miee semantics:
+    // - LoopMode.all continuously loops the current track natively.
+    // - LoopMode.one replays once via completion handler, then advances.
     final targetEngineMode =
-        (_loopMode == LoopMode.one && !_sleepStopAfterCurrentTrack)
+        (_loopMode == LoopMode.all && !_sleepStopAfterCurrentTrack)
             ? LoopMode.one
             : LoopMode.off;
     if (_player.loopMode != targetEngineMode) {
@@ -2864,15 +2900,18 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       case AudioServiceRepeatMode.none:
         loopMode = LoopMode.off;
         canonicalServiceMode = AudioServiceRepeatMode.none;
+        _repeatOneRemaining = 0;
         break;
       case AudioServiceRepeatMode.one:
         loopMode = LoopMode.one;
         canonicalServiceMode = AudioServiceRepeatMode.one;
+        _repeatOneRemaining = 1;
         break;
       case AudioServiceRepeatMode.all:
       case AudioServiceRepeatMode.group:
         loopMode = LoopMode.all;
         canonicalServiceMode = AudioServiceRepeatMode.all;
+        _repeatOneRemaining = 0;
         break;
     }
     _loopMode = loopMode;

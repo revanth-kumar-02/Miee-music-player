@@ -43,7 +43,8 @@ class _StubYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async =>
       const [];
@@ -349,6 +350,7 @@ Track _onlineTrack(String vidId, String title) => Track(
       id: 'youtube_$vidId',
       title: title,
       artist: 'Online Artist',
+      albumName: 'Online Album',
       imageUrl: '',
       filePath: 'youtube_$vidId',
       sourceProvider: 'youtube',
@@ -419,13 +421,13 @@ void main() {
       addTearDown(container.dispose);
 
       final ctrl = container.read(playerControllerProvider.notifier);
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.off);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.off);
 
       // 1. Off -> One
       await ctrl.toggleRepeatMode();
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.one);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.one);
       expect(handler.loopMode, LoopMode.one);
       expect(player.loopMode, LoopMode.one);
       expect(
@@ -435,8 +437,8 @@ void main() {
 
       // 2. One -> All
       await ctrl.toggleRepeatMode();
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.all);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.all);
       expect(handler.loopMode, LoopMode.all);
       // Native player receives LoopMode.off so multi-track progression fires STATE_ENDED!
       expect(player.loopMode, LoopMode.off);
@@ -447,8 +449,8 @@ void main() {
 
       // 3. All -> Off
       await ctrl.toggleRepeatMode();
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.off);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.off);
       expect(handler.loopMode, LoopMode.off);
       expect(player.loopMode, LoopMode.off);
       expect(
@@ -473,18 +475,18 @@ void main() {
 
       await handler.customAction('cycleRepeat');
       await pumpEventQueue(times: 4);
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.one);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.one);
 
       await handler.customAction('cycleRepeat');
       await pumpEventQueue(times: 4);
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.all);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.all);
 
       await handler.customAction('cycleRepeat');
       await pumpEventQueue(times: 4);
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.off);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.off);
     });
 
     test(
@@ -500,7 +502,10 @@ void main() {
       addTearDown(container.dispose);
 
       final ctrl = container.read(playerControllerProvider.notifier);
-      final tracks = [_localTrack('l1', 'Track 1'), _localTrack('l2', 'Track 2')];
+      final tracks = [
+        _localTrack('l1', 'Track 1'),
+        _localTrack('l2', 'Track 2')
+      ];
       ctrl.setQueue(tracks, startIndex: 0);
       await pumpEventQueue(times: 8);
 
@@ -514,8 +519,8 @@ void main() {
 
       // 2. Tap 2 (One -> All): advances 0 -> 1 normally, then wraps 1 -> 0
       await ctrl.toggleRepeatMode();
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.all);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.all);
       player.simulateTrackEnd();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(handler.currentIndex, 1);
@@ -528,8 +533,8 @@ void main() {
 
       // 3. Tap 3 (All -> Off): advances 0 -> 1, then stops after final track 1
       await ctrl.toggleRepeatMode();
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.off);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.off);
       player.simulateTrackEnd();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(handler.currentIndex, 1);
@@ -575,7 +580,8 @@ void main() {
       expect(player.playing, isTrue);
     });
 
-    test('Repeat One and Repeat All work when shuffle is enabled and preserve manual next/previous',
+    test(
+        'Repeat One and Repeat All work when shuffle is enabled and preserve manual next/previous',
         () async {
       final player = _RepeatFakeAudioPlayer();
       final handler = MieeAudioHandler(
@@ -636,7 +642,8 @@ void main() {
           shuffledIds[0]);
     });
 
-    test('Online YouTube tracks wrap cleanly in Repeat All & loop in Repeat One',
+    test(
+        'Online YouTube tracks wrap cleanly in Repeat All & loop in Repeat One',
         () async {
       const vidA = 'vidA0000001';
       const vidB = 'vidB0000002';
@@ -683,7 +690,8 @@ void main() {
       expect(handler.loadedAudioTrackId, 'youtube_$vidA');
     });
 
-    test('Rapid repeated taps serialize safely and settle in exact synchronized state',
+    test(
+        'Rapid repeated taps serialize safely and settle in exact synchronized state',
         () async {
       final player = _RepeatFakeAudioPlayer();
       final gate1 = Completer<void>();
@@ -708,8 +716,8 @@ void main() {
       final f3 = ctrl.toggleRepeatMode();
       final f4 = ctrl.toggleRepeatMode();
 
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.one);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.one);
 
       gate1.complete();
       gate2.complete();
@@ -717,8 +725,8 @@ void main() {
       await Future.wait([f1, f2, f3, f4]);
       await pumpEventQueue(times: 4);
 
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.one);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.one);
       expect(handler.loopMode, LoopMode.one);
       expect(player.loopMode, LoopMode.one);
       expect(
@@ -727,7 +735,8 @@ void main() {
       );
     });
 
-    test('Restoring Repeat All from queue snapshot synchronizes PlayerController and MieeAudioHandler',
+    test(
+        'Restoring Repeat All from queue snapshot synchronizes PlayerController and MieeAudioHandler',
         () async {
       final repo = _InMemoryQueueStateRepo(
         QueueSnapshot(
@@ -759,8 +768,8 @@ void main() {
       container.read(playerControllerProvider);
       await pumpEventQueue(times: 6);
 
-      expect(container.read(playerControllerProvider).repeatMode,
-          RepeatMode.all);
+      expect(
+          container.read(playerControllerProvider).repeatMode, RepeatMode.all);
       expect(handler.loopMode, LoopMode.all);
       expect(
         handler.playbackState.value.repeatMode,

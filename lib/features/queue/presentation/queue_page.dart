@@ -5,15 +5,23 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../core/audio/playback_experience_config.dart';
+import '../../../core/audio/playback_experience_providers.dart';
 import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/player_controller.dart';
 import '../../../core/audio/providers.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
+import '../../library/providers/cloud_library_providers.dart';
+import '../../library/providers/library_providers.dart';
 import '../../playlists/presentation/widgets/add_to_playlist_sheet.dart';
+import '../../profile/providers/profile_providers.dart';
+import '../../recommendations/data/recommendation_service.dart';
+import '../../recommendations/domain/radio_models.dart';
 import '../../recommendations/presentation/widgets/radio_session_banner.dart';
 import '../../recommendations/providers/radio_providers.dart';
+import '../../search/domain/search_deduplicator.dart';
 
 /// Miee Playing Queue screen.
 /// Observes current playing track and upcoming queue list from [playerControllerProvider].
@@ -34,6 +42,7 @@ class QueuePage extends ConsumerWidget {
         .watch(playerControllerProvider.select((s) => s.queueGenerationStatus));
     final queueGenError = ref
         .watch(playerControllerProvider.select((s) => s.queueGenerationError));
+    final playbackExp = ref.watch(playbackExperienceProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final queueManager = ref.watch(queueManagerProvider);
 
@@ -203,6 +212,131 @@ class QueuePage extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
+                                    Tooltip(
+                                      message: playbackExp.smartShuffleEnabled
+                                          ? 'Smart Shuffle ON — blending recommendations into queue'
+                                          : 'Turn on Smart Shuffle to blend similar songs',
+                                      child: ActionChip(
+                                        avatar: Icon(
+                                          Icons.auto_awesome_rounded,
+                                          size: 16,
+                                          color: playbackExp.smartShuffleEnabled
+                                              ? Colors.white
+                                              : context.colors.accentCobalt,
+                                        ),
+                                        label: Text(
+                                          'Smart',
+                                          style:
+                                              AppTypography.labelSmall.copyWith(
+                                            color: playbackExp
+                                                    .smartShuffleEnabled
+                                                ? Colors.white
+                                                : context.colors.textPrimary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        backgroundColor:
+                                            playbackExp.smartShuffleEnabled
+                                                ? context.colors.accentCobalt
+                                                : context.colors.surfaceInput,
+                                        side: BorderSide(
+                                          color: playbackExp.smartShuffleEnabled
+                                              ? context.colors.accentCobalt
+                                              : context.colors.borderSubtle,
+                                        ),
+                                        onPressed: () async {
+                                          final expNotifier = ref.read(
+                                              playbackExperienceProvider
+                                                  .notifier);
+                                          if (playbackExp.smartShuffleEnabled) {
+                                            await expNotifier
+                                                .setSmartShuffleEnabled(false);
+                                            return;
+                                          }
+                                          final active = currentTrack;
+                                          if (active == null) {
+                                            await expNotifier
+                                                .setSmartShuffleEnabled(true);
+                                            return;
+                                          }
+                                          final qList = queueManager.queue;
+                                          final curIdx =
+                                              queueManager.currentIndex;
+                                          final favorites =
+                                              ref.read(favoritesProvider);
+                                          final savedAlbums = ref
+                                              .read(savedAlbumsProvider)
+                                              .items;
+                                          final followedArtists = ref
+                                              .read(followedArtistsProvider)
+                                              .items;
+                                          final profile = ref
+                                              .read(currentUserProfileProvider);
+                                          final signals = RadioContextSignals(
+                                            likedTrackKeys: {
+                                              for (final f in favorites) ...[
+                                                RecommendationService
+                                                    .normalizeKey(
+                                                        f.title, f.artist),
+                                                ...RecommendationService
+                                                    .extractAllTrackIds(f),
+                                              ],
+                                            },
+                                            savedAlbumKeys: savedAlbums
+                                                .map((a) => a.albumKey)
+                                                .toSet(),
+                                            followedArtistKeys: followedArtists
+                                                .map((a) => a.artistKey)
+                                                .toSet(),
+                                            preferredLanguages:
+                                                profile?.preferredLanguages ??
+                                                    const [],
+                                            alreadyQueuedOrPlayedKeys: {
+                                              for (final q in qList)
+                                                SearchDeduplicator
+                                                    .computeLanguageAgnosticRecordingKey(
+                                                        q),
+                                            },
+                                          );
+                                          final res = await ref
+                                              .read(radioServiceProvider)
+                                              .generateSongRadio(
+                                                seedTrack: active,
+                                                signals: signals,
+                                                limit: 8,
+                                              );
+                                          final plan =
+                                              SmartShufflePlanner.build(
+                                            originalQueue: qList,
+                                            currentIndex: curIdx,
+                                            recommendationPool: res.tracks,
+                                            preferredLanguages:
+                                                profile?.preferredLanguages ??
+                                                    const [],
+                                          );
+                                          if (plan.insertedCount > 0) {
+                                            final recommended = plan.queue
+                                                .where((t) => plan
+                                                    .recommendedKeys
+                                                    .contains(SearchDeduplicator
+                                                        .computeLanguageAgnosticRecordingKey(
+                                                            t)))
+                                                .toList();
+                                            for (final rec in recommended) {
+                                              await controller
+                                                  .addTrackToQueue(rec);
+                                            }
+                                          }
+                                          await expNotifier
+                                              .setSmartShuffleEnabled(
+                                            true,
+                                            recommendedKeys:
+                                                plan.recommendedKeys,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
                                     IconButton(
                                       icon: Icon(Icons.close),
                                       color: context.colors.textPrimary,
