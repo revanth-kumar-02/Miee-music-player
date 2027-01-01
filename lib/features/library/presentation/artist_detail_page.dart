@@ -18,6 +18,7 @@ import '../../media/providers/media_providers.dart';
 import '../../onboarding/data/artist_discovery_repository.dart';
 import '../../onboarding/domain/artist_model.dart';
 import '../../onboarding/providers/onboarding_providers.dart';
+import '../../recommendations/providers/radio_providers.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../../recommendations/data/recommendation_service.dart';
 import '../../youtube/providers/youtube_providers.dart';
@@ -174,14 +175,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
       final curated = DeezerArtistRepository.findCuratedByName(artist.name);
       if (curated != null) {
         final mergedImage = (artist.imageUrl.isEmpty ||
-                !ArtistAvatar.isValidArtistImageUrl(artist.imageUrl)) &&
-            ArtistAvatar.isValidArtistImageUrl(curated.imageUrl)
+                    !ArtistAvatar.isValidArtistImageUrl(artist.imageUrl)) &&
+                ArtistAvatar.isValidArtistImageUrl(curated.imageUrl)
             ? curated.imageUrl
             : null;
         final mergedListeners =
             artist.monthlyListeners ?? curated.monthlyListeners;
-        if (mergedImage != null ||
-            mergedListeners != artist.monthlyListeners) {
+        if (mergedImage != null || mergedListeners != artist.monthlyListeners) {
           artist = artist.copyWith(
             imageUrl: mergedImage,
             monthlyListeners: mergedListeners,
@@ -353,19 +353,21 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor =
-        isDark ? MidnightVelvetTokens.canvasBase : context.colors.backgroundPrimary;
-    final surfaceColor = isDark
-        ? MidnightVelvetTokens.surfaceCard
-        : context.colors.surfaceInput;
+    final bgColor = isDark
+        ? MidnightVelvetTokens.canvasBase
+        : context.colors.backgroundPrimary;
+    final surfaceColor =
+        isDark ? MidnightVelvetTokens.surfaceCard : context.colors.surfaceInput;
     final textColor =
         isDark ? MidnightVelvetTokens.textDisplay : context.colors.textPrimary;
-    final mutedColor =
-        isDark ? MidnightVelvetTokens.textSecondary : context.colors.textSecondary;
+    final mutedColor = isDark
+        ? MidnightVelvetTokens.textSecondary
+        : context.colors.textSecondary;
     final borderColor =
         isDark ? MidnightVelvetTokens.hairlineRim : context.colors.borderSubtle;
-    final accentColor =
-        isDark ? MidnightVelvetTokens.primaryEmber : context.colors.accentCobalt;
+    final accentColor = isDark
+        ? MidnightVelvetTokens.primaryEmber
+        : context.colors.accentCobalt;
     final isDesktopWidth = MediaQuery.of(context).size.width >= 960;
 
     if (_isLoading) {
@@ -464,400 +466,445 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
               },
             )
           : Scaffold(
-        backgroundColor: bgColor,
-        body: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            // 1. Flexible Portrait Header
-            SliverAppBar(
-              expandedHeight: 280.0,
-              pinned: true,
               backgroundColor: bgColor,
-              leading: IconButton(
-                icon: Icon(Icons.arrow_back, color: textColor),
-                onPressed: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go('/home');
-                  }
-                },
-                splashRadius: 20.0,
-              ),
-              flexibleSpace: FlexibleSpaceBar(
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (artist.imageUrl.isNotEmpty)
-                      artist.imageUrl.startsWith('http')
-                          ? Image.network(
-                              artist.imageUrl,
-                              fit: BoxFit.cover,
-                              cacheWidth: 600,
-                              cacheHeight: 600,
-                              errorBuilder: (_, __, ___) =>
-                                  _buildFallbackHeader(surfaceColor, mutedColor),
-                            )
-                          : Image.file(
-                              File(artist.imageUrl),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  _buildFallbackHeader(surfaceColor, mutedColor),
-                            )
-                    else
-                      _buildFallbackHeader(surfaceColor, mutedColor),
-                    // Subtle gradient shadow overlay for readable title
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.2),
-                            Colors.transparent,
-                            bgColor.withValues(alpha: 0.92),
-                          ],
-                          stops: const [0.0, 0.5, 1.0],
-                        ),
-                      ),
+              body: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                slivers: [
+                  // 1. Flexible Portrait Header
+                  SliverAppBar(
+                    expandedHeight: 280.0,
+                    pinned: true,
+                    backgroundColor: bgColor,
+                    leading: IconButton(
+                      icon: Icon(Icons.arrow_back, color: textColor),
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/home');
+                        }
+                      },
+                      splashRadius: 20.0,
                     ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 2. Artist Info & Action Bar
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.marginMobile),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            artist.name,
-                            style: AppTypography.headlineLargeMobile.copyWith(
-                              color: textColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.verified,
-                          color: accentColor,
-                          size: 24.0,
-                        ),
-                      ],
-                    ),
-                    AppSpacing.heightXs,
-                    Text(
-                      artist.formattedMonthlyListeners != null
-                          ? '${artist.formattedMonthlyListeners!} · ${tracks.length} tracks available'
-                          : '${tracks.length} tracks available',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: mutedColor,
-                      ),
-                    ),
-                    AppSpacing.heightMd,
-
-                    // Play / Shuffle Buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            icon: const Icon(Icons.play_arrow, size: 20.0),
-                            label: Text(
-                              'Play',
-                              style: AppTypography.labelMedium
-                                  .copyWith(color: Colors.white),
-                            ),
-                            onPressed: tracks.isEmpty
-                                ? null
-                                : () {
-                                    playerController.setQueue(
-                                      tracks,
-                                      startIndex: 0,
-                                      playingFrom: 'Artist: ${artist.name}',
-                                    );
-                                    if (!isDesktopWidth) {
-                                      context.push('/player');
-                                    }
-                                  },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: accentColor,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: AppRadius.radiusMd,
+                    flexibleSpace: FlexibleSpaceBar(
+                      background: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (artist.imageUrl.isNotEmpty)
+                            artist.imageUrl.startsWith('http')
+                                ? Image.network(
+                                    artist.imageUrl,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 600,
+                                    cacheHeight: 600,
+                                    errorBuilder: (_, __, ___) =>
+                                        _buildFallbackHeader(
+                                            surfaceColor, mutedColor),
+                                  )
+                                : Image.file(
+                                    File(artist.imageUrl),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _buildFallbackHeader(
+                                            surfaceColor, mutedColor),
+                                  )
+                          else
+                            _buildFallbackHeader(surfaceColor, mutedColor),
+                          // Subtle gradient shadow overlay for readable title
+                          Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.2),
+                                  Colors.transparent,
+                                  bgColor.withValues(alpha: 0.92),
+                                ],
+                                stops: const [0.0, 0.5, 1.0],
                               ),
                             ),
                           ),
-                        ),
-                        AppSpacing.widthMd,
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.shuffle, size: 20.0),
-                            label: Text(
-                              'Shuffle',
-                              style: AppTypography.labelMedium
-                                  .copyWith(color: textColor),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 2. Artist Info & Action Bar
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.marginMobile),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  artist.name,
+                                  style: AppTypography.headlineLargeMobile
+                                      .copyWith(
+                                    color: textColor,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.verified,
+                                color: accentColor,
+                                size: 24.0,
+                              ),
+                            ],
+                          ),
+                          AppSpacing.heightXs,
+                          Text(
+                            artist.formattedMonthlyListeners != null
+                                ? '${artist.formattedMonthlyListeners!} · ${tracks.length} tracks available'
+                                : '${tracks.length} tracks available',
+                            style: AppTypography.labelMedium.copyWith(
+                              color: mutedColor,
                             ),
-                            onPressed: tracks.isEmpty
-                                ? null
-                                : () {
-                                    final list = List<Track>.from(tracks)
-                                      ..shuffle();
-                                    playerController.setQueue(
-                                      list,
-                                      startIndex: 0,
-                                      playingFrom: 'Artist: ${artist.name}',
-                                    );
-                                    if (!isDesktopWidth) {
-                                      context.push('/player');
-                                    }
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: textColor,
-                              side: BorderSide(color: borderColor),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: AppRadius.radiusMd,
+                          ),
+                          AppSpacing.heightMd,
+
+                          // Play / Shuffle Buttons
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton.icon(
+                                  icon:
+                                      const Icon(Icons.play_arrow, size: 20.0),
+                                  label: Text(
+                                    'Play',
+                                    style: AppTypography.labelMedium
+                                        .copyWith(color: Colors.white),
+                                  ),
+                                  onPressed: tracks.isEmpty
+                                      ? null
+                                      : () {
+                                          playerController.setQueue(
+                                            tracks,
+                                            startIndex: 0,
+                                            playingFrom:
+                                                'Artist: ${artist.name}',
+                                          );
+                                          if (!isDesktopWidth) {
+                                            context.push('/player');
+                                          }
+                                        },
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: accentColor,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadius.radiusMd,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              AppSpacing.widthMd,
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  icon: const Icon(Icons.shuffle, size: 20.0),
+                                  label: Text(
+                                    'Shuffle',
+                                    style: AppTypography.labelMedium
+                                        .copyWith(color: textColor),
+                                  ),
+                                  onPressed: tracks.isEmpty
+                                      ? null
+                                      : () {
+                                          final list = List<Track>.from(tracks)
+                                            ..shuffle();
+                                          playerController.setQueue(
+                                            list,
+                                            startIndex: 0,
+                                            playingFrom:
+                                                'Artist: ${artist.name}',
+                                          );
+                                          if (!isDesktopWidth) {
+                                            context.push('/player');
+                                          }
+                                        },
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: textColor,
+                                    side: BorderSide(color: borderColor),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadius.radiusMd,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          AppSpacing.heightSm,
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.radio_rounded, size: 18.0),
+                              label: Text(
+                                'Artist Radio',
+                                style: AppTypography.labelMedium
+                                    .copyWith(color: textColor),
+                              ),
+                              onPressed: () {
+                                ref
+                                    .read(radioSessionProvider.notifier)
+                                    .startArtistRadio(artist.name);
+                                if (!isDesktopWidth) {
+                                  context.push('/queue');
+                                }
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: textColor,
+                                side: BorderSide(color: borderColor),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.radiusMd,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
 
-            // 3. Albums & Releases Shelf (if reliable metadata exists)
-            if (albums.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.marginMobile),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeader(title: 'Albums & Releases'),
-                      AppSpacing.heightMd,
-                      SizedBox(
-                        height: 165.0,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: albums.length,
-                          separatorBuilder: (_, __) => AppSpacing.widthMd,
-                          itemBuilder: (context, index) {
-                            final album = albums[index];
-                            return SizedBox(
-                              width: 120.0,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: AppRadius.radiusMd,
-                                    child: album.coverUrl.startsWith('http')
-                                        ? Image.network(
-                                            album.coverUrl,
-                                            width: 120.0,
-                                            height: 120.0,
-                                            fit: BoxFit.cover,
-                                            cacheWidth: 240,
-                                            cacheHeight: 240,
-                                            errorBuilder: (_, __, ___) =>
-                                                Container(
-                                              width: 120.0,
-                                              height: 120.0,
-                                              color: surfaceColor,
-                                              child: const Icon(Icons.album,
-                                                  size: 40),
-                                            ),
-                                          )
-                                        : Image.file(
-                                            File(album.coverUrl),
-                                            width: 120.0,
-                                            height: 120.0,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, __, ___) =>
-                                                Container(
-                                              width: 120.0,
-                                              height: 120.0,
-                                              color: surfaceColor,
-                                              child: const Icon(Icons.album,
-                                                  size: 40),
+                  // 3. Albums & Releases Shelf (if reliable metadata exists)
+                  if (albums.isNotEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.marginMobile),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionHeader(title: 'Albums & Releases'),
+                            AppSpacing.heightMd,
+                            SizedBox(
+                              height: 165.0,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                physics: const BouncingScrollPhysics(),
+                                itemCount: albums.length,
+                                separatorBuilder: (_, __) => AppSpacing.widthMd,
+                                itemBuilder: (context, index) {
+                                  final album = albums[index];
+                                  return SizedBox(
+                                    width: 120.0,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: AppRadius.radiusMd,
+                                          child: album.coverUrl
+                                                  .startsWith('http')
+                                              ? Image.network(
+                                                  album.coverUrl,
+                                                  width: 120.0,
+                                                  height: 120.0,
+                                                  fit: BoxFit.cover,
+                                                  cacheWidth: 240,
+                                                  cacheHeight: 240,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      Container(
+                                                    width: 120.0,
+                                                    height: 120.0,
+                                                    color: surfaceColor,
+                                                    child: const Icon(
+                                                        Icons.album,
+                                                        size: 40),
+                                                  ),
+                                                )
+                                              : Image.file(
+                                                  File(album.coverUrl),
+                                                  width: 120.0,
+                                                  height: 120.0,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      Container(
+                                                    width: 120.0,
+                                                    height: 120.0,
+                                                    color: surfaceColor,
+                                                    child: const Icon(
+                                                        Icons.album,
+                                                        size: 40),
+                                                  ),
+                                                ),
+                                        ),
+                                        AppSpacing.heightXs,
+                                        Text(
+                                          album.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              AppTypography.labelSmall.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                        if (album.releaseDate.isNotEmpty)
+                                          Text(
+                                            album.releaseDate.split('-').first,
+                                            style: AppTypography.labelSmall
+                                                .copyWith(
+                                              color: mutedColor,
                                             ),
                                           ),
-                                  ),
-                                  AppSpacing.heightXs,
-                                  Text(
-                                    album.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.labelSmall.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
+                                      ],
                                     ),
-                                  ),
-                                  if (album.releaseDate.isNotEmpty)
-                                    Text(
-                                      album.releaseDate.split('-').first,
-                                      style: AppTypography.labelSmall.copyWith(
-                                        color: mutedColor,
-                                      ),
-                                    ),
-                                ],
+                                  );
+                                },
                               ),
-                            );
-                          },
+                            ),
+                            AppSpacing.heightLg,
+                          ],
                         ),
                       ),
-                      AppSpacing.heightLg,
-                    ],
-                  ),
-                ),
-              ),
-            ],
-
-            // 4. Popular / Best Available Tracks Section
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.marginMobile),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SectionHeader(
-                      title: 'Popular Tracks',
-                      actionLabel: data.isLoadingMore
-                          ? 'Loading...'
-                          : (data.hasMoreTracks ? 'View All' : null),
-                      onActionTap: data.isLoadingMore ? null : _loadMoreTracks,
-                      actionColor: accentColor,
                     ),
-                    AppSpacing.heightMd,
                   ],
-                ),
-              ),
-            ),
 
-            if (tracks.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.marginMobile),
-                  child: EmptyState(
-                    title: 'No tracks found',
-                    message:
-                        'No individual tracks are currently available for this artist.',
-                    icon: Icons.music_off_outlined,
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.marginMobile),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final track = tracks[index];
-                      final isPlaying = isSameTrackId(currentTrack?.id, track.id);
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Consumer(
-                          builder: (context, ref, _) {
-                            final isTrackLoading = ref.watch(
-                              playerControllerProvider.select((s) =>
-                                  s.loadingTrackId != null &&
-                                  isSameTrackId(s.loadingTrackId, track.id)),
-                            );
-                            return SongTile(
-                              title: track.title,
-                              artist: track.artist,
-                              duration: track.duration,
-                              imageUrl: track.imageUrl,
-                              musicItem: track,
-                              isPlaying: isPlaying,
-                              isLoading: isTrackLoading,
-                              onTap: isTrackLoading
-                                  ? null
-                                  : () {
-                                      playerController.selectTrack(
-                                        track,
-                                        tracks,
-                                        playingFrom: 'Artist: ${artist.name}',
-                                      );
-                                    },
-                            );
-                          },
-                        ),
-                      );
-                    },
-                    childCount: tracks.length,
-                  ),
-                ),
-              ),
-
-            if (data.hasMoreTracks || data.isLoadingMore)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.marginMobile,
-                    vertical: AppSpacing.md,
-                  ),
-                  child: Center(
-                    child: data.isLoadingMore
-                        ? SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: accentColor,
-                            ),
-                          )
-                        : OutlinedButton.icon(
-                            icon: const Icon(Icons.expand_more, size: 18),
-                            label: const Text('Load More Songs'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: textColor,
-                              side: BorderSide(color: borderColor),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: AppRadius.radiusMd,
-                              ),
-                            ),
-                            onPressed: _loadMoreTracks,
+                  // 4. Popular / Best Available Tracks Section
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.marginMobile),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SectionHeader(
+                            title: 'Popular Tracks',
+                            actionLabel: data.isLoadingMore
+                                ? 'Loading...'
+                                : (data.hasMoreTracks ? 'View All' : null),
+                            onActionTap:
+                                data.isLoadingMore ? null : _loadMoreTracks,
+                            actionColor: accentColor,
                           ),
-                  ),
-                ),
-              )
-            else if (tracks.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                  child: Center(
-                    child: Text(
-                      'Showing all available tracks (${tracks.length})',
-                      style: AppTypography.labelSmall.copyWith(
-                        color: mutedColor,
+                          AppSpacing.heightMd,
+                        ],
                       ),
                     ),
                   ),
-                ),
-              ),
 
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 120.0),
+                  if (tracks.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(AppSpacing.marginMobile),
+                        child: EmptyState(
+                          title: 'No tracks found',
+                          message:
+                              'No individual tracks are currently available for this artist.',
+                          icon: Icons.music_off_outlined,
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.marginMobile),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final track = tracks[index];
+                            final isPlaying =
+                                isSameTrackId(currentTrack?.id, track.id);
+
+                            return Padding(
+                              padding:
+                                  const EdgeInsets.only(bottom: AppSpacing.sm),
+                              child: Consumer(
+                                builder: (context, ref, _) {
+                                  final isTrackLoading = ref.watch(
+                                    playerControllerProvider.select((s) =>
+                                        s.loadingTrackId != null &&
+                                        isSameTrackId(
+                                            s.loadingTrackId, track.id)),
+                                  );
+                                  return SongTile(
+                                    title: track.title,
+                                    artist: track.artist,
+                                    duration: track.duration,
+                                    imageUrl: track.imageUrl,
+                                    musicItem: track,
+                                    isPlaying: isPlaying,
+                                    isLoading: isTrackLoading,
+                                    onTap: isTrackLoading
+                                        ? null
+                                        : () {
+                                            playerController.selectTrack(
+                                              track,
+                                              tracks,
+                                              playingFrom:
+                                                  'Artist: ${artist.name}',
+                                            );
+                                          },
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                          childCount: tracks.length,
+                        ),
+                      ),
+                    ),
+
+                  if (data.hasMoreTracks || data.isLoadingMore)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.marginMobile,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Center(
+                          child: data.isLoadingMore
+                              ? SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: accentColor,
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  icon: const Icon(Icons.expand_more, size: 18),
+                                  label: const Text('Load More Songs'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: textColor,
+                                    side: BorderSide(color: borderColor),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadius.radiusMd,
+                                    ),
+                                  ),
+                                  onPressed: _loadMoreTracks,
+                                ),
+                        ),
+                      ),
+                    )
+                  else if (tracks.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                        child: Center(
+                          child: Text(
+                            'Showing all available tracks (${tracks.length})',
+                            style: AppTypography.labelSmall.copyWith(
+                              color: mutedColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 120.0),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
     );
   }
 

@@ -12,6 +12,8 @@ import '../../../shared/models/music_item.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
 import '../../playlists/presentation/widgets/add_to_playlist_sheet.dart';
+import '../../recommendations/presentation/widgets/radio_session_banner.dart';
+import '../../recommendations/providers/radio_providers.dart';
 
 /// Miee Playing Queue screen.
 /// Observes current playing track and upcoming queue list from [playerControllerProvider].
@@ -149,6 +151,7 @@ class QueuePage extends ConsumerWidget {
                   borderRadius: AppRadius.radiusSheetTop,
                   child: Column(
                     children: [
+                      const RadioSessionBanner(),
                       // Main Virtualized Scrollable Queue List
                       Expanded(
                         child: ReorderableListView.builder(
@@ -516,6 +519,18 @@ class QueuePage extends ConsumerWidget {
                       const BoxConstraints(minWidth: 32, minHeight: 32),
                   splashRadius: 20.0,
                   tooltip: 'Next Track',
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.radio_rounded,
+                    color: context.colors.textSecondary,
+                    size: 20.0,
+                  ),
+                  onPressed: () => ref
+                      .read(radioSessionProvider.notifier)
+                      .startSongRadio(currentTrack),
+                  splashRadius: 20.0,
+                  tooltip: 'Start Song Radio',
                 ),
                 // More Options (Add to playlist sheet)
                 IconButton(
