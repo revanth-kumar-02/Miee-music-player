@@ -291,11 +291,11 @@ class PlayerPage extends ConsumerWidget {
                       GestureDetector(
                         onTap: () => ConnectSheet.show(context),
                         child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
-                            color:
-                                context.colors.accentCobalt.withValues(alpha: 0.1),
+                            color: context.colors.accentCobalt
+                                .withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                                 color: context.colors.accentCobalt
@@ -496,25 +496,8 @@ class PlayerPage extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         InkWell(
-                          onTap: hasTrack
-                              ? () {
-                                  showModalBottomSheet<void>(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    useRootNavigator: true,
-                                    backgroundColor: Colors.transparent,
-                                    barrierColor:
-                                        Colors.black.withValues(alpha: 0.55),
-                                    builder: (ctx) => FractionallySizedBox(
-                                      heightFactor: 0.92,
-                                      child: LyricsOverlay(
-                                        track: currentTrack,
-                                        onClose: () => Navigator.of(ctx).pop(),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              : null,
+                          onTap:
+                              hasTrack ? () => context.push('/lyrics') : null,
                           borderRadius: BorderRadius.circular(20),
                           child: Container(
                             padding: EdgeInsets.symmetric(

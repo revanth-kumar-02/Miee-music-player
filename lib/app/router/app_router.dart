@@ -18,6 +18,7 @@ import '../../features/search/presentation/search_page.dart';
 import '../../features/recommendations/domain/discover_category.dart';
 import '../../features/recommendations/presentation/discover_feed_page.dart';
 import '../../features/player/presentation/player_page.dart';
+import '../../features/lyrics/presentation/immersive_lyrics_page.dart';
 import '../../features/queue/presentation/queue_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/settings/presentation/favourite_artists_page.dart';
@@ -299,6 +300,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   begin: const Offset(0.0, 1.0),
                   end: Offset.zero,
                 ).chain(CurveTween(curve: Curves.easeOutCubic)),
+              ),
+              child: child,
+            );
+          },
+        ),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/lyrics',
+        pageBuilder: (context, state) => CustomTransitionPage<void>(
+          key: state.pageKey,
+          child: const ImmersiveLyricsPage(),
+          transitionDuration: const Duration(milliseconds: 300),
+          reverseTransitionDuration: const Duration(milliseconds: 250),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(
+              opacity: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
               ),
               child: child,
             );
