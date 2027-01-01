@@ -638,7 +638,10 @@ class PlaybackSourceResolver {
       );
 
       for (final diag in diagnostics) {
-        if (!diag.accepted && diag.titleScore > 0) {
+        if (!diag.accepted &&
+            (diag.titleScore > 0 ||
+                diag.languageConfidence ==
+                    CandidateLanguageConfidence.contradiction)) {
           hadTitleMatchRejected = true;
           lastValidationRejection ??= diag.rejectionReason;
         }

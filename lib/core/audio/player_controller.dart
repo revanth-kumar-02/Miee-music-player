@@ -1308,9 +1308,13 @@ class PlayerController extends StateNotifier<PlaybackState> {
       }
 
       var queueMutated = false;
+      final previousIndex = _queueManager.currentIndex;
       if (targetIndex >= 0) {
         _queueManager.setIndex(targetIndex);
         _queueManager.replaceTrackAt(targetIndex, resolvedTrack);
+        if (targetIndex != previousIndex) {
+          queueMutated = true;
+        }
       } else {
         queueMutated = true;
         if (_queueManager.queue.isEmpty) {

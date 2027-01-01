@@ -580,8 +580,15 @@ class NextTrackPreloader {
         ResolvedYouTubeStream? resolved;
         final isPreviewUrl = track.filePath.contains('itunes.apple.com') ||
             track.filePath.contains('preview');
-        final hasDirectHttp =
-            _isHttpUrl(track.filePath) && !isPreviewUrl && attempt == 0;
+        final lowerPath = track.filePath.toLowerCase();
+        final isYouTubeWatchPage = lowerPath.contains('youtube.com/watch') ||
+            lowerPath.contains('music.youtube.com/watch') ||
+            lowerPath.contains('youtu.be/') ||
+            lowerPath.contains('youtube.com/shorts');
+        final hasDirectHttp = _isHttpUrl(track.filePath) &&
+            !isPreviewUrl &&
+            !isYouTubeWatchPage &&
+            attempt == 0;
 
         if (hasDirectHttp && _isYouTubeUrlValid(track.filePath)) {
           resolved = ResolvedYouTubeStream(
