@@ -280,5 +280,115 @@ void main() {
       expect(res.tracks, isEmpty);
       expect(res.isEmptyPool, isTrue);
     });
+
+    test(
+        'Batch 4.1 — Rejects reaction videos, compilations, mashups, slowed/fan edits, and alternate uploads of seed or duplicate songs',
+        () async {
+      final service = RadioService();
+      final seed = _track(
+        id: 'seed_beer00',
+        title: 'Beer Song',
+        artist: 'Diesel',
+        expectedLanguage: 'Tamil',
+      );
+      final pool = [
+        // Alternate uploads of the seed song itself
+        _track(
+            id: 'b1',
+            title: 'Beer Song',
+            artist: 'Echo Pulse',
+            duration: '3:27'),
+        _track(
+            id: 'b2',
+            title: 'Beer Song - Diesel',
+            artist: 'Mu6ic2.5',
+            duration: '5:42'),
+        // Mashups / fan edits
+        _track(
+            id: 'm1',
+            title: 'ALAAKAA LOOVA X SPIDERMAN',
+            artist: 'EFX EDITX',
+            duration: '3:31'),
+        _track(
+            id: 'm2',
+            title: 'ALAAKAA LOOVA × VIRAT',
+            artist: 'Dripfxz cutz',
+            duration: '1:46'),
+        _track(
+            id: 'm3',
+            title: 'Alaakaa Loova X Pistah',
+            artist: 'ParichayPictures',
+            duration: '3:19'),
+        // Slowed version
+        _track(
+            id: 's1',
+            title: 'Alaakaa Loova (Slowed - Reverb)',
+            artist: 'Cricxter',
+            duration: '3:22'),
+        // Multiple lyrical/reupload duplicates of the same song
+        _track(
+            id: 'a1',
+            title: 'Alaakaa Loova Lyrical (Tamil)',
+            artist: 'Echo Haven',
+            duration: '3:31'),
+        _track(
+            id: 'a2',
+            title: 'Alaakaa Loova Lyrical (Tamil)',
+            artist: 'Beat Wave',
+            duration: '3:30'),
+        _track(
+            id: 'a3',
+            title: 'Alaakaa Loova lyrics(TAMIL)',
+            artist: 'KING1898',
+            duration: '3:37'),
+        // 46-minute compilation video
+        _track(
+            id: 'c1',
+            title: 'Best of 2026 - Video Playlist',
+            artist: 'Saregama Tamil',
+            duration: '46:14'),
+        // Reaction video
+        _track(
+            id: 'r1',
+            title: 'Australian Couple React to Song',
+            artist: 'Shania and Eddie',
+            duration: '5:45'),
+        // Genuine distinct track
+        _track(
+            id: 'g1',
+            title: 'FA FA FA',
+            artist: 'Dhanush',
+            duration: '2:55',
+            expectedLanguage: 'Tamil'),
+      ];
+
+      final res = await service.generateSongRadio(
+        seedTrack: seed,
+        candidatePoolOverride: pool,
+        limit: 15,
+      );
+
+      final titles = res.tracks.map((t) => t.title).toList();
+      // Only ONE Alaakaa Loova upload + the genuine FA FA FA track should remain.
+      expect(titles.contains('FA FA FA'), isTrue);
+      expect(titles.where((t) => t.toLowerCase().contains('beer song')).isEmpty,
+          isTrue);
+      expect(titles.where((t) => t.toLowerCase().contains('react')).isEmpty,
+          isTrue);
+      expect(
+          titles.where((t) => t.toLowerCase().contains('best of 2026')).isEmpty,
+          isTrue);
+      expect(titles.where((t) => t.toLowerCase().contains('slowed')).isEmpty,
+          isTrue);
+      expect(
+          titles.where((t) => t.toLowerCase().contains(' x ')).isEmpty, isTrue);
+      expect(
+          titles.where((t) => t.toLowerCase().contains('alaakaa loova')).length,
+          1);
+      expect(
+          res.diagnostics.any((d) => d.contains('versionRejected=')), isTrue);
+      expect(
+          res.diagnostics.any((d) => d.contains('durationRejected=')), isTrue);
+    });
   });
 }

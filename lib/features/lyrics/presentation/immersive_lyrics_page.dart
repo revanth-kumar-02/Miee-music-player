@@ -64,8 +64,8 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
     Scrollable.ensureVisible(
       ctx,
       alignment: 0.36,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 620),
+      curve: Curves.easeInOutCubic,
     );
   }
 
@@ -512,8 +512,10 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                 ),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Retry'),
-                onPressed: () =>
-                    ref.invalidate(lyricsWithDurationProvider(lookupKey)),
+                onPressed: () {
+                  ref.read(lyricsRepositoryProvider).clearCache();
+                  ref.invalidate(lyricsWithDurationProvider(lookupKey));
+                },
               ),
             ],
           ),
@@ -534,7 +536,7 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'No lyrics available for this song yet.',
+                    'No verified lyrics available for this song.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       color: Colors.white70,
@@ -546,8 +548,10 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                     style: TextButton.styleFrom(foregroundColor: Colors.white),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Try again'),
-                    onPressed: () =>
-                        ref.invalidate(lyricsWithDurationProvider(lookupKey)),
+                    onPressed: () {
+                      ref.read(lyricsRepositoryProvider).clearCache();
+                      ref.invalidate(lyricsWithDurationProvider(lookupKey));
+                    },
                   ),
                 ],
               ),
@@ -606,8 +610,8 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                         .seek(line.time)
                     : null,
                 child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeInOutCubic,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: fontSize,
                     fontWeight: fontWeight,

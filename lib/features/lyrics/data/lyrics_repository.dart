@@ -104,7 +104,7 @@ class LrclibLyricsRepository implements LyricsRepository {
   LrclibLyricsRepository({
     Dio? dio,
     yte.YoutubeExplode? ytClient,
-    Duration negativeCacheTtl = const Duration(minutes: 10),
+    Duration negativeCacheTtl = const Duration(minutes: 3),
   })  : _dio = dio ??
             Dio(
               BaseOptions(
@@ -253,7 +253,7 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
   }
 
-  static const String _persistentCachePrefKey = 'lyrics_cache_v1';
+  static const String _persistentCachePrefKey = 'lyrics_cache_v2';
   static const int _maxPersistentCacheEntries = 25;
 
   LyricsData? _readPersistentCache(String key) {
@@ -402,12 +402,22 @@ class LrclibLyricsRepository implements LyricsRepository {
               final synced = data['syncedLyrics'] as String?;
               final plain = data['plainLyrics'] as String?;
               final sampleText = synced ?? plain ?? '';
+              final hasStrongArtistMatch = matchResult.artistScore >= 0.85;
+              final detectedScript = sampleText.isNotEmpty
+                  ? LyricsValidator.detectCandidateScriptLanguage(sampleText)
+                  : 'empty';
               if (expectedLangCode != null &&
                   sampleText.isNotEmpty &&
-                  !_isScriptCompatible(sampleText, expectedLangCode)) {
+                  !LyricsValidator.isLyricLanguageCompatible(
+                    text: sampleText,
+                    expectedLangCode: expectedLangCode,
+                    hasStrongArtistMatch: hasStrongArtistMatch,
+                  )) {
                 debugPrint(
-                    '[Lyrics] LRCLIB exact get candidate rejected: script incompatible with $expectedLangCode');
+                    '[LyricsDiag] REJECT get query="${candidate.trackName}" artist="${candidate.artistName}" cand="$itemTrackName" candArtist="$itemArtistName" durDiff=${matchResult.durationDiff?.inSeconds}s expected=$expectedLangCode detected=$detectedScript score=${matchResult.confidence.toStringAsFixed(2)} reason=language_incompatible');
               } else {
+                debugPrint(
+                    '[LyricsDiag] ACCEPT get query="${candidate.trackName}" cand="$itemTrackName" candArtist="$itemArtistName" durDiff=${matchResult.durationDiff?.inSeconds}s expected=${expectedLangCode ?? 'unknown'} detected=$detectedScript score=${matchResult.confidence.toStringAsFixed(2)}');
                 // Preserve valid LRC timestamps even when durationDiff > 15s;
                 // attach mismatch metadata so the UI can warn & offer manual offset.
                 if (synced != null && synced.trim().isNotEmpty) {
@@ -531,17 +541,25 @@ class LrclibLyricsRepository implements LyricsRepository {
             if (!hasSynced && !hasPlain && !isInst) continue;
 
             final sampleText = synced ?? plain ?? '';
+            final hasStrongArtistMatch = matchResult.artistScore >= 0.85;
+            final detectedScript = sampleText.isNotEmpty
+                ? LyricsValidator.detectCandidateScriptLanguage(sampleText)
+                : 'empty';
             if (expectedLangCode != null &&
                 sampleText.isNotEmpty &&
-                !_isScriptCompatible(sampleText, expectedLangCode)) {
+                !LyricsValidator.isLyricLanguageCompatible(
+                  text: sampleText,
+                  expectedLangCode: expectedLangCode,
+                  hasStrongArtistMatch: hasStrongArtistMatch,
+                )) {
               debugPrint(
-                  '[Lyrics] LRCLIB search candidate rejected: script incompatible with $expectedLangCode');
+                  '[LyricsDiag] REJECT search query="${candidate.trackName}" artist="${candidate.artistName}" cand="$itemTrackName" candArtist="$itemArtistName" durDiff=${matchResult.durationDiff?.inSeconds}s expected=$expectedLangCode detected=$detectedScript score=${matchResult.confidence.toStringAsFixed(2)} reason=language_incompatible');
               continue;
             }
 
             // Deterministic rank score: identity + composite + synced preference + album bonus.
-            var rankScore =
-                (0.55 * matchResult.identityConfidence) + (0.45 * matchResult.confidence);
+            var rankScore = (0.55 * matchResult.identityConfidence) +
+                (0.45 * matchResult.confidence);
             if (hasSynced) {
               rankScore += 0.12;
             }

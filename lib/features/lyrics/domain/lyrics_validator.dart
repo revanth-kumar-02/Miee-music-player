@@ -112,6 +112,176 @@ class LyricsValidator {
     'edit',
   ];
 
+  /// Known record labels / film distributors / music channels that are NOT
+  /// performing artists and must not be counted as artist identity matches.
+  static const _knownRecordLabels = <String>{
+    'think music india',
+    'think music',
+    'sony music south',
+    'sony music india',
+    'sony music entertainment',
+    'sony music',
+    'saregama tamil',
+    'saregama telugu',
+    'saregama hindi',
+    'saregama south',
+    'saregama',
+    't-series',
+    't series',
+    't-series tamil',
+    't-series telugu',
+    'lahari music',
+    'lahari',
+    'aditya music',
+    'junglee music',
+    'muzik247',
+    'muzik 247',
+    'zee music company',
+    'zee music south',
+    'zee music',
+    'sun tv',
+    'divo music',
+    'divo',
+    'tips official',
+    'tips music',
+    'yrf music',
+    'yrf',
+    'speed records',
+    'mango music',
+    'silly monks',
+    'trendmusic',
+    'trend music',
+    'anand audio',
+    'dharma productions',
+    'eros now',
+    'eros music',
+    'geetha arts',
+    'vyjayanthi movies',
+    'red giant movies',
+    'hombale films',
+    'lyca productions',
+  };
+
+  /// High-frequency English function/prose words used to detect natural
+  /// English lyrics vs Romanized/transliterated Indic lyrics.
+  static const _commonEnglishStopWords = <String>{
+    'the',
+    'and',
+    'for',
+    'are',
+    'but',
+    'not',
+    'you',
+    'your',
+    'all',
+    'can',
+    'had',
+    'her',
+    'was',
+    'one',
+    'our',
+    'out',
+    'day',
+    'get',
+    'has',
+    'him',
+    'his',
+    'how',
+    'its',
+    'may',
+    'new',
+    'now',
+    'old',
+    'see',
+    'two',
+    'way',
+    'who',
+    'did',
+    'let',
+    'put',
+    'say',
+    'she',
+    'too',
+    'use',
+    'with',
+    'that',
+    'this',
+    'from',
+    'have',
+    'been',
+    'what',
+    'when',
+    'where',
+    'were',
+    'will',
+    'would',
+    'could',
+    'should',
+    'into',
+    'over',
+    'under',
+    'again',
+    'always',
+    'never',
+    'every',
+    'about',
+    'there',
+    'their',
+    'here',
+    'mine',
+    'love',
+    'time',
+    'know',
+    'like',
+    'just',
+    'make',
+    'want',
+    'need',
+    'feel',
+    'heart',
+    'back',
+    'down',
+    'more',
+    'some',
+    'than',
+    'them',
+    'then',
+    'they',
+    'only',
+    'even',
+    'much',
+    'most',
+    'very',
+    'also',
+    'after',
+    'before',
+    'while',
+    'through',
+    'because',
+    'without',
+    'find',
+    'start',
+    'show',
+    'give',
+    'take',
+    'took',
+    'went',
+    'come',
+    'came',
+    'said',
+    'made',
+    'wish',
+    'still',
+    'away',
+    'home',
+    'life',
+    'eyes',
+    'mind',
+    'soul',
+    'night',
+    'world',
+  };
+
   /// Comprehensive multi-factor candidate evaluation.
   ///
   /// Evaluates:
@@ -151,8 +321,9 @@ class LyricsValidator {
     if (candidateIsInstrumental != queryIsInstrumental) {
       final qLower = rawQueryTitle.toLowerCase();
       final cLower = rawCandTitle.toLowerCase();
-      final qMarkedInst =
-          qLower.contains('instrumental') || qLower.contains('bgm') || queryIsInstrumental;
+      final qMarkedInst = qLower.contains('instrumental') ||
+          qLower.contains('bgm') ||
+          queryIsInstrumental;
       final cMarkedInst =
           cLower.contains('instrumental') || candidateIsInstrumental;
       if (qMarkedInst != cMarkedInst) {
@@ -234,9 +405,13 @@ class LyricsValidator {
     // ── Hard Veto 3: Language Tag Alignment ───────────────────────────────────
     // e.g. "Veezha Veera [Tamil]" vs "Veezha Veera [Hindi]"
     final queryLang = LyricsTitleNormalizer.extractLanguageTag(rawQueryTitle) ??
-        (queryAlbum != null ? LyricsTitleNormalizer.extractLanguageTag(queryAlbum) : null);
+        (queryAlbum != null
+            ? LyricsTitleNormalizer.extractLanguageTag(queryAlbum)
+            : null);
     final candLang = LyricsTitleNormalizer.extractLanguageTag(rawCandTitle) ??
-        (candidateAlbum != null ? LyricsTitleNormalizer.extractLanguageTag(candidateAlbum) : null);
+        (candidateAlbum != null
+            ? LyricsTitleNormalizer.extractLanguageTag(candidateAlbum)
+            : null);
     double languageScore = 1.0;
 
     if (queryLang != null && candLang != null) {
@@ -244,7 +419,8 @@ class LyricsValidator {
         return LyricsMatchResult(
           isValid: false,
           confidence: 0.0,
-          reason: 'Conflicting language tags: query is "$queryLang", candidate is "$candLang"',
+          reason:
+              'Conflicting language tags: query is "$queryLang", candidate is "$candLang"',
           languageScore: 0.0,
         );
       }
@@ -298,15 +474,16 @@ class LyricsValidator {
       languageScore = 0.85;
     }
 
-    // ── Hard Veto 4 & Scoring: Artist Compatibility ───────────────────────────
-    final artistScore = _computeArtistScore(queryArtistName, candidateArtistName);
-    if (artistScore <= 0.0 && queryArtistName.trim().isNotEmpty && candidateArtistName.trim().isNotEmpty) {
-      issues.add(LyricsValidationIssue.artistMismatch);
+    // ── Scoring: Title Compatibility (evaluated before artist veto) ───────────
+    final titleScore = _computeTitleScore(rawQueryTitle, rawCandTitle);
+    if (titleScore < 0.50) {
+      issues.add(LyricsValidationIssue.titleMismatch);
       return LyricsMatchResult(
         isValid: false,
         confidence: 0.0,
-        reason: 'Conflicting artist: candidate "$candidateArtistName" does not match query "$queryArtistName"',
-        artistScore: 0.0,
+        reason:
+            'Title mismatch: similarity ${(titleScore * 100).toStringAsFixed(1)}% is below 50%',
+        titleScore: titleScore,
         durationDiff: durationDiff,
         durationTier: durationTier,
         issues: issues,
@@ -314,15 +491,35 @@ class LyricsValidator {
       );
     }
 
-    // ── Scoring: Title Compatibility ──────────────────────────────────────────
-    final titleScore = _computeTitleScore(rawQueryTitle, rawCandTitle);
-    if (titleScore < 0.50) {
-      issues.add(LyricsValidationIssue.titleMismatch);
+    // ── Hard Veto 4 & Scoring: Artist Compatibility ───────────────────────────
+    // Do not bypass conflicting artists based on title length alone (prevents
+    // an unrelated English song sharing a distinctive title like "Aeroplane"
+    // from matching a Tamil film track). Allow a narrow override ONLY when
+    // both query and candidate share a matching album/film name, exact/near-exact
+    // title (>=0.95), and tight duration (<=5s).
+    var artistScore = _computeArtistScore(queryArtistName, candidateArtistName);
+    final strippedQueryArtists = stripRecordLabels(queryArtistName);
+    final strippedCandidateArtists = stripRecordLabels(candidateArtistName);
+    final hasMatchingAlbum = _albumsAlign(queryAlbum, candidateAlbum);
+    final hasTightDurationMatch = durationTier == DurationMatchTier.exact ||
+        durationTier == DurationMatchTier.close;
+    final allowSoundtrackArtistMismatch = artistScore <= 0.0 &&
+        hasMatchingAlbum &&
+        titleScore >= 0.95 &&
+        hasTightDurationMatch;
+
+    if (allowSoundtrackArtistMismatch) {
+      artistScore = 0.78;
+    } else if (artistScore <= 0.0 &&
+        strippedQueryArtists.isNotEmpty &&
+        strippedCandidateArtists.isNotEmpty) {
+      issues.add(LyricsValidationIssue.artistMismatch);
       return LyricsMatchResult(
         isValid: false,
         confidence: 0.0,
-        reason: 'Title mismatch: similarity ${(titleScore * 100).toStringAsFixed(1)}% is below 50%',
-        titleScore: titleScore,
+        reason:
+            'Conflicting artist: candidate "$candidateArtistName" does not match query "$queryArtistName"',
+        artistScore: 0.0,
         durationDiff: durationDiff,
         durationTier: durationTier,
         issues: issues,
@@ -387,13 +584,16 @@ class LyricsValidator {
     final base = LyricsTitleNormalizer.extractVersionModifier(rawTitle);
     if (base != null && base.isNotEmpty) return base;
     final lower = rawTitle.toLowerCase();
-    if (RegExp(r'\bfemale\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+    if (RegExp(r'\bfemale\b(?:\s*(?:version|ver|vocal|edition))?')
+        .hasMatch(lower)) {
       return 'female';
     }
-    if (RegExp(r'\bmale\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+    if (RegExp(r'\bmale\b(?:\s*(?:version|ver|vocal|edition))?')
+        .hasMatch(lower)) {
       return 'male';
     }
-    if (RegExp(r'\bduet\b(?:\s*(?:version|ver|vocal|edition))?').hasMatch(lower)) {
+    if (RegExp(r'\bduet\b(?:\s*(?:version|ver|vocal|edition))?')
+        .hasMatch(lower)) {
       return 'duet';
     }
     return null;
@@ -418,29 +618,197 @@ class LyricsValidator {
     return result.isValid;
   }
 
+  /// Splits an artist string and strips known record labels / distributors so
+  /// label names (e.g. "Think Music India") are never treated as performers.
+  static List<String> stripRecordLabels(String artistField) {
+    if (artistField.trim().isEmpty) return const [];
+    final rawParts = LyricsTitleNormalizer.splitArtists(artistField);
+    final result = <String>[];
+    for (final raw in rawParts) {
+      final clean = raw.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (clean.isEmpty) continue;
+      if (_knownRecordLabels.contains(clean)) continue;
+      // Handle "and" joined names when splitArtists didn't split on " and ".
+      if (clean.contains(' and ')) {
+        final subParts = clean
+            .split(RegExp(r'\s+and\s+'))
+            .map((p) => p.trim())
+            .where((p) => p.isNotEmpty && !_knownRecordLabels.contains(p));
+        result.addAll(subParts);
+        continue;
+      }
+      result.add(clean);
+    }
+    return result;
+  }
+
+  /// Checks whether two album/film strings meaningfully refer to the same release.
+  static bool _albumsAlign(String? queryAlbum, String? candidateAlbum) {
+    if (queryAlbum == null || candidateAlbum == null) return false;
+    final q = _stripNonVersionNoise(_cleanTitle(queryAlbum));
+    final c = _stripNonVersionNoise(_cleanTitle(candidateAlbum));
+    if (q.length < 3 || c.length < 3) return false;
+    if (q == c) return true;
+    if (q.contains(c) || c.contains(q)) {
+      final shorter = min(q.length, c.length);
+      return shorter >= 4;
+    }
+    return _fuzzySimilarity(q, c) >= 0.85;
+  }
+
+  /// Strips LRC timestamp markers (e.g. `[01:23.45]`) and metadata tags.
+  static String _stripLrcTags(String text) {
+    return text.replaceAll(RegExp(r'\[[^\]]*\]'), ' ').trim();
+  }
+
+  /// Detects the dominant script/language of candidate lyric text without
+  /// fabricating metadata. Returns `'ta'`, `'te'`, `'hi'`, `'ml'`, `'kn'`,
+  /// `'bn'`, `'pa'`, `'en'` (only when natural English prose is detected),
+  /// `'latin'`, or `'unknown'`.
+  static String detectCandidateScriptLanguage(String text) {
+    final cleaned = _stripLrcTags(text);
+    if (cleaned.isEmpty) return 'unknown';
+
+    final counts = <String, int>{
+      'ta': RegExp(r'[\u0B80-\u0BFF]').allMatches(cleaned).length,
+      'te': RegExp(r'[\u0C00-\u0C7F]').allMatches(cleaned).length,
+      'kn': RegExp(r'[\u0C80-\u0CFF]').allMatches(cleaned).length,
+      'hi': RegExp(r'[\u0900-\u097F]').allMatches(cleaned).length,
+      'ml': RegExp(r'[\u0D00-\u0D7F]').allMatches(cleaned).length,
+      'bn': RegExp(r'[\u0980-\u09FF]').allMatches(cleaned).length,
+      'pa': RegExp(r'[\u0A00-\u0A7F]').allMatches(cleaned).length,
+    };
+    final latinCount = RegExp(r'[A-Za-z]').allMatches(cleaned).length;
+    final totalIndic = counts.values.fold<int>(0, (sum, v) => sum + v);
+    final totalLetters = totalIndic + latinCount;
+    if (totalLetters == 0) return 'unknown';
+
+    if (totalIndic > 0) {
+      String topLang = 'unknown';
+      int topCount = 0;
+      counts.forEach((lang, count) {
+        if (count > topCount) {
+          topCount = count;
+          topLang = lang;
+        }
+      });
+      if (topCount / totalLetters >= 0.10) {
+        return topLang;
+      }
+    }
+
+    if (latinCount > 0) {
+      return looksLikeNaturalEnglishProse(cleaned) ? 'en' : 'latin';
+    }
+    return 'unknown';
+  }
+
+  /// Heuristic detector for natural English prose lyrics so unrelated English
+  /// songs are not mistakenly accepted for Indic/regional tracks when artist
+  /// identity is not strongly verified.
+  static bool looksLikeNaturalEnglishProse(String text) {
+    final cleaned = _stripLrcTags(text);
+    if (cleaned.isEmpty) return false;
+
+    final indicCount = RegExp(r'[\u0900-\u0DFF]').allMatches(cleaned).length;
+    final latinCount = RegExp(r'[A-Za-z]').allMatches(cleaned).length;
+    if (latinCount == 0) return false;
+    if (indicCount > 0 && indicCount / (indicCount + latinCount) >= 0.10) {
+      return false;
+    }
+
+    final words = RegExp(r"[A-Za-z]+")
+        .allMatches(cleaned.toLowerCase())
+        .map((m) => m.group(0)!)
+        .toList();
+    if (words.length < 12) return false;
+
+    int stopHits = 0;
+    final distinctStopHits = <String>{};
+    for (final w in words) {
+      if (_commonEnglishStopWords.contains(w)) {
+        stopHits++;
+        distinctStopHits.add(w);
+      }
+    }
+    final ratio = stopHits / words.length;
+    return ratio >= 0.22 || distinctStopHits.length >= 6;
+  }
+
+  /// Validates whether candidate lyric text is language-compatible with the
+  /// expected recording language. Preserves Tamil/Indic-English mixed lyrics
+  /// and transliterated lyrics when backed by a strong artist match.
+  static bool isLyricLanguageCompatible({
+    required String text,
+    required String expectedLangCode,
+    bool hasStrongArtistMatch = false,
+  }) {
+    final cleaned = _stripLrcTags(text);
+    if (cleaned.isEmpty) return true;
+
+    final lang = expectedLangCode.toLowerCase();
+    final counts = <String, int>{
+      'ta': RegExp(r'[\u0B80-\u0BFF]').allMatches(cleaned).length,
+      'te': RegExp(r'[\u0C00-\u0C7F]').allMatches(cleaned).length,
+      'kn': RegExp(r'[\u0C80-\u0CFF]').allMatches(cleaned).length,
+      'hi': RegExp(r'[\u0900-\u097F]').allMatches(cleaned).length,
+      'ml': RegExp(r'[\u0D00-\u0D7F]').allMatches(cleaned).length,
+      'bn': RegExp(r'[\u0980-\u09FF]').allMatches(cleaned).length,
+      'pa': RegExp(r'[\u0A00-\u0A7F]').allMatches(cleaned).length,
+    };
+    final latinCount = RegExp(r'[A-Za-z]').allMatches(cleaned).length;
+    final totalIndic = counts.values.fold<int>(0, (sum, v) => sum + v);
+    final totalLetters = totalIndic + latinCount;
+    if (totalLetters == 0) return true;
+
+    if (counts.containsKey(lang)) {
+      final expectedCount = counts[lang]!;
+      // Reject if a conflicting Indic script dominates the lyrics.
+      for (final entry in counts.entries) {
+        if (entry.key == lang) continue;
+        if (entry.value > expectedCount && entry.value / totalLetters >= 0.15) {
+          return false;
+        }
+      }
+
+      // Expected script is meaningfully present (allows mixed Indic + English).
+      if (expectedCount / totalLetters >= 0.10) {
+        return true;
+      }
+
+      // Candidate is overwhelmingly Latin/English script.
+      if (latinCount / totalLetters >= 0.90) {
+        if (hasStrongArtistMatch) return true;
+        if (looksLikeNaturalEnglishProse(cleaned)) return false;
+      }
+      return true;
+    }
+
+    if (lang == 'en') {
+      if (totalIndic / totalLetters >= 0.30) {
+        if (hasStrongArtistMatch && latinCount / totalLetters >= 0.20) {
+          return true;
+        }
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   /// Computes artist alignment score between 0.0 and 1.0.
   /// Hard 0.0 indicates completely disjoint, conflicting artists.
-  static double _computeArtistScore(String queryArtist, String candidateArtist) {
-    final cleanQ = queryArtist.trim().toLowerCase();
-    final cleanC = candidateArtist.trim().toLowerCase();
+  static double _computeArtistScore(
+      String queryArtist, String candidateArtist) {
+    final qArtists = stripRecordLabels(queryArtist);
+    final cArtists = stripRecordLabels(candidateArtist);
 
-    if (cleanQ.isEmpty || cleanC.isEmpty) {
-      // Unspecified artist: neutral baseline
+    if (qArtists.isEmpty || cArtists.isEmpty) {
+      // Unspecified artist (or record-label-only credit): neutral baseline
       return 0.65;
     }
 
-    if (cleanQ == cleanC) return 1.0;
-
-    final qArtists = LyricsTitleNormalizer.splitArtists(queryArtist)
-        .map((a) => a.toLowerCase().trim())
-        .where((a) => a.isNotEmpty)
-        .toList();
-    final cArtists = LyricsTitleNormalizer.splitArtists(candidateArtist)
-        .map((a) => a.toLowerCase().trim())
-        .where((a) => a.isNotEmpty)
-        .toList();
-
-    if (qArtists.isEmpty || cArtists.isEmpty) return 0.65;
+    if (qArtists.join(', ') == cArtists.join(', ')) return 1.0;
 
     // Check exact primary artist match
     final primaryQ = qArtists.first;
@@ -456,8 +824,14 @@ class LyricsValidator {
     }
 
     // Token intersection on artist names
-    final qTokens = qArtists.expand((a) => a.split(RegExp(r'\s+'))).where((t) => t.length > 2).toSet();
-    final cTokens = cArtists.expand((a) => a.split(RegExp(r'\s+'))).where((t) => t.length > 2).toSet();
+    final qTokens = qArtists
+        .expand((a) => a.split(RegExp(r'\s+')))
+        .where((t) => t.length > 2)
+        .toSet();
+    final cTokens = cArtists
+        .expand((a) => a.split(RegExp(r'\s+')))
+        .where((t) => t.length > 2)
+        .toSet();
 
     if (qTokens.isNotEmpty && cTokens.isNotEmpty) {
       final intersection = qTokens.intersection(cTokens);
@@ -489,14 +863,17 @@ class LyricsValidator {
     final coreQ = _stripNonVersionNoise(normQuery);
     final coreC = _stripNonVersionNoise(normCand);
     if (coreQ == coreC) return 0.95;
-    if (coreQ.isNotEmpty && (coreQ == normCand || normQuery == coreC)) return 0.92;
+    if (coreQ.isNotEmpty && (coreQ == normCand || normQuery == coreC))
+      return 0.92;
 
     // Indic transliteration / phonetic matching
     final hasIndicQ = IndicTransliterator.hasIndicScript(normQuery);
     final hasIndicC = IndicTransliterator.hasIndicScript(normCand);
     if (hasIndicQ || hasIndicC) {
-      final latinQ = hasIndicQ ? IndicTransliterator.transliterate(normQuery) : normQuery;
-      final latinC = hasIndicC ? IndicTransliterator.transliterate(normCand) : normCand;
+      final latinQ =
+          hasIndicQ ? IndicTransliterator.transliterate(normQuery) : normQuery;
+      final latinC =
+          hasIndicC ? IndicTransliterator.transliterate(normCand) : normCand;
 
       final stemQ = IndicTransliterator.phoneticStem(latinQ);
       final stemC = IndicTransliterator.phoneticStem(latinC);
@@ -505,8 +882,10 @@ class LyricsValidator {
       final stemFuzzy = _fuzzySimilarity(stemQ, stemC);
       if (stemFuzzy >= 0.75) return 0.85;
 
-      final coreStemQ = IndicTransliterator.phoneticStem(_stripNonVersionNoise(latinQ));
-      final coreStemC = IndicTransliterator.phoneticStem(_stripNonVersionNoise(latinC));
+      final coreStemQ =
+          IndicTransliterator.phoneticStem(_stripNonVersionNoise(latinQ));
+      final coreStemC =
+          IndicTransliterator.phoneticStem(_stripNonVersionNoise(latinC));
       if (coreStemQ == coreStemC) return 0.88;
       if (_fuzzySimilarity(coreStemQ, coreStemC) >= 0.75) return 0.82;
     }
@@ -525,7 +904,8 @@ class LyricsValidator {
     if (qTokens.length == 1) {
       if (cTokens.length == 1 && jaccard == 1.0) return 1.0;
       final coreTokens = coreC.split(' ').where((w) => w.length > 1).toSet();
-      if (coreTokens.length == 1 && coreTokens.contains(qTokens.first)) return 0.90;
+      if (coreTokens.length == 1 && coreTokens.contains(qTokens.first))
+        return 0.90;
       return 0.0;
     }
 
@@ -552,7 +932,8 @@ class LyricsValidator {
       str = str.replaceAll(RegExp('\\b$noise\\b', caseSensitive: false), ' ');
     }
     // Strip "from <movie>"
-    str = str.replaceAll(RegExp(r'\bfrom\s+[a-z0-9\s]+', caseSensitive: false), ' ');
+    str = str.replaceAll(
+        RegExp(r'\bfrom\s+[a-z0-9\s]+', caseSensitive: false), ' ');
     str = LyricsTitleNormalizer.normalizeWhitespace(str);
     return str;
   }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/features/lyrics/data/lyrics_repository.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_model.dart';
+import 'package:Miee/features/lyrics/domain/lyrics_validator.dart';
 import 'package:Miee/features/lyrics/providers/lyrics_providers.dart';
 import 'package:Miee/shared/models/music_item.dart';
 import 'package:Miee/shared/models/track.dart';
@@ -126,6 +127,64 @@ void main() {
       const k2 = LyricsLookupKey(track: track, actualDurationSeconds: 180);
       expect(k1, equals(k2));
       expect(k1.hashCode, equals(k2.hashCode));
+    });
+
+    test(
+        'Batch 7.1 — Accepts distinctive exact-title soundtrack when actor is credited instead of composer (tight duration)',
+        () {
+      final vazhithunaiye = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Vazhithunaiye',
+        candidateTrackName: 'Vazhithunaiye',
+        queryArtistName: 'Pradeep Ranganathan',
+        candidateArtistName: 'Leon James, Sid Sriram',
+        queryDuration: const Duration(minutes: 3, seconds: 43),
+        candidateDuration: const Duration(minutes: 3, seconds: 41),
+      );
+      expect(vazhithunaiye.isValid, isTrue);
+
+      final alaakaa = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Alaakaa Loova (Tamil)',
+        candidateTrackName: 'Alaakaa Loova',
+        queryArtistName: 'Dhanush',
+        candidateArtistName: 'G. V. Prakash Kumar',
+        queryDuration: const Duration(minutes: 4, seconds: 12),
+        candidateDuration: const Duration(minutes: 4, seconds: 10),
+      );
+      expect(alaakaa.isValid, isTrue);
+    });
+
+    test(
+        'Batch 7.1 — Still rejects generic/short titles, large duration mismatch, and language conflict with mismatched artist',
+        () {
+      final generic = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Hello',
+        candidateTrackName: 'Hello',
+        queryArtistName: 'Adele',
+        candidateArtistName: 'Lionel Richie',
+        queryDuration: const Duration(minutes: 4, seconds: 55),
+        candidateDuration: const Duration(minutes: 4, seconds: 55),
+      );
+      expect(generic.isValid, isFalse);
+
+      final largeDurMismatch = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Vazhithunaiye',
+        candidateTrackName: 'Vazhithunaiye',
+        queryArtistName: 'Pradeep Ranganathan',
+        candidateArtistName: 'Someone Else',
+        queryDuration: const Duration(minutes: 3, seconds: 43),
+        candidateDuration: const Duration(minutes: 2, seconds: 10),
+      );
+      expect(largeDurMismatch.isValid, isFalse);
+
+      final langConflict = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Alaakaa Loova (Tamil)',
+        candidateTrackName: 'Alaakaa Loova (Telugu)',
+        queryArtistName: 'Dhanush',
+        candidateArtistName: 'G. V. Prakash Kumar',
+        queryDuration: const Duration(minutes: 4, seconds: 12),
+        candidateDuration: const Duration(minutes: 4, seconds: 12),
+      );
+      expect(langConflict.isValid, isFalse);
     });
   });
 }

@@ -19,10 +19,31 @@ class RadioService {
   final YouTubeRepository _youtubeRepo;
   final ArtistRepository _artistRepo;
 
-  /// Cross-round memory of recommended recording keys to prevent repetition
-  /// across consecutive radio queue expansions.
+  /// Cross-round memory of recommended and rejected recording keys to prevent
+  /// repetition and repeated junk across consecutive radio queue expansions.
   final Set<String> _recentRadioKeys = {};
-  static const int _maxRecentMemory = 200;
+  final Set<String> _recentBaseTitleKeys = {};
+  final Set<String> _rejectedRadioIds = {};
+  static const int _maxRecentMemory = 240;
+
+  static const int _minTrackDurationSeconds = 60;
+  static const int _maxTrackDurationSeconds =
+      540; // 9 minutes max for individual radio tracks
+
+  static final RegExp _bannedTitlePatterns = RegExp(
+    r'(\breact(?:s|ing|ion|ions)?\b|\binterview\b|\bpodcast\b|\breview\b|\bexplained\b|\bexplanation\b|\bcommentary\b|\bgameplay\b|\bmeme(?:s)?\b|\bcomedy\b|\bcompilation\b|\bjukebox\b|\bvideo\s+playlist\b|\bfull\s+album\b|\bnon[\s-]?stop\b|\bbest\s+of\s+\d{4}\b|\bmashup\b|\bslowed\b|\breverb\b|\bnightcore\b|\bsped\s*up\b|\bspeed\s*up\b|\bbass\s*boosted\b|\b8d\s+audio\b|\bkaraoke\b|\binstrumental\b|\bfan\s*edit\b|\bstatus\s+video\b|\bwhatsapp\s+status\b|\bshorts\b|\breels?\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _mashupSeparatorPattern = RegExp(
+    r'\s+(?:x|×|vs\.?)\s+',
+    caseSensitive: false,
+  );
+
+  static final RegExp _bannedChannelPatterns = RegExp(
+    r'(\beditz?\b|\bcutz?\b|\befx\b|\bvfx\b|\breact(?:s|ion)?\b|\bpodcast\b|\bclips?\b|\bmemes?\b|\breviews?\b|\bstatus\b|\bshorts\b)',
+    caseSensitive: false,
+  );
 
   RadioService({
     YouTubeRepository? youtubeRepo,
@@ -33,6 +54,56 @@ class RadioService {
   @visibleForTesting
   void clearRecentMemory() {
     _recentRadioKeys.clear();
+    _recentBaseTitleKeys.clear();
+    _rejectedRadioIds.clear();
+  }
+
+  /// Extracts a normalized base song title key independent of uploader channel,
+  /// stripping bracketed tags (`(Tamil)`, `(Lyrical)`, `(Slowed)`), separators
+  /// (`|`, `-`), and promotional suffixes so alternate uploads of the same
+  /// song collapse to one canonical key.
+  @visibleForTesting
+  static String extractBaseRadioTitleKey(String rawTitle) {
+    var title = rawTitle.toLowerCase();
+    // Drop everything after pipe or dash metadata separators if primary title precedes it.
+    if (title.contains('|')) {
+      title = title.split('|').first;
+    }
+    if (title.contains(' - ')) {
+      title = title.split(' - ').first;
+    }
+    // Remove bracketed descriptors: (Tamil), (Lyrical), (Official Audio), (Slowed + Reverb), etc.
+    title = title.replaceAll(RegExp(r'[\(\[\{][^\)\]\}]*[\)\]\}]'), ' ');
+    // Remove common trailing upload descriptors (do not strip language words
+    // inside the main title body — bracketed `(Tamil)`/`[Telugu]` are already removed above).
+    title = title.replaceAll(
+      RegExp(
+        r'\b(official|music|audio|video|lyrical|lyrics|lyric|full|song|songs|hd|4k|uhd|hq|version|ver|slowed|reverb|sped\s*up|speed\s*up|nightcore|lofi|remix|cover|karaoke|instrumental|edit)\b',
+        caseSensitive: false,
+      ),
+      ' ',
+    );
+    // Keep letters (including Unicode/Indic scripts) and digits only.
+    title =
+        title.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+    return title.replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  static int _parseDurationSeconds(String duration) {
+    final trimmed = duration.trim();
+    if (trimmed.isEmpty) return 0;
+    final parts = trimmed.split(':');
+    if (parts.length == 2) {
+      final m = int.tryParse(parts[0]) ?? 0;
+      final s = int.tryParse(parts[1]) ?? 0;
+      return m * 60 + s;
+    } else if (parts.length == 3) {
+      final h = int.tryParse(parts[0]) ?? 0;
+      final m = int.tryParse(parts[1]) ?? 0;
+      final s = int.tryParse(parts[2]) ?? 0;
+      return h * 3600 + m * 60 + s;
+    }
+    return 0;
   }
 
   /// Generates a ranked, diverse Song Radio batch seeded from [seedTrack].
@@ -264,6 +335,7 @@ class RadioService {
 
     final seenIds = <String>{
       ...extraExcludedIds,
+      ..._rejectedRadioIds,
       ...signals.failedVideoIds.map((id) => id.replaceFirst('youtube_', '')),
     };
     final seenRecKeys = <String>{
@@ -271,28 +343,80 @@ class RadioService {
       ...signals.alreadyQueuedOrPlayedKeys,
       ..._recentRadioKeys,
     };
+    final seedBaseTitle =
+        seed.track != null ? extractBaseRadioTitleKey(seed.track!.title) : '';
+    final seenBaseTitles = <String>{
+      ..._recentBaseTitleKeys,
+      if (seedBaseTitle.isNotEmpty) seedBaseTitle,
+    };
 
     final scored = <_ScoredRadioItem>[];
+    int nonMusicRejected = 0;
+    int versionRejected = 0;
+    int durationRejected = 0;
+    int duplicateRejected = 0;
 
     for (final item in pool) {
-      // 1. Exclude non-music uploads safely.
-      if (item is YouTubeVideo &&
-          !MusicResultClassifier.isValidMusicTrack(item)) {
+      final allIds = RecommendationService.extractAllTrackIds(item);
+      if (allIds.any(seenIds.contains)) {
+        duplicateRejected++;
         continue;
       }
 
-      // 2. Cross-provider ID & failed-source exclusion.
-      final allIds = RecommendationService.extractAllTrackIds(item);
-      if (allIds.any(seenIds.contains)) continue;
+      // 1. Strict duration guard (reject teasers <60s and compilations >9m).
+      final durSec = _parseDurationSeconds(item.duration);
+      if (durSec > 0 &&
+          (durSec < _minTrackDurationSeconds ||
+              durSec > _maxTrackDurationSeconds)) {
+        durationRejected++;
+        _rejectedRadioIds.addAll(allIds);
+        continue;
+      }
 
-      // 3. Cross-provider recording deduplication & recent-memory exclusion.
+      // 2. Strict non-music / fan-edit / mashup / slowed / lyrical-spam filtering.
+      final titleLower = item.title.toLowerCase();
+      final channelLower = item.artist.toLowerCase();
+      final seedTitleLower = seed.track?.title.toLowerCase() ?? '';
+      final isSeedExplicitVariant = seedTitleLower.isNotEmpty &&
+          _bannedTitlePatterns.hasMatch(seedTitleLower);
+
+      if (!isSeedExplicitVariant &&
+          (_bannedTitlePatterns.hasMatch(titleLower) ||
+              _mashupSeparatorPattern.hasMatch(item.title) ||
+              _bannedChannelPatterns.hasMatch(channelLower))) {
+        versionRejected++;
+        _rejectedRadioIds.addAll(allIds);
+        continue;
+      }
+
+      // 3. Existing classifier check (individual song validation for YouTube).
+      if (item is YouTubeVideo &&
+          !MusicResultClassifier.isValidIndividualSong(item)) {
+        nonMusicRejected++;
+        _rejectedRadioIds.addAll(allIds);
+        continue;
+      }
+
+      // 4. Cross-provider recording deduplication & recent-memory exclusion.
       final recKey =
           SearchDeduplicator.computeLanguageAgnosticRecordingKey(item);
-      if (recKey.isNotEmpty && seenRecKeys.contains(recKey)) continue;
+      if (recKey.isNotEmpty && seenRecKeys.contains(recKey)) {
+        duplicateRejected++;
+        continue;
+      }
+
+      // 5. Base-title deduplication (collapses alternate uploads of the same
+      // song across random YouTube channels e.g. Echo Haven vs Beat Wave).
+      final baseTitleKey = extractBaseRadioTitleKey(item.title);
+      if (baseTitleKey.length >= 4 && seenBaseTitles.contains(baseTitleKey)) {
+        duplicateRejected++;
+        continue;
+      }
 
       // Record IDs/keys locally so duplicates inside this same pool never survive.
       seenIds.addAll(allIds);
       if (recKey.isNotEmpty) seenRecKeys.add(recKey);
+      if (baseTitleKey.length >= 4) seenBaseTitles.add(baseTitleKey);
 
       double score = 10.0;
       final normArtist =
@@ -349,7 +473,8 @@ class RadioService {
         score -= (skips * 4.0).clamp(0.0, 20.0);
       }
 
-      scored.add(_ScoredRadioItem(item, normArtist, score, recKey));
+      scored
+          .add(_ScoredRadioItem(item, normArtist, score, recKey, baseTitleKey));
     }
 
     scored.sort((a, b) {
@@ -374,14 +499,25 @@ class RadioService {
       if (entry.recKey.isNotEmpty) {
         _recentRadioKeys.add(entry.recKey);
       }
+      if (entry.baseTitleKey.length >= 4) {
+        _recentBaseTitleKeys.add(entry.baseTitleKey);
+      }
     }
 
     while (_recentRadioKeys.length > _maxRecentMemory) {
       _recentRadioKeys.remove(_recentRadioKeys.first);
     }
+    while (_recentBaseTitleKeys.length > _maxRecentMemory) {
+      _recentBaseTitleKeys.remove(_recentBaseTitleKeys.first);
+    }
+    while (_rejectedRadioIds.length > _maxRecentMemory * 2) {
+      _rejectedRadioIds.remove(_rejectedRadioIds.first);
+    }
 
     diagnostics.add(
-      'Selected ${selected.length} diverse tracks from ${scored.length} eligible candidates',
+      'raw=${pool.length}, accepted=${selected.length}, eligible=${scored.length}, '
+      'nonMusicRejected=$nonMusicRejected, versionRejected=$versionRejected, '
+      'durationRejected=$durationRejected, duplicateRejected=$duplicateRejected',
     );
     return selected;
   }
@@ -392,6 +528,13 @@ class _ScoredRadioItem {
   final String normArtist;
   final double score;
   final String recKey;
+  final String baseTitleKey;
 
-  const _ScoredRadioItem(this.item, this.normArtist, this.score, this.recKey);
+  const _ScoredRadioItem(
+    this.item,
+    this.normArtist,
+    this.score,
+    this.recKey,
+    this.baseTitleKey,
+  );
 }
