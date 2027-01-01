@@ -10,103 +10,8 @@ import '../../app/theme/app_colors.dart';
 /// Supports smooth playback progress coloring, interactive tap/drag scrubbing,
 /// and subtle live oscillation when audio is playing.
 class WaveformWidget extends StatefulWidget {
-  /// Default minimum bar height ratio relative to total waveform height.
-  /// Prevents bars from collapsing into nearly invisible dots while keeping
-  /// clear musical contrast between quiet sections and peaks.
-  static const double defaultMinBarRatio = 0.24;
-
-  /// Default maximum bar height ratio relative to total waveform height.
-  /// Leaves slight vertical headroom to avoid visual clipping.
-  static const double defaultMaxBarRatio = 0.96;
-
-  /// Reference peak unit used by [_WaveformPainter] when scaling bar heights.
-  static const double referenceMaxHeight = 68.0;
-
-  /// Normalizes an arbitrary amplitude/height sequence into a visually balanced
-  /// full-width bar distribution scaled to `[minRatio, maxRatio] * referenceMaxHeight`.
-  ///
-  /// - Resamples smoothly when input length differs from [targetCount].
-  /// - Applies a gentle 3-tap kernel (`[0.2, 0.6, 0.2]`) to reduce harsh
-  ///   adjacent-bar spikes while preserving recognizable peaks.
-  /// - Uses mild power compression (`pow(x, 0.72)`) so quiet sections remain
-  ///   clearly visible without flattening loud peaks into a uniform equalizer.
-  static List<double> normalizeHeights(
-    List<double> rawHeights, {
-    int? targetCount,
-    double minRatio = defaultMinBarRatio,
-    double maxRatio = defaultMaxBarRatio,
-    int smoothingPasses = 1,
-    double compressionExponent = 0.72,
-  }) {
-    final safeMin = minRatio.clamp(0.10, 0.50);
-    final safeMax = maxRatio.clamp(safeMin + 0.15, 1.0);
-    final count = (targetCount ?? rawHeights.length).clamp(1, 256);
-
-    if (rawHeights.isEmpty) {
-      return _resampleHeights(_WaveformWidgetState._defaultHeights, count);
-    }
-
-    // 1. Clean non-finite / negative values and resample to targetCount.
-    final cleaned = rawHeights
-        .map((v) => v.isFinite && v > 0 ? v : 0.0)
-        .toList(growable: false);
-    var values = _resampleHeights(cleaned, count);
-
-    // 2. Gentle adjacent-bar smoothing while preserving endpoint character.
-    for (var pass = 0; pass < smoothingPasses; pass++) {
-      if (values.length < 3) break;
-      final smoothed = List<double>.filled(values.length, 0.0);
-      smoothed[0] = 0.75 * values[0] + 0.25 * values[1];
-      smoothed[values.length - 1] =
-          0.75 * values[values.length - 1] + 0.25 * values[values.length - 2];
-      for (var i = 1; i < values.length - 1; i++) {
-        smoothed[i] =
-            0.20 * values[i - 1] + 0.60 * values[i] + 0.20 * values[i + 1];
-      }
-      values = smoothed;
-    }
-
-    // 3. Min-max normalize with mild power compression.
-    double minVal = values.first;
-    double maxVal = values.first;
-    for (final v in values) {
-      if (v < minVal) minVal = v;
-      if (v > maxVal) maxVal = v;
-    }
-    final range = maxVal - minVal;
-
-    return List<double>.generate(values.length, (i) {
-      final double norm;
-      if (range <= 1e-6) {
-        norm = 0.5;
-      } else {
-        final linear = ((values[i] - minVal) / range).clamp(0.0, 1.0);
-        norm = math.pow(linear, compressionExponent).toDouble();
-      }
-      final ratio = safeMin + norm * (safeMax - safeMin);
-      return ratio * referenceMaxHeight;
-    });
-  }
-
-  static List<double> _resampleHeights(List<double> input, int targetCount) {
-    if (input.length == targetCount) return List<double>.from(input);
-    if (input.length == 1) return List<double>.filled(targetCount, input.first);
-    if (targetCount == 1) return [input.first];
-
-    return List<double>.generate(targetCount, (i) {
-      final pos = (i / (targetCount - 1)) * (input.length - 1);
-      final lo = pos.floor();
-      final hi = math.min(lo + 1, input.length - 1);
-      final t = pos - lo;
-      return input[lo] * (1.0 - t) + input[hi] * t;
-    });
-  }
-
-  /// Generates a deterministic, visually balanced per-track **synthetic**
-  /// waveform silhouette across the full bar width without extra I/O.
-  ///
-  /// Note: This is a deterministic visual representation derived from track
-  /// metadata (not real-time decoded PCM audio amplitude).
+  /// Generates a deterministic per-track amplitude bar curve so every recording
+  /// renders a distinct waveform silhouette across switches without extra I/O.
   static List<double> heightsForTrack(
     String? trackId, {
     String? title,
@@ -116,10 +21,7 @@ class WaveformWidget extends StatefulWidget {
     final seedInput =
         '${trackId ?? ''}|${(title ?? '').trim().toLowerCase()}|${(artist ?? '').trim().toLowerCase()}';
     if (seedInput == '||') {
-      return normalizeHeights(
-        _WaveformWidgetState._defaultHeights,
-        targetCount: count,
-      );
+      return _WaveformWidgetState._defaultHeights;
     }
     var hash = 0x811c9dc5;
     for (var i = 0; i < seedInput.length; i++) {
@@ -129,27 +31,19 @@ class WaveformWidget extends StatefulWidget {
     final rng = math.Random(hash);
     final phaseA = rng.nextDouble() * math.pi * 2;
     final phaseB = rng.nextDouble() * math.pi * 2;
-    final phaseC = rng.nextDouble() * math.pi * 2;
-    final freqA = 0.24 + rng.nextDouble() * 0.14;
-    final freqB = 0.52 + rng.nextDouble() * 0.20;
-    final freqC = 0.85 + rng.nextDouble() * 0.30;
+    final freqA = 0.22 + rng.nextDouble() * 0.16;
+    final freqB = 0.55 + rng.nextDouble() * 0.25;
 
-    final raw = List<double>.generate(count, (i) {
-      final u = i / math.max(1, count - 1);
-      // Gentle multi-section contour keeps both ends full and lively instead
-      // of collapsing into a bell-curve taper.
-      final sectionContour = 0.82 + 0.18 * math.sin(u * math.pi * 2.0 + phaseC);
-      final wave = 0.50 +
-          0.26 * math.sin(i * freqA + phaseA) +
-          0.16 * math.cos(i * freqB + phaseB) +
-          0.10 * math.sin(i * freqC - phaseA * 0.5);
-      final texture = (rng.nextDouble() - 0.5) * 0.14;
-      return (wave * sectionContour + texture).clamp(0.12, 1.0);
+    return List<double>.generate(count, (i) {
+      final env = math.sin((i / math.max(1, count - 1)) * math.pi);
+      final wave = 0.5 +
+          0.28 * math.sin(i * freqA + phaseA) +
+          0.22 * math.cos(i * freqB + phaseB);
+      final jitter = (rng.nextDouble() - 0.5) * 0.24;
+      final norm = ((wave * (0.55 + 0.45 * env)) + jitter).clamp(0.08, 1.0);
+      return 8.0 + norm * 58.0;
     });
-
-    return normalizeHeights(raw, targetCount: count);
   }
-
   /// Whether audio is actively playing.
   final bool isPlaying;
 
@@ -240,56 +134,14 @@ class _WaveformWidgetState extends State<WaveformWidget>
   @visibleForTesting
   ValueNotifier<double> get progressNotifier => _progressNotifier;
 
-  // Balanced deterministic 48-bar fallback silhouette (no end collapse).
+  // Curated deterministic 48-bar amplitude curve matching the Nordic Cobalt Now Playing reference
   static const List<double> _defaultHeights = [
-    24.0,
-    32.0,
-    44.0,
-    30.0,
-    40.0,
-    54.0,
-    46.0,
-    34.0,
-    48.0,
-    58.0,
-    42.0,
-    30.0,
-    46.0,
-    60.0,
-    52.0,
-    38.0,
-    28.0,
-    44.0,
-    62.0,
-    50.0,
-    36.0,
-    48.0,
-    56.0,
-    40.0,
-    30.0,
-    42.0,
-    58.0,
-    64.0,
-    48.0,
-    34.0,
-    46.0,
-    54.0,
-    40.0,
-    28.0,
-    42.0,
-    56.0,
-    48.0,
-    36.0,
-    50.0,
-    60.0,
-    44.0,
-    32.0,
-    46.0,
-    52.0,
-    38.0,
-    30.0,
-    36.0,
-    28.0,
+    10.0, 14.0, 18.0, 12.0, 24.0, 32.0, 28.0, 40.0,
+    48.0, 36.0, 22.0, 38.0, 52.0, 60.0, 44.0, 30.0,
+    50.0, 64.0, 42.0, 26.0, 38.0, 48.0, 56.0, 34.0,
+    22.0, 42.0, 58.0, 68.0, 52.0, 38.0, 24.0, 36.0,
+    44.0, 30.0, 18.0, 28.0, 36.0, 24.0, 16.0, 22.0,
+    18.0, 14.0, 20.0, 16.0, 12.0, 10.0, 8.0, 6.0,
   ];
 
   bool get _hasValidDuration =>
@@ -366,8 +218,7 @@ class _WaveformWidgetState extends State<WaveformWidget>
           double targetMs = baseMs + elapsedMs;
           if (_lastInterpolatedMs != null &&
               targetMs < _lastInterpolatedMs! &&
-              (_lastInterpolatedMs! - targetMs) <=
-                  _kJitterBackwardToleranceMs) {
+              (_lastInterpolatedMs! - targetMs) <= _kJitterBackwardToleranceMs) {
             targetMs = _lastInterpolatedMs!;
           }
           final clampedMs = targetMs.clamp(0.0, durationMs.toDouble());
@@ -471,10 +322,7 @@ class _WaveformWidgetState extends State<WaveformWidget>
     final colorActive = widget.activeColor ?? c.accentCobalt;
     final colorInactive = widget.inactiveColor ??
         (context.isDarkMode ? c.borderSubtle : AppColors.paleConcrete);
-    final heights = WaveformWidget.normalizeHeights(
-      widget.customHeights ?? _defaultHeights,
-      targetCount: widget.barCount,
-    );
+    final heights = widget.customHeights ?? _defaultHeights;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -578,15 +426,8 @@ class _WaveformPainter extends CustomPainter {
         (effectiveWidth - (count * barWidth)) / math.max(1, count - 1);
     final Radius cornerRadius = Radius.circular(barWidth / 2.0);
 
-    // Scale normalized bar units (`referenceMaxHeight = 68.0`) proportionally
-    // with a guaranteed minimum visible bar height so bars never collapse.
-    final double scale = size.height / WaveformWidget.referenceMaxHeight;
-    final double minBarHeight =
-        (size.height * WaveformWidget.defaultMinBarRatio)
-            .clamp(4.0, size.height);
-    final double maxBarHeight =
-        (size.height * WaveformWidget.defaultMaxBarRatio)
-            .clamp(minBarHeight, size.height);
+    // Max reference height in list is ~68
+    final double scale = (size.height / 68.0).clamp(0.2, 1.2);
 
     final Paint activePaint = Paint()
       ..style = PaintingStyle.fill
@@ -615,7 +456,7 @@ class _WaveformPainter extends CustomPainter {
         rawBase *= 1.0 + wave * 0.065 * playheadAccent;
       }
 
-      final double height = (rawBase * scale).clamp(minBarHeight, maxBarHeight);
+      final double height = (rawBase * scale).clamp(3.0, size.height);
       final double top = (size.height - height) / 2.0;
       final RRect barRRect = RRect.fromRectAndRadius(
         Rect.fromLTWH(left, top, barWidth, height),
@@ -630,8 +471,7 @@ class _WaveformPainter extends CustomPainter {
         // Sub-bar smooth sweep: paint inactive bar, then clip active fill up to progressX.
         canvas.drawRRect(barRRect, inactivePaint);
         canvas.save();
-        canvas
-            .clipRect(Rect.fromLTWH(left, 0.0, progressX - left, size.height));
+        canvas.clipRect(Rect.fromLTWH(left, 0.0, progressX - left, size.height));
         canvas.drawRRect(barRRect, activePaint);
         canvas.restore();
       }
