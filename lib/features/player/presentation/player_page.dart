@@ -1990,6 +1990,12 @@ class _WaveformProgressSection extends ConsumerWidget {
               key: ValueKey(currentTrack?.id ?? 'no_track'),
               height: 32.0,
               barCount: 32,
+              customHeights: WaveformWidget.heightsForTrack(
+                currentTrack?.id,
+                title: currentTrack?.title,
+                artist: currentTrack?.artist,
+                count: 32,
+              ),
               isPlaying: isPlaying &&
                   !isLoadingNewTrack &&
                   !isFailedOrIdle &&
