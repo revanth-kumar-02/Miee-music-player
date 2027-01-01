@@ -12,6 +12,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/theme_provider.dart';
 import '../../../core/storage/hive_service.dart';
+import '../../../core/audio/playback_experience_config.dart';
+import '../../../core/audio/playback_experience_providers.dart';
+import '../../../core/audio/providers.dart';
 import '../../library/providers/library_providers.dart';
 import '../../media/providers/media_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -727,6 +730,109 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
                     // ── 4. PLAYBACK & NOTIFICATIONS ──
                     _buildSectionHeader('Playback & Notifications'),
+                    // Batch 5: Audio Quality & Configurable Crossfade
+                    // (NO Equalizer, NO Gapless toggle — gapless remains internal.)
+                    _buildSectionCard(
+                      children: [
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final exp = ref.watch(playbackExperienceProvider);
+                            final expNotifier =
+                                ref.read(playbackExperienceProvider.notifier);
+                            return ListTile(
+                              leading: Icon(
+                                Icons.high_quality_outlined,
+                                color: context.colors.textPrimary,
+                              ),
+                              title: Text(
+                                'Audio Quality',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: context.colors.textPrimary,
+                                ),
+                              ),
+                              subtitle: Text(
+                                exp.lastActualBitrateKbps != null
+                                    ? '${exp.audioQuality.label} • Last stream ${exp.lastActualBitrateKbps} kbps'
+                                    : exp.audioQuality.description,
+                                style: TextStyle(
+                                  color: context.colors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              trailing: DropdownButton<AudioQualityPreference>(
+                                value: exp.audioQuality,
+                                underline: const SizedBox.shrink(),
+                                items: AudioQualityPreference.values
+                                    .map(
+                                      (q) => DropdownMenuItem(
+                                        value: q,
+                                        child: Text(q.label),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (selected) {
+                                  if (selected != null) {
+                                    expNotifier.setAudioQuality(selected);
+                                  }
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final exp = ref.watch(playbackExperienceProvider);
+                            final expNotifier =
+                                ref.read(playbackExperienceProvider.notifier);
+                            return ListTile(
+                              leading: Icon(
+                                Icons.graphic_eq_rounded,
+                                color: context.colors.textPrimary,
+                              ),
+                              title: Text(
+                                'Crossfade',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: context.colors.textPrimary,
+                                ),
+                              ),
+                              subtitle: Text(
+                                exp.crossfadeEnabled
+                                    ? '${exp.crossfadeDurationSeconds}s smooth volume transition'
+                                    : 'Off (standard track transitions)',
+                                style: TextStyle(
+                                  color: context.colors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              trailing: DropdownButton<int>(
+                                value: exp.crossfadeDurationSeconds,
+                                underline: const SizedBox.shrink(),
+                                items: kCrossfadeDurationOptions
+                                    .map(
+                                      (sec) => DropdownMenuItem(
+                                        value: sec,
+                                        child:
+                                            Text(sec == 0 ? 'Off' : '${sec}s'),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (selected) {
+                                  if (selected != null) {
+                                    expNotifier
+                                        .setCrossfadeDurationSeconds(selected);
+                                    ref
+                                        .read(audioHandlerProvider)
+                                        .setCrossfadeDurationSeconds(selected);
+                                  }
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                     _buildSectionCard(
                       children: [
                         SwitchListTile(

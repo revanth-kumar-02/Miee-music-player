@@ -7,6 +7,7 @@ import '../../features/youtube/domain/youtube_model.dart';
 import '../../features/youtube/domain/music_result_classifier.dart';
 import '../../features/search/data/playback_source_resolver.dart';
 import 'playback_diagnostics.dart';
+import 'playback_experience_config.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Client Constants
@@ -248,6 +249,13 @@ class YouTubeAudioService {
 
   static const int _maxCacheSize = 100;
   static const Duration _cacheTtl = Duration(hours: 1);
+
+  /// Active playback audio quality preference applied to newly resolved YouTube streams.
+  AudioQualityPreference preferredQuality = AudioQualityPreference.automatic;
+
+  /// Actual bitrate (in kbps) of the most recently selected YouTube audio stream.
+  int? _lastSelectedBitrateKbps;
+  int? get lastSelectedBitrateKbps => _lastSelectedBitrateKbps;
 
   // ── Cache & in-flight deduplication ───────────────────────────────────────
   final Map<String, _CachedStream> _urlCache = {};
@@ -541,10 +549,10 @@ class YouTubeAudioService {
       return _inFlight[videoId]!;
     }
 
-    final effectiveTimeout = (maxDuration != null &&
-            maxDuration < overallTimeoutForTesting)
-        ? (maxDuration > Duration.zero ? maxDuration : Duration.zero)
-        : overallTimeoutForTesting;
+    final effectiveTimeout =
+        (maxDuration != null && maxDuration < overallTimeoutForTesting)
+            ? (maxDuration > Duration.zero ? maxDuration : Duration.zero)
+            : overallTimeoutForTesting;
     if (effectiveTimeout <= Duration.zero) {
       _lastFailureReasons[videoId] = StreamFailureReason.timeout;
       return Future.value(null);
@@ -1428,18 +1436,45 @@ class YouTubeAudioService {
     final audioStreams = manifest.audioOnly;
     if (audioStreams.isEmpty) return null;
 
-    final aacStreams = audioStreams.where((s) =>
-        s.container.name.toLowerCase() == 'm4a' ||
-        s.container.name.toLowerCase() == 'mp4' ||
-        s.audioCodec.toLowerCase().contains('mp4a') ||
-        s.audioCodec.toLowerCase().contains('aac'));
+    final aacStreams = audioStreams
+        .where((s) =>
+            s.container.name.toLowerCase() == 'm4a' ||
+            s.container.name.toLowerCase() == 'mp4' ||
+            s.audioCodec.toLowerCase().contains('mp4a') ||
+            s.audioCodec.toLowerCase().contains('aac'))
+        .toList();
 
-    final selected = aacStreams.isNotEmpty
-        ? aacStreams.withHighestBitrate()
-        : audioStreams.withHighestBitrate();
+    final pool = aacStreams.isNotEmpty ? aacStreams : audioStreams.toList();
+    final selected = selectAudioStreamForQuality(pool, preferredQuality);
+    _lastSelectedBitrateKbps = (selected.bitrate.bitsPerSecond / 1000).round();
 
     final url = selected.url.toString();
     return url.isNotEmpty ? url : null;
+  }
+
+  /// Selects an audio-only stream matching [quality] from [pool] without
+  /// pretending an unsupported bitrate exists.
+  @visibleForTesting
+  static AudioStreamInfo selectAudioStreamForQuality(
+    List<AudioStreamInfo> pool,
+    AudioQualityPreference quality,
+  ) {
+    final sorted = List<AudioStreamInfo>.from(pool)
+      ..sort(
+          (a, b) => a.bitrate.bitsPerSecond.compareTo(b.bitrate.bitsPerSecond));
+    switch (quality) {
+      case AudioQualityPreference.low:
+        return sorted.first;
+      case AudioQualityPreference.normal:
+        const targetBps = 128000;
+        sorted.sort((a, b) => (a.bitrate.bitsPerSecond - targetBps)
+            .abs()
+            .compareTo((b.bitrate.bitsPerSecond - targetBps).abs()));
+        return sorted.first;
+      case AudioQualityPreference.high:
+      case AudioQualityPreference.automatic:
+        return sorted.last;
+    }
   }
 
   void _cacheUrl(

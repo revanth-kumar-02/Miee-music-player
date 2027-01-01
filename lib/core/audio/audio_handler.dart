@@ -12,6 +12,7 @@ import '../../features/youtube/data/web_music_discovery_source.dart';
 import '../../features/search/data/playback_source_resolver.dart';
 import 'youtube_audio_service.dart';
 import 'playback_diagnostics.dart';
+import 'playback_experience_config.dart';
 import 'playback_state.dart' show isSameTrackId;
 import 'preloading/next_track_preloader.dart';
 import 'preloading/preload_models.dart';
@@ -1094,7 +1095,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
         processingState: audioProcessingState,
         playing: isPlaying,
         updatePosition: effectiveUpdatePosition,
-        bufferedPosition: trackPositionValid ? _player.bufferedPosition : Duration.zero,
+        bufferedPosition:
+            trackPositionValid ? _player.bufferedPosition : Duration.zero,
         speed: _player.speed,
         queueIndex: _currentIndex,
         repeatMode: repeatMode,
@@ -1216,7 +1218,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
     final token = ++_activeLoadToken;
     _lastHandledCompletionToken = -1;
     final track = _queue[_currentIndex];
-    final nextVideoId = track.isYoutube ? _resolveEffectiveVideoId(track) : null;
+    final nextVideoId =
+        track.isYoutube ? _resolveEffectiveVideoId(track) : null;
     _releaseActiveResolution(unlessVideoId: nextVideoId);
     _preloader.markPlayingTrack(track);
     _logDiagnosticTransition(
@@ -1427,36 +1430,36 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
               '[PreloadDiag] Rejecting watch-page URL for "${track.title}"; refreshing stream');
           await _preloader.invalidateTrack(track.id, isYoutube: true);
         } else {
-        debugPrint(
-            '[PreloadDiag] Consuming streamReady URL for "${track.title}" (client=${prepared.clientName})');
-        _logDiagnosticTransition(
-          'PRELOAD_STREAM_CONSUMED',
-          extra:
-              'fromPreloadCache=true,preloadState=streamReady,trackId=${track.id}',
-        );
-        PlaybackDiagnostics().recordPlayerLoadStart(track.id);
-        try {
-          await _setAudioSourceUrl(
-            prepared.streamUrl!,
-            userAgent: prepared.userAgent ??
-                YouTubeAudioService.inferUserAgentForUrl(prepared.streamUrl!),
-            clientName: prepared.clientName ?? 'PRELOAD',
-            initialPosition: initialPosition,
-          );
-          if (token != _activeLoadToken) {
-            try {
-              await _player.stop();
-            } catch (_) {}
-            return;
-          }
-          _loadedAudioTrackId = track.id;
-          PlaybackDiagnostics().recordPlayerLoadEnd(track.id, success: true);
-          return;
-        } catch (e) {
           debugPrint(
-              '[PreloadDiag] Prepared streamReady URL failed ($e); refreshing');
-          await _preloader.invalidateTrack(track.id, isYoutube: true);
-        }
+              '[PreloadDiag] Consuming streamReady URL for "${track.title}" (client=${prepared.clientName})');
+          _logDiagnosticTransition(
+            'PRELOAD_STREAM_CONSUMED',
+            extra:
+                'fromPreloadCache=true,preloadState=streamReady,trackId=${track.id}',
+          );
+          PlaybackDiagnostics().recordPlayerLoadStart(track.id);
+          try {
+            await _setAudioSourceUrl(
+              prepared.streamUrl!,
+              userAgent: prepared.userAgent ??
+                  YouTubeAudioService.inferUserAgentForUrl(prepared.streamUrl!),
+              clientName: prepared.clientName ?? 'PRELOAD',
+              initialPosition: initialPosition,
+            );
+            if (token != _activeLoadToken) {
+              try {
+                await _player.stop();
+              } catch (_) {}
+              return;
+            }
+            _loadedAudioTrackId = track.id;
+            PlaybackDiagnostics().recordPlayerLoadEnd(track.id, success: true);
+            return;
+          } catch (e) {
+            debugPrint(
+                '[PreloadDiag] Prepared streamReady URL failed ($e); refreshing');
+            await _preloader.invalidateTrack(track.id, isYoutube: true);
+          }
         }
       }
     }
@@ -1790,7 +1793,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
           '[StreamCache] Invalidating and re-resolving for $videoId (retry 1/$_kMaxYouTubeRetries)');
       audioService.invalidateCache(videoId);
 
-      final fresh = await audioService.getAudioStream(videoId, forceRefresh: true);
+      final fresh =
+          await audioService.getAudioStream(videoId, forceRefresh: true);
       if (token != _activeLoadToken) return;
 
       bool loadedAfterRetry = false;
@@ -1962,9 +1966,35 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   bool _crossfadeEnabled = false;
+  int _crossfadeDurationSeconds = 0;
+  int _crossfadeGeneration = 0;
+  double _masterVolume = 1.0;
 
   void setCrossfade(bool enabled) {
     _crossfadeEnabled = enabled;
+    if (!enabled) {
+      _crossfadeDurationSeconds = 0;
+      _crossfadeGeneration++;
+    } else if (_crossfadeDurationSeconds <= 0) {
+      _crossfadeDurationSeconds = 4;
+    }
+  }
+
+  /// Configures crossfade duration in seconds (`0` disables crossfade).
+  /// Clamps to supported discrete options (`0, 2, 4, 6, 8, 10`) and cancels
+  /// any in-flight fade transition when changed.
+  void setCrossfadeDurationSeconds(int seconds) {
+    final normalized = normalizeCrossfadeDurationSeconds(seconds);
+    _crossfadeDurationSeconds = normalized;
+    _crossfadeEnabled = normalized > 0;
+    _crossfadeGeneration++;
+  }
+
+  int get crossfadeDurationSeconds => _crossfadeDurationSeconds;
+
+  /// Cancels any active crossfade fade-out/fade-in and restores master volume.
+  void cancelActiveCrossfade() {
+    _crossfadeGeneration++;
   }
 
   /// Sets the audio source from a URL with the required headers and optional initial position.
@@ -1983,10 +2013,23 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       extra:
           'initialPosMs=${initialPosition?.inMilliseconds},client=$clientName',
     );
-    if (_crossfadeEnabled && _player.playing) {
-      for (double v = 1.0; v >= 0.1; v -= 0.3) {
-        await _player.setVolume(v.clamp(0.0, 1.0));
-        await Future<void>.delayed(const Duration(milliseconds: 30));
+    final duration = _player.duration;
+    final canCrossfade = _crossfadeEnabled &&
+        _crossfadeDurationSeconds > 0 &&
+        (duration == null || duration.inSeconds >= 15);
+    final fadeGen = ++_crossfadeGeneration;
+    // Note: single-player architecture performs a safe sequential fade-out/in
+    // rather than dual-deck overlapping mixing, preventing double decoder load
+    // and audio-session conflicts on Android.
+    if (canCrossfade && _player.playing) {
+      final halfMs = (_crossfadeDurationSeconds * 500).clamp(150, 2500);
+      const steps = 6;
+      final stepDelay = Duration(milliseconds: (halfMs / steps).round());
+      for (int i = steps - 1; i >= 1; i--) {
+        if (fadeGen != _crossfadeGeneration) break;
+        final ratio = i / steps;
+        await _player.setVolume((_masterVolume * ratio).clamp(0.0, 1.0));
+        await Future<void>.delayed(stepDelay);
       }
     }
 
@@ -2006,14 +2049,20 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.seek(Duration.zero);
     }
 
-    if (_crossfadeEnabled) {
-      await _player.setVolume(0.1);
-      for (double v = 0.2; v <= 1.0; v += 0.2) {
-        await _player.setVolume(v.clamp(0.0, 1.0));
-        await Future<void>.delayed(const Duration(milliseconds: 35));
+    if (canCrossfade && fadeGen == _crossfadeGeneration) {
+      final halfMs = (_crossfadeDurationSeconds * 500).clamp(150, 2500);
+      const steps = 6;
+      final stepDelay = Duration(milliseconds: (halfMs / steps).round());
+      await _player.setVolume((_masterVolume * 0.1).clamp(0.0, 1.0));
+      for (int i = 1; i <= steps; i++) {
+        if (fadeGen != _crossfadeGeneration) break;
+        final ratio = i / steps;
+        await _player.setVolume((_masterVolume * ratio).clamp(0.0, 1.0));
+        await Future<void>.delayed(stepDelay);
       }
+      await _player.setVolume(_masterVolume);
     } else {
-      await _player.setVolume(1.0);
+      await _player.setVolume(_masterVolume);
     }
   }
 
@@ -2558,7 +2607,8 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> setVolume(double volume) async {
-    await _player.setVolume(volume.clamp(0.0, 1.0));
+    _masterVolume = volume.clamp(0.0, 1.0);
+    await _player.setVolume(_masterVolume);
   }
 
   double get volume => _player.volume;
@@ -2714,8 +2764,7 @@ class MieeAudioHandler extends BaseAudioHandler with SeekHandler {
           extra:
               'fromCompletion=$fromCompletion,indexBefore=$indexBefore,indexAfter=$_currentIndex,nextTrackId=none',
         );
-        debugPrint(
-            '[Queue] skipToNext: no further tracks available, stopping');
+        debugPrint('[Queue] skipToNext: no further tracks available, stopping');
         _loadedAudioTrackId = null;
         _lastValidPosition = Duration.zero;
         await _player.stop();
