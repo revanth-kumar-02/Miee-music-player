@@ -717,7 +717,7 @@ class LyricsValidator {
       return false;
     }
 
-    final words = RegExp(r"[A-Za-z]+")
+    final words = RegExp(r'[A-Za-z]+')
         .allMatches(cleaned.toLowerCase())
         .map((m) => m.group(0)!)
         .toList();

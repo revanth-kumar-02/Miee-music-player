@@ -245,6 +245,9 @@ class RadioSessionNotifier extends StateNotifier<RadioSessionState> {
   void endRadio() {
     _isGenerating = false;
     _consecutiveEmptyAttempts = 0;
+    try {
+      _ref.read(playerControllerProvider.notifier).setRadioSessionActive(false);
+    } catch (_) {}
     state = const RadioSessionState();
   }
 }

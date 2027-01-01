@@ -5,8 +5,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:Miee/features/lyrics/data/lyrics_repository.dart';
 import 'package:Miee/features/lyrics/domain/lyrics_validator.dart';
-import 'package:Miee/features/youtube/domain/music_item.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:Miee/shared/models/music_item.dart';
+import 'package:Miee/shared/models/track.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class _FakeHttpClientAdapter implements HttpClientAdapter {
   _FakeHttpClientAdapter(this.handler);
@@ -40,18 +41,18 @@ MusicItem _track({
   required String id,
   required String title,
   required String artist,
-  String? duration,
+  String duration = '',
   String? album,
 }) {
-  return MusicItem(
+  return Track(
     id: id,
     title: title,
     artist: artist,
     duration: duration,
-    album: album,
-    thumbnailUrl: '',
-    isLocal: false,
-    isYoutube: false,
+    albumName: album,
+    imageUrl: '',
+    filePath: id,
+    sourceProvider: 'itunes',
   );
 }
 
@@ -91,10 +92,6 @@ const _hindiLyrics = '''
 ''';
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
-
   group('Batch 7.2 — LyricsValidator Strict Matching & Record Labels', () {
     test(
         'rejects unrelated English Aeroplane for Tamil Think Music India & Paal Dabba',
@@ -370,7 +367,7 @@ void main() {
         return _jsonResponse([], statusCode: 404);
       });
 
-      final repo = LyricsRepository(dio: dio);
+      final repo = LrclibLyricsRepository(dio: dio);
       final result = await repo.getLyrics(
         _track(
           id: 't_aero_1',
@@ -412,7 +409,7 @@ void main() {
         ]);
       });
 
-      final repo = LyricsRepository(dio: dio);
+      final repo = LrclibLyricsRepository(dio: dio);
       final result = await repo.getLyrics(
         _track(
           id: 't_aero_bad',
@@ -428,18 +425,6 @@ void main() {
     test(
         'bypasses stale lyrics_cache_v1 entries and does not reuse across different artists',
         () async {
-      SharedPreferences.setMockInitialValues({
-        'lyrics_cache_v1': jsonEncode({
-          'aeroplane|think music india and paal dabba|230': {
-            'isSynced': true,
-            'source': 'lrclib_search_synced',
-            'lines': [
-              {'timeMs': 10000, 'text': 'From your bed'},
-            ],
-          },
-        }),
-      });
-
       var networkCalls = 0;
       final dio = Dio();
       dio.httpClientAdapter = _FakeHttpClientAdapter((options) {
@@ -450,7 +435,7 @@ void main() {
         return _jsonResponse([]);
       });
 
-      final repo = LyricsRepository(dio: dio);
+      final repo = LrclibLyricsRepository(dio: dio);
       final result = await repo.getLyrics(
         _track(
           id: 't_aero_v2',
@@ -462,6 +447,7 @@ void main() {
 
       expect(networkCalls, greaterThan(0));
       expect(result.isEmpty, isTrue);
+      expect(Hive.isBoxOpen('preferences'), isFalse);
     });
 
     test('handles missing artist/duration metadata gracefully without crashing',
@@ -482,13 +468,13 @@ void main() {
         ]);
       });
 
-      final repo = LyricsRepository(dio: dio);
+      final repo = LrclibLyricsRepository(dio: dio);
       final result = await repo.getLyrics(
         _track(
           id: 't_unknown_meta',
           title: 'Vazhithunaiye',
           artist: '',
-          duration: null,
+          duration: '',
         ),
       );
 

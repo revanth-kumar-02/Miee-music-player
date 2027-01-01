@@ -62,7 +62,6 @@ class RadioService {
   /// stripping bracketed tags (`(Tamil)`, `(Lyrical)`, `(Slowed)`), separators
   /// (`|`, `-`), and promotional suffixes so alternate uploads of the same
   /// song collapse to one canonical key.
-  @visibleForTesting
   static String extractBaseRadioTitleKey(String rawTitle) {
     var title = rawTitle.toLowerCase();
     // Drop everything after pipe or dash metadata separators if primary title precedes it.

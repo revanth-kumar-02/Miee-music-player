@@ -18,9 +18,13 @@ import '../../features/youtube/providers/youtube_providers.dart';
 import '../../features/youtube/domain/youtube_model.dart';
 import '../../features/youtube/domain/music_result_classifier.dart';
 import '../../features/search/domain/search_deduplicator.dart';
+import '../../features/library/providers/cloud_library_providers.dart';
 import '../../features/library/providers/library_providers.dart';
 import '../../features/auth/providers/auth_providers.dart';
 import '../../features/history/providers/history_providers.dart';
+import '../../features/recommendations/data/radio_service.dart';
+import '../../features/recommendations/data/recommendation_service.dart';
+import '../../features/recommendations/domain/recommendation_session.dart';
 import '../../features/recommendations/providers/recommendation_providers.dart';
 import '../../features/profile/providers/profile_providers.dart';
 import '../../features/wrapped/data/playback_analytics_tracker.dart';
@@ -61,6 +65,13 @@ class PlayerController extends StateNotifier<PlaybackState> {
   bool _isExpandingQueue = false;
   Completer<void>? _expandingCompleter;
   String? _lastExpandedQueueKey;
+  bool _isRadioSessionActive = false;
+
+  /// Marks whether a Song/Artist Radio session currently owns queue expansion
+  /// so generic autoplay never hijacks or replaces an active Radio queue.
+  void setRadioSessionActive(bool active) {
+    _isRadioSessionActive = active;
+  }
 
   /// Active artist name if the current queue represents an artist's songs.
   String? _activeArtistContext;
@@ -552,6 +563,8 @@ class PlayerController extends StateNotifier<PlaybackState> {
     _isExpandingQueue = false;
     _expandingCompleter = null;
     _lastExpandedQueueKey = null;
+    _isRadioSessionActive = playingFrom != null &&
+        (playingFrom.endsWith(' Radio') || playingFrom.contains(' Radio •'));
 
     // Deduplicate tracks by stable track identity (canonical video ID for online, ID/filePath for local),
     // strictly preserving the first occurrence, relative queue order, and the target startIndex.
@@ -643,6 +656,11 @@ class PlayerController extends StateNotifier<PlaybackState> {
     );
     final track = _queueManager.currentTrack;
     if (track != null) {
+      if (!_isRadioSessionActive) {
+        try {
+          _ref.read(recommendationServiceProvider).startNewSession(track);
+        } catch (_) {}
+      }
       playTrack(track, playingFrom: playingFrom);
       _maybeTriggerProactiveQueueExpansion(track);
     }
@@ -733,7 +751,11 @@ class PlayerController extends StateNotifier<PlaybackState> {
   }
 
   void _maybeTriggerProactiveQueueExpansion(MusicItem track) {
-    if (_handler.isRoomListener || state.repeatMode != RepeatMode.off) return;
+    if (_handler.isRoomListener ||
+        _isRadioSessionActive ||
+        state.repeatMode != RepeatMode.off) {
+      return;
+    }
     if (_queueManager.queue.length > 2) return;
     final key = '$_queueGenerationToken|${_normalizeTrackId(track.id)}';
     if (_lastExpandedQueueKey == key) return;
@@ -747,7 +769,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
   /// - Suppressed for listeners; the room Host alone controls automatic queue replenishment.
   /// - The host's expansion is broadcast to listeners via room state synchronization.
   Future<void> expandQueueIfNeeded() async {
-    if (_handler.isRoomListener || state.repeatMode != RepeatMode.off) {
+    if (_handler.isRoomListener ||
+        _isRadioSessionActive ||
+        state.repeatMode != RepeatMode.off) {
       return;
     }
     // If an expansion is already in flight, await it to prevent duplicate network calls
@@ -840,11 +864,37 @@ class PlayerController extends StateNotifier<PlaybackState> {
       // 2. Fall back to general queue recommendations if not artist session or artist catalog ended:
       if (upcoming.isEmpty &&
           (!_hasMoreArtistTracks || _activeArtistContext == null)) {
+        final session = recService.getOrContinueSession(current);
+        RecommendationFeedbackSignals? signals;
+        try {
+          final favorites = _ref.read(favoritesProvider);
+          final savedAlbums = _ref.read(savedAlbumsProvider).items;
+          final followedArtists = _ref.read(followedArtistsProvider).items;
+          signals = RecommendationFeedbackSignals(
+            likedTrackKeys: {
+              for (final f in favorites) ...[
+                RadioService.extractBaseRadioTitleKey(f.title),
+                ...RecommendationService.extractAllTrackIds(f),
+              ],
+            }..remove(''),
+            likedArtistKeys: {
+              for (final f in favorites)
+                SearchDeduplicator.normalizeArtist(f.artist),
+            }..remove(''),
+            savedAlbumKeys: savedAlbums.map((a) => a.albumKey).toSet(),
+            followedArtistKeys: followedArtists.map((a) => a.artistKey).toSet(),
+          );
+        } catch (_) {
+          // Safe fallback when optional library providers are not overridden in tests.
+        }
         upcoming = await recService.getUpcomingQueueRecommendations(
           currentTrack: current,
           currentQueue: queue,
           profile: profile,
           limit: 10,
+          session: session,
+          triggerReason: RecommendationTriggerReason.automaticContinuation,
+          feedbackSignals: signals,
         );
       }
 
@@ -1372,6 +1422,11 @@ class PlayerController extends StateNotifier<PlaybackState> {
         if (_lastRecordedTrackKey != trackKey) {
           _lastRecordedTrackKey = trackKey;
           _recordRecentlyPlayed(resolvedTrack);
+          try {
+            _ref
+                .read(recommendationServiceProvider)
+                .recordSessionPlay(resolvedTrack);
+          } catch (_) {}
         }
         _maybeTriggerProactiveQueueExpansion(resolvedTrack);
       }
@@ -1622,6 +1677,19 @@ class PlayerController extends StateNotifier<PlaybackState> {
   // ── Navigation ─────────────────────────────────────────────────────────────
 
   Future<void> next() async {
+    final activeBeforeSkip = _queueManager.currentTrack;
+    if (activeBeforeSkip != null &&
+        state.status == PlaybackStatus.playing &&
+        state.position.inSeconds < 20 &&
+        state.duration.inSeconds > 0 &&
+        (state.position.inSeconds / state.duration.inSeconds) < 0.20) {
+      try {
+        _ref
+            .read(recommendationServiceProvider)
+            .recordSessionSkip(activeBeforeSkip, isInterruption: false);
+      } catch (_) {}
+    }
+
     // If approaching the end of the queue and repeat is disabled, begin expansion in background
     if (state.repeatMode == RepeatMode.off &&
         _queueManager.currentIndex >= _queueManager.queue.length - 3) {
@@ -1772,6 +1840,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
           : state.queueGenerationStatus,
     );
     await _handler.appendTrack(track);
+    try {
+      _ref.read(recommendationServiceProvider).recordManualQueueAddition(track);
+    } catch (_) {}
     QueueDiagnostics.logTrackInsertion(
       track: track,
       reason: 'User explicitly added to queue',

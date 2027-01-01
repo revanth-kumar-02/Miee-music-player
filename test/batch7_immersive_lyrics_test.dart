@@ -130,13 +130,15 @@ void main() {
     });
 
     test(
-        'Batch 7.1 — Accepts distinctive exact-title soundtrack when actor is credited instead of composer (tight duration)',
+        'Batch 7.1/7.2 — Accepts soundtrack when actor is credited instead of composer ONLY with matching album & tight duration',
         () {
       final vazhithunaiye = LyricsValidator.evaluateMatch(
         queryTrackName: 'Vazhithunaiye',
         candidateTrackName: 'Vazhithunaiye',
         queryArtistName: 'Pradeep Ranganathan',
         candidateArtistName: 'Leon James, Sid Sriram',
+        queryAlbum: 'Dragon (Original Motion Picture Soundtrack)',
+        candidateAlbum: 'Dragon',
         queryDuration: const Duration(minutes: 3, seconds: 43),
         candidateDuration: const Duration(minutes: 3, seconds: 41),
       );
@@ -147,10 +149,24 @@ void main() {
         candidateTrackName: 'Alaakaa Loova',
         queryArtistName: 'Dhanush',
         candidateArtistName: 'G. V. Prakash Kumar',
+        queryAlbum: 'Idli Kadai',
+        candidateAlbum: 'Idli Kadai (Original Motion Picture Soundtrack)',
         queryDuration: const Duration(minutes: 4, seconds: 12),
         candidateDuration: const Duration(minutes: 4, seconds: 10),
       );
       expect(alaakaa.isValid, isTrue);
+
+      // Without matching album, conflicting artist must be rejected to prevent
+      // unrelated songs sharing a distinctive title (e.g. "Aeroplane") from matching.
+      final aeroplaneMismatch = LyricsValidator.evaluateMatch(
+        queryTrackName: 'Aeroplane',
+        candidateTrackName: 'Aeroplane',
+        queryArtistName: 'Think Music India and Paal Dabba',
+        candidateArtistName: 'English Band',
+        queryDuration: const Duration(minutes: 3, seconds: 50),
+        candidateDuration: const Duration(minutes: 3, seconds: 50),
+      );
+      expect(aeroplaneMismatch.isValid, isFalse);
     });
 
     test(
