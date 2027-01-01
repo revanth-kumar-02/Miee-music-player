@@ -337,12 +337,6 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                           trackKey: currentTrack?.id,
                           height: 44,
                           barCount: 52,
-                          customHeights: WaveformWidget.heightsForTrack(
-                            currentTrack?.id,
-                            title: currentTrack?.title,
-                            artist: currentTrack?.artist,
-                            count: 52,
-                          ),
                           activeColor: cobalt,
                           inactiveColor: Colors.white.withValues(alpha: 0.28),
                           onScrub: hasDuration
