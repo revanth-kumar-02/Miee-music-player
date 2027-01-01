@@ -71,4 +71,5 @@ abstract class PreferenceKeys {
       'dismissed_update_version_code';
   static const String cachedActiveReleaseJson = 'cached_active_release_json';
   static const String lastUpdateCheckTimestamp = 'last_update_check_timestamp';
+  static const String recommendationMemoryPrefix = 'rec_memory_v1_';
 }

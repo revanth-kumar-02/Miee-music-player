@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../../core/network/network_request_coordinator.dart';
+import '../../../core/storage/hive_boxes.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/models/track.dart';
 import '../../history/data/supabase_listening_history_repository.dart';
@@ -99,12 +102,132 @@ class RecommendationService {
   final Set<String> _seenSeedKeys = {};
   final Map<String, int> _sessionSkipCountsByTrack = {};
   final Map<String, int> _sessionSkipCountsByArtist = {};
+  String _activeMemoryUserKey = 'guest';
+  bool _memoryLoadedForActiveUser = false;
   int _sessionSequence = 0;
   RecommendationSession? _activeSession;
   RecommendationGenerationDiagnostics? _lastDiagnostics;
 
   RecommendationSession? get activeSession => _activeSession;
   RecommendationGenerationDiagnostics? get lastDiagnostics => _lastDiagnostics;
+
+  static String _normalizeUserKey(String? uid) {
+    final clean = (uid ?? '').trim();
+    return clean.isEmpty ? 'guest' : clean;
+  }
+
+  static String _memoryStorageKey(String userKey) =>
+      '${PreferenceKeys.recommendationMemoryPrefix}$userKey';
+
+  /// Switches the active user namespace for recommendation memory, isolating
+  /// histories cleanly across accounts and restoring persisted entries for [uid].
+  void switchUser(
+    String? uid, {
+    DateTime? now,
+    Duration window = defaultRecentRecommendationWindow,
+  }) {
+    final nextKey = _normalizeUserKey(uid);
+    if (nextKey == _activeMemoryUserKey && _memoryLoadedForActiveUser) {
+      return;
+    }
+    if (nextKey != _activeMemoryUserKey) {
+      _activeMemoryUserKey = nextKey;
+      _recentlyRecommendedIds.clear();
+      _recentlyRecommendedBaseKeys.clear();
+      _recentlyRecommendedBaseTitleKeys.clear();
+      _seenSeedKeys.clear();
+      _sessionSkipCountsByTrack.clear();
+      _sessionSkipCountsByArtist.clear();
+      _activeSession = null;
+    }
+    _memoryLoadedForActiveUser = false;
+    loadPersistedMemory(uid: nextKey, now: now, window: window);
+  }
+
+  /// Restores user-scoped recommendation memory from [HiveBoxes.preferences],
+  /// pruning any entries older than [window]. Safe no-op if Hive is closed.
+  void loadPersistedMemory({
+    String? uid,
+    DateTime? now,
+    Duration window = defaultRecentRecommendationWindow,
+  }) {
+    final userKey = _normalizeUserKey(uid ?? _activeMemoryUserKey);
+    _activeMemoryUserKey = userKey;
+    _memoryLoadedForActiveUser = true;
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return;
+      final raw = Hive.box<dynamic>(HiveBoxes.preferences)
+          .get(_memoryStorageKey(userKey));
+      if (raw is! String || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final refTime = now ?? DateTime.now();
+
+      void hydrateMap(Object? source, Map<String, DateTime> target) {
+        if (source is! Map) return;
+        source.forEach((k, v) {
+          if (k is! String || v is! int) return;
+          final ts = DateTime.fromMillisecondsSinceEpoch(v);
+          if (refTime.difference(ts) <= window &&
+              refTime.difference(ts) >= Duration.zero) {
+            target[k] = ts;
+          }
+        });
+      }
+
+      hydrateMap(decoded['ids'], _recentlyRecommendedIds);
+      hydrateMap(decoded['baseKeys'], _recentlyRecommendedBaseKeys);
+      hydrateMap(decoded['baseTitleKeys'], _recentlyRecommendedBaseTitleKeys);
+      _pruneExpiredRecentRecommendations(refTime, window);
+    } catch (e) {
+      debugPrint(
+        '[RecommendationService] Failed to load recommendation memory: $e',
+      );
+    }
+  }
+
+  void _persistMemory({String? uid}) {
+    final userKey = _normalizeUserKey(uid ?? _activeMemoryUserKey);
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.preferences)) return;
+      Map<String, int> serialize(Map<String, DateTime> map) => {
+            for (final entry in map.entries)
+              entry.key: entry.value.millisecondsSinceEpoch,
+          };
+      final payload = jsonEncode({
+        'ids': serialize(_recentlyRecommendedIds),
+        'baseKeys': serialize(_recentlyRecommendedBaseKeys),
+        'baseTitleKeys': serialize(_recentlyRecommendedBaseTitleKeys),
+      });
+      Hive.box<dynamic>(HiveBoxes.preferences)
+          .put(_memoryStorageKey(userKey), payload);
+    } catch (e) {
+      debugPrint(
+        '[RecommendationService] Failed to persist recommendation memory: $e',
+      );
+    }
+  }
+
+  /// Extracts a version-preserving canonical key for cross-round memory so
+  /// duplicate uploads collapse together while genuine alternate recordings
+  /// (`remix`, `live`, `acoustic`, `unplugged`, `reprise`) remain distinct.
+  static String extractVersionAwareTitleKey(String rawTitle) {
+    final base = RadioService.extractBaseRadioTitleKey(rawTitle);
+    if (base.isEmpty) return '';
+    final lower = rawTitle.toLowerCase();
+    for (final mod in const [
+      'remix',
+      'live',
+      'acoustic',
+      'unplugged',
+      'reprise',
+    ]) {
+      if (RegExp('\\b$mod\\b').hasMatch(lower)) {
+        return '$base|$mod';
+      }
+    }
+    return base;
+  }
 
   /// Starts a brand-new independent recommendation session for [seedTrack].
   /// Manual playback (including replaying the same song later) always creates
@@ -1273,6 +1396,11 @@ class RecommendationService {
     List<MusicItem>? candidatePoolOverride,
   }) async {
     final referenceTime = now ?? DateTime.now();
+    switchUser(
+      profile?.uid,
+      now: referenceTime,
+      window: recentRecommendationWindow,
+    );
     _pruneExpiredRecentRecommendations(
       referenceTime,
       recentRecommendationWindow,
@@ -1574,13 +1702,14 @@ class RecommendationService {
         }
       }
 
+      final versionAwareKey = extractVersionAwareTitleKey(track.title);
       final recentlyRecommended = _recentlyRecommendedBaseKeys
               .containsKey(baseKey) ||
-          (baseTitleKey.length >= 4 &&
-              _recentlyRecommendedBaseTitleKeys.containsKey(baseTitleKey)) ||
+          (versionAwareKey.length >= 4 &&
+              _recentlyRecommendedBaseTitleKeys.containsKey(versionAwareKey)) ||
           trackIds.any(_recentlyRecommendedIds.containsKey) ||
-          (baseTitleKey.length >= 4 &&
-              activeSession.recommendedKeys.contains(baseTitleKey));
+          (versionAwareKey.length >= 4 &&
+              activeSession.recommendedKeys.contains(versionAwareKey));
       if (recentlyRecommended) {
         recentHistoryExclusions++;
         recordRejection('recently_recommended');
@@ -2076,23 +2205,14 @@ class RecommendationService {
     } // End of outer candidatePoolOverride == null block.
 
     // STRICT POLICY: Never fallback to unrelated trending chart songs or arbitrary curated artists!
-    // However, if fresh candidates are insufficient on a limited pool, reuse
-    // deferred relevant older candidates rather than returning no music.
+    // Prefer a smaller genuinely FRESH queue over recycling previously recommended/played songs.
+    // Only reuse deferred older candidates when ZERO fresh candidates exist so playback never stalls.
     String freshnessReason = 'fresh_candidates_selected';
     final effectivePool = List.of(scoredPool);
     if (effectivePool.isEmpty && freshnessDeferredPool.isNotEmpty) {
       effectivePool.addAll(freshnessDeferredPool);
       olderCandidatesReused = freshnessDeferredPool.length;
       freshnessReason = 'limited_pool_reused_older_candidates';
-    } else if (effectivePool.length < limit &&
-        freshnessDeferredPool.isNotEmpty) {
-      final needed = limit - effectivePool.length;
-      final deferredSorted = List.of(freshnessDeferredPool)
-        ..sort((a, b) => b.score.compareTo(a.score));
-      final reusedSlice = deferredSorted.take(needed).toList();
-      effectivePool.addAll(reusedSlice);
-      olderCandidatesReused = reusedSlice.length;
-      freshnessReason = 'partial_pool_backfilled_older_candidates';
     }
 
     if (effectivePool.isEmpty) {
@@ -2150,15 +2270,15 @@ class RecommendationService {
       final baseKey = SearchDeduplicator.computeLanguageAgnosticRecordingKey(
         item,
       );
-      final baseTitleKey = RadioService.extractBaseRadioTitleKey(item.title);
       distinctRecordingKeys.add(baseKey);
       distinctSelectedArtists.add(
         SearchDeduplicator.normalizeArtist(item.artist),
       );
       _recentlyRecommendedBaseKeys[baseKey] = referenceTime;
-      if (baseTitleKey.length >= 4) {
-        _recentlyRecommendedBaseTitleKeys[baseTitleKey] = referenceTime;
-        sessionRecommendedKeys.add(baseTitleKey);
+      final versionAwareKey = extractVersionAwareTitleKey(item.title);
+      if (versionAwareKey.length >= 4) {
+        _recentlyRecommendedBaseTitleKeys[versionAwareKey] = referenceTime;
+        sessionRecommendedKeys.add(versionAwareKey);
       }
       for (final id in extractAllTrackIds(item)) {
         _recentlyRecommendedIds[id] = referenceTime;
@@ -2176,6 +2296,7 @@ class RecommendationService {
       generationRound: activeSession.generationRound + 1,
       recommendedKeys: sessionRecommendedKeys,
     );
+    _persistMemory(uid: profile?.uid);
 
     _lastDiagnostics = RecommendationGenerationDiagnostics(
       sessionId: activeSession.sessionId,
