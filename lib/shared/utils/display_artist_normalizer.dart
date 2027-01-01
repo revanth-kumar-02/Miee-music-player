@@ -1,5 +1,8 @@
+import '../../features/youtube/domain/youtube_metadata_cleaner.dart';
+
 /// Non-destructive display formatter that strips YouTube-specific metadata
-/// noise (view counts, upload dates, trailing ellipses, video descriptors) from
+/// noise (view counts, upload dates, trailing ellipses, video descriptors,
+/// and non-performer attribution strings like `"Lyrics by ..."`) from
 /// artist/subtitle strings for player UI presentation.
 ///
 /// Original `MusicItem.artist` and `MusicItem.title` remain untouched for
@@ -54,6 +57,7 @@ class DisplayArtistNormalizer {
 
       if (seg.isEmpty) continue;
       if (_isPureNoiseSegment(seg)) continue;
+      if (YouTubeMetadataCleaner.isNonPerformerCredit(seg)) continue;
       kept.add(seg);
     }
 

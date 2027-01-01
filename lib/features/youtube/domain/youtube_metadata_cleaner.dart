@@ -40,10 +40,16 @@ class YouTubeMetadataCleaner {
     String title = _stripInvisibleChars(_unescapeHtml(originalTitle));
     String channel = _stripInvisibleChars(_unescapeHtml(originalChannel));
 
-    // Prefer verified reliable artist if available
-    String artist = (reliableArtist != null && reliableArtist.trim().isNotEmpty)
-        ? reliableArtist.trim()
-        : _cleanChannelName(channel);
+    // Prefer verified reliable artist if available; never substitute
+    // non-performer attribution strings (e.g. "Lyrics by Vendhan").
+    String artist;
+    if (reliableArtist != null &&
+        reliableArtist.trim().isNotEmpty &&
+        !isNonPerformerCredit(reliableArtist)) {
+      artist = reliableArtist.trim();
+    } else {
+      artist = _cleanChannelName(channel);
+    }
 
     // 0. If reliable structured title is supplied and present inside rawTitle, prefer it
     if (reliableTitle != null && reliableTitle.trim().isNotEmpty) {
@@ -56,7 +62,8 @@ class YouTubeMetadataCleaner {
     }
 
     // 1. Check for Delimiter (`|` or `•` or `//`)
-    final hasDelim = title.contains('|') || title.contains('•') || title.contains('//');
+    final hasDelim =
+        title.contains('|') || title.contains('•') || title.contains('//');
     if (hasDelim) {
       final clauses = title
           .split(RegExp(r'\s*(\||•|\/\/)\s*'))
@@ -108,19 +115,25 @@ class YouTubeMetadataCleaner {
                 }
 
                 // Check if subLeft or subRight is a credit clause match
-                final leftInCredits = creditClauses.any((c) => _isSimilar(c, subLeft));
-                final rightInCredits = creditClauses.any((c) => _isSimilar(c, subRight));
+                final leftInCredits =
+                    creditClauses.any((c) => _isSimilar(c, subLeft));
+                final rightInCredits =
+                    creditClauses.any((c) => _isSimilar(c, subRight));
 
                 if (leftInCredits && !rightInCredits && subRight.isNotEmpty) {
                   cleanSong = subRight;
                   break;
-                } else if (rightInCredits && !leftInCredits && subLeft.isNotEmpty) {
+                } else if (rightInCredits &&
+                    !leftInCredits &&
+                    subLeft.isNotEmpty) {
                   cleanSong = subLeft;
                   break;
-                } else if (_isSimilar(subLeft, artist) || _isSimilar(subLeft, channel)) {
+                } else if (_isSimilar(subLeft, artist) ||
+                    _isSimilar(subLeft, channel)) {
                   cleanSong = subRight;
                   break;
-                } else if (_isSimilar(subRight, artist) || _isSimilar(subRight, channel)) {
+                } else if (_isSimilar(subRight, artist) ||
+                    _isSimilar(subRight, channel)) {
                   cleanSong = subLeft;
                   break;
                 }
@@ -130,13 +143,17 @@ class YouTubeMetadataCleaner {
 
           title = cleanSong.isNotEmpty ? cleanSong : songClause;
 
-          // Determine artist if not reliably provided
-          if (reliableArtist != null && reliableArtist.trim().isNotEmpty) {
+          if (reliableArtist != null &&
+              reliableArtist.trim().isNotEmpty &&
+              !isNonPerformerCredit(reliableArtist)) {
             artist = reliableArtist.trim();
-          } else if (_isGenericChannel(channel) || _isGenericChannel(artist)) {
+          } else if (_isGenericChannel(channel) ||
+              _isGenericChannel(artist) ||
+              artist == 'Unknown Artist') {
             // First check if the leading handle in title is a curated artist or uploader name
             if (primaryHandle != null) {
-              final curatedHandle = DeezerArtistRepository.findCuratedByName(primaryHandle);
+              final curatedHandle =
+                  DeezerArtistRepository.findCuratedByName(primaryHandle);
               if (curatedHandle != null) {
                 artist = curatedHandle.name;
               } else {
@@ -149,12 +166,15 @@ class YouTubeMetadataCleaner {
               for (final credit in creditClauses) {
                 final cleanedCredit = credit
                     .replaceFirst(
-                      RegExp(r'^(music|singer|singers|composed\s+by|ft\.?|feat\.?)\s*[:\-]?\s*', caseSensitive: false),
+                      RegExp(
+                          r'^(music|singer|singers|composed\s+by|ft\.?|feat\.?)\s*[:\-]?\s*',
+                          caseSensitive: false),
                       '',
                     )
                     .trim();
 
-                final curated = DeezerArtistRepository.findCuratedByName(cleanedCredit);
+                final curated =
+                    DeezerArtistRepository.findCuratedByName(cleanedCredit);
                 if (curated != null) {
                   artist = curated.name;
                   break;
@@ -179,7 +199,8 @@ class YouTubeMetadataCleaner {
         final parts = title.split(matchedSep);
         if (parts.length >= 2) {
           final left = _stripSongNoise(parts[0].trim());
-          final right = _stripSongNoise(parts.sublist(1).join(matchedSep).trim());
+          final right =
+              _stripSongNoise(parts.sublist(1).join(matchedSep).trim());
 
           // Check 1: Is right a legitimate title modifier or continuation?
           if (_isTitleModifier(right)) {
@@ -190,7 +211,8 @@ class YouTubeMetadataCleaner {
             }
           }
           // Check 1b: Is right pure video or promotional fluff? (e.g. "music video", "official video", "lyric video")
-          else if (_isPureVideoNoise(right) || _isPureVideoNoise(parts.sublist(1).join(matchedSep).trim())) {
+          else if (_isPureVideoNoise(right) ||
+              _isPureVideoNoise(parts.sublist(1).join(matchedSep).trim())) {
             title = left;
             if (reliableArtist != null && reliableArtist.trim().isNotEmpty) {
               artist = reliableArtist.trim();
@@ -231,7 +253,8 @@ class YouTubeMetadataCleaner {
           // Check 5: Does left or right match a known curated artist?
           else {
             final curatedLeft = DeezerArtistRepository.findCuratedByName(left);
-            final curatedRight = DeezerArtistRepository.findCuratedByName(right);
+            final curatedRight =
+                DeezerArtistRepository.findCuratedByName(right);
 
             if (curatedLeft != null && curatedRight == null) {
               artist = curatedLeft.name;
@@ -239,7 +262,8 @@ class YouTubeMetadataCleaner {
             } else if (curatedRight != null && curatedLeft == null) {
               artist = curatedRight.name;
               title = left;
-            } else if (_isGenericChannel(artist) && _hasStrongArtistIndicator(left)) {
+            } else if (_isGenericChannel(artist) &&
+                _hasStrongArtistIndicator(left)) {
               artist = left;
               title = right;
             } else {
@@ -258,7 +282,8 @@ class YouTubeMetadataCleaner {
             final remainder = title.substring(artist.length).trim();
             final leadingSepRegex = RegExp(r'^[\-\–\—\|\:\/\•\s]+');
             if (leadingSepRegex.hasMatch(remainder)) {
-              final cleanedRemainder = remainder.replaceFirst(leadingSepRegex, '').trim();
+              final cleanedRemainder =
+                  remainder.replaceFirst(leadingSepRegex, '').trim();
               if (cleanedRemainder.isNotEmpty) {
                 title = cleanedRemainder;
               }
@@ -279,10 +304,13 @@ class YouTubeMetadataCleaner {
       finalHandleCheck = _extractLeadingHandle(title);
     }
 
-    title = title.replaceAll(RegExp(r'^[\-\–\—\|\:\/\•\s]+|[\-\–\—\|\:\/\•\s]+$'), '').trim();
+    title = title
+        .replaceAll(RegExp(r'^[\-\–\—\|\:\/\•\s]+|[\-\–\—\|\:\/\•\s]+$'), '')
+        .trim();
 
     if (title.isEmpty) title = originalTitle;
-    if (artist.isEmpty) artist = originalChannel.isNotEmpty ? originalChannel : 'YouTube';
+    if (artist.isEmpty)
+      artist = originalChannel.isNotEmpty ? originalChannel : 'YouTube';
 
     return (
       title: title,
@@ -295,7 +323,8 @@ class YouTubeMetadataCleaner {
   /// Removes zero-width and invisible format Unicode codepoints
   static String _stripInvisibleChars(String text) {
     return text
-        .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2060]'), '')
+        .replaceAll(
+            RegExp(r'[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2060]'), '')
         .replaceAll('\u00A0', ' ')
         .trim();
   }
@@ -303,7 +332,8 @@ class YouTubeMetadataCleaner {
   /// Extracts leading `@handle` prefix (e.g. `@SaiAbhyankkar - ` or `[@handle]`)
   static ({String title, String? handle}) _extractLeadingHandle(String input) {
     var str = _stripInvisibleChars(input);
-    final handleRegex = RegExp(r'^[\(\[]?\s*@([a-zA-Z0-9_\.\-]+)\s*[\)\]]?\s*[\-\–\—\:\/\|\•\s]\s*');
+    final handleRegex = RegExp(
+        r'^[\(\[]?\s*@([a-zA-Z0-9_\.\-]+)\s*[\)\]]?\s*[\-\–\—\:\/\|\•\s]\s*');
     final match = handleRegex.firstMatch(str);
     if (match != null) {
       final handle = match.group(1);
@@ -347,10 +377,18 @@ class YouTubeMetadataCleaner {
     var str = input;
 
     // Remove hashtags (e.g. #D25 #VIP #V...)
-    str = str.replaceAll(RegExp(r'#\S*(?:\.{2,3})?', caseSensitive: false), ' ').trim();
+    str = str
+        .replaceAll(RegExp(r'#\S*(?:\.{2,3})?', caseSensitive: false), ' ')
+        .trim();
 
     // Remove milestone celebration / views descriptors (e.g. "🔥 50M+ Views", "100M+ Views", "10M Views")
-    str = str.replaceAll(RegExp(r'[\s\|\-\•]*[\uD83C-\uDBFF\uDC00-\uDFFF]*\s*\b\d+\s*[mbk]\+?\s*views?\b[\s\|\-\•]*', caseSensitive: false), ' ').trim();
+    str = str
+        .replaceAll(
+            RegExp(
+                r'[\s\|\-\•]*[\uD83C-\uDBFF\uDC00-\uDFFF]*\s*\b\d+\s*[mbk]\+?\s*views?\b[\s\|\-\•]*',
+                caseSensitive: false),
+            ' ')
+        .trim();
 
     // Remove bracketed noise
     final bracketNoise = RegExp(
@@ -375,7 +413,8 @@ class YouTubeMetadataCleaner {
 
     // Part / Chapter / Volume: "Part 1", "Pt. 1", "Vol. 1", "Side A"
     if (RegExp(r'^(part|pt\.?)\s*\d+$', caseSensitive: false).hasMatch(lower) ||
-        RegExp(r'^(side|vol\.?)\s*[a-z0-9]+$', caseSensitive: false).hasMatch(lower)) {
+        RegExp(r'^(side|vol\.?)\s*[a-z0-9]+$', caseSensitive: false)
+            .hasMatch(lower)) {
       return true;
     }
 
@@ -403,8 +442,16 @@ class YouTubeMetadataCleaner {
 
   static String _removeVideoNoise(String input) {
     var str = input;
-    str = str.replaceAll(RegExp(r'#\S*(?:\.{2,3})?', caseSensitive: false), ' ').trim();
-    str = str.replaceAll(RegExp(r'[\s\|\-\•]*[\uD83C-\uDBFF\uDC00-\uDFFF]*\s*\b\d+\s*[mbk]\+?\s*views?\b[\s\|\-\•]*', caseSensitive: false), ' ').trim();
+    str = str
+        .replaceAll(RegExp(r'#\S*(?:\.{2,3})?', caseSensitive: false), ' ')
+        .trim();
+    str = str
+        .replaceAll(
+            RegExp(
+                r'[\s\|\-\•]*[\uD83C-\uDBFF\uDC00-\uDFFF]*\s*\b\d+\s*[mbk]\+?\s*views?\b[\s\|\-\•]*',
+                caseSensitive: false),
+            ' ')
+        .trim();
     final noiseRegex = RegExp(
       r'[\(\[\{]\s*(official\s*(music)?\s*video|official\s*video|official\s*audio|official|music\s*video|video|audio|lyric\s*video|lyrical\s*video|lyrics|lyrical|visualizer|mv|hd|4k|remastered|full\s*song|video\s*song|audio\s*song)\s*[\)\]\}]',
       caseSensitive: false,
@@ -420,8 +467,25 @@ class YouTubeMetadataCleaner {
     return str;
   }
 
+  static final RegExp _nonPerformerCreditPattern = RegExp(
+    r'^\s*(?:lyrics?\s+by|lyricist\s*[:\-]?|written\s+by|composed\s+by|produced\s+by|directed\s+by|edited\s+by|video\s+by|mix(?:ed)?(?:\s*(?:&|and)\s*master(?:ed)?)?\s+by|status\s+by|bgm\s+by|uploaded\s+by|created\s+by|presented\s+by|cover\s+by|label\s*[:\-]|music\s+by)\b',
+    caseSensitive: false,
+  );
+
+  /// Returns `true` when [text] is a production, uploader, or lyricist
+  /// attribution string (e.g. `"Lyrics by Vendhan"`) rather than a verified
+  /// performing artist name.
+  static bool isNonPerformerCredit(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    return _nonPerformerCreditPattern.hasMatch(trimmed);
+  }
+
   static String _cleanChannelName(String channel) {
     var str = channel.trim();
+    if (isNonPerformerCredit(str)) {
+      return 'Unknown Artist';
+    }
     if (str.endsWith(' - Topic')) {
       str = str.substring(0, str.length - 8).trim();
     } else if (str.endsWith('Topic')) {
@@ -430,12 +494,16 @@ class YouTubeMetadataCleaner {
     if (str.endsWith('VEVO') || str.endsWith('Vevo')) {
       str = str.substring(0, str.length - 4).trim();
     }
+    if (str.isEmpty || isNonPerformerCredit(str)) {
+      return 'Unknown Artist';
+    }
     return str;
   }
 
   static bool _isGenericChannel(String channel) {
     final lower = channel.toLowerCase();
-    return lower.contains('vevo') ||
+    return isNonPerformerCredit(channel) ||
+        lower.contains('vevo') ||
         lower.contains('topic') ||
         lower.contains('music') ||
         lower.contains('records') ||
@@ -471,13 +539,18 @@ class YouTubeMetadataCleaner {
 
   static bool _hasStrongArtistIndicator(String text) {
     final lower = text.toLowerCase();
-    return lower.contains('feat') || lower.contains('ft.') || lower.contains('&') || lower.contains(',');
+    return lower.contains('feat') ||
+        lower.contains('ft.') ||
+        lower.contains('&') ||
+        lower.contains(',');
   }
 
   /// Script-agnostic similarity check preserving non-Latin unicode characters
   static bool _isSimilar(String a, String b) {
-    final normA = a.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
-    final normB = b.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+    final normA =
+        a.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+    final normB =
+        b.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
     if (normA.isEmpty || normB.isEmpty) return false;
     return normA == normB || normA.contains(normB) || normB.contains(normA);
   }
