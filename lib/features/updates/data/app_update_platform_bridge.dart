@@ -35,7 +35,7 @@ class AppUpdatePlatformBridge {
   /// Fallback version mirroring `pubspec.yaml` (`3.0.0+3`) for non-Android
   /// platforms or test environments without the native channel.
   static const AppVersionInfo fallbackVersion = AppVersionInfo(
-    versionName: '3.0.0',
+    versionName: '4.2.1',
     versionCode: 3,
     packageName: 'app.miee.music',
   );

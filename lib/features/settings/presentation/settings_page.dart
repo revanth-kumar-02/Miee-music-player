@@ -1252,7 +1252,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             final installed = updateState.installedVersion;
                             final versionText = installed != null
                                 ? 'v${installed.versionName} (Build ${installed.versionCode})'
-                                : 'v3.0.0 (Build 3)';
+                                : 'v4.2.1 (Build 7)';
                             final statusText = updateState.status ==
                                     UpdateStatus.checking
                                 ? 'Checking for updates…'
@@ -1391,7 +1391,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 ref.watch(appUpdateProvider).installedVersion;
                             final versionText = installed != null
                                 ? 'v${installed.versionName} (Build ${installed.versionCode})'
-                                : 'v3.0.0 (Build 3)';
+                                : 'v4.2.1 (Build 7)';
                             return ListTile(
                               leading: Icon(Icons.info_outline,
                                   color: context.colors.textPrimary),

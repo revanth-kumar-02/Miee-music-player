@@ -55,7 +55,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
     super.dispose();
   }
 
-  Future<void> _launchEmail({String subject = 'Miee Inquiry (v3.0.0)'}) async {
+  Future<void> _launchEmail({String subject = 'Miee Inquiry (v4.2.1)'}) async {
     final uri = Uri(
       scheme: 'mailto',
       path: LegalContent.officialEmail,
@@ -188,7 +188,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                 Tab(text: 'Privacy Policy'),
                 Tab(text: 'Terms of Service'),
                 Tab(text: 'Open Source Licenses'),
-                Tab(text: 'About v3.0.0'),
+                Tab(text: 'About v4.2.1'),
               ],
             ),
           ),
@@ -202,14 +202,14 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
             subtitle: 'Version ${LegalContent.currentVersion} • Updated ${LegalContent.releaseDate}',
             badge: 'Local-First Data Protection',
             sections: LegalContent.privacyPolicy,
-            emailSubject: 'Miee Privacy Request (v3.0.0)',
+            emailSubject: 'Miee Privacy Request (v4.2.1)',
           ),
           _buildDocumentView(
             title: 'Terms of Service',
             subtitle: 'Version ${LegalContent.currentVersion} • Updated ${LegalContent.releaseDate}',
             badge: 'User Agreement & Disclaimers',
             sections: LegalContent.termsOfService,
-            emailSubject: 'Miee Terms Inquiry (v3.0.0)',
+            emailSubject: 'Miee Terms Inquiry (v4.2.1)',
           ),
           _buildLicensesView(),
           _buildAboutView(),
@@ -457,7 +457,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                       showLicensePage(
                         context: context,
                         applicationName: 'Miee',
-                        applicationVersion: '3.0.0 (Build 3)',
+                        applicationVersion: '4.2.1 (Build 3)',
                         applicationIcon: Padding(
                           padding: EdgeInsets.symmetric(vertical: 8.0),
                           child: Image.asset(
@@ -644,7 +644,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                   borderRadius: BorderRadius.circular(12.0),
                 ),
                 child: Text(
-                  'Version 3.0.0 (Build 3) • Production Release',
+                  'Version 4.2.1 (Build 3) • Production Release',
                   style: TextStyle(
                     fontSize: 12.0,
                     fontWeight: FontWeight.w700,
@@ -750,7 +750,7 @@ class _LegalDocumentPageState extends State<LegalDocumentPage>
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
                   padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 ),
-                onPressed: () => _launchEmail(subject: 'Miee v3.0.0 Support'),
+                onPressed: () => _launchEmail(subject: 'Miee v4.2.1 Support'),
               ),
             ],
           ),

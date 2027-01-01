@@ -37,9 +37,9 @@ class DependencyNotice {
 
 class LegalContent {
   static const String officialEmail = 'imposterz.rev02@gmail.com';
-  static const String currentVersion = '3.0.0';
-  static const String buildNumber = '2';
-  static const String releaseDate = 'October 2026';
+  static const String currentVersion = '4.2.1';
+  static const String buildNumber = '7';
+  static const String releaseDate = 'January 2027';
 
   // ── 1. PRIVACY POLICY SECTIONS ──────────────────────────────────────────────
   static const List<LegalSection> privacyPolicy = [
@@ -190,20 +190,20 @@ class LegalContent {
   static const List<LegalSection> releaseNotes = [
     LegalSection(
       title: 'Version Overview',
-      summary: 'Miee v3.0.0 (Build 3) — Major Release',
+      summary: 'Miee v4.2.1 (Build 7) — Latest Release',
       paragraphs: [
-        'Miee v3.0.0 introduces Midnight Obsidian Dark Mode with System/Light/Dark appearance control, language-first music discovery, shared annual calendar Miee Wrapped, recording-aware search version identification, and enhanced synchronized lyrics with instrumental indicators.'
+        'Miee v4.2.1 brings more accurate synced lyrics with verified instrumental indicators, long-session recommendation freshness persisted across restarts, studio-audio playback prioritization, cleaner queue metadata, a redesigned native update overlay, and Light theme as the default for new installs.'
       ],
     ),
     LegalSection(
-      title: 'What\'s New in v3.0.0',
-      summary: 'Key features included in this release.',
+      title: 'What\'s New in v4.2.1',
+      summary: 'Key improvements included in this release.',
       paragraphs: [
-        '• Midnight Obsidian Dark Mode: Complete dark-mode experience preserving Miee\'s #214ED6 cobalt identity across all screens, modals, and Android system UI, with System Default, Light, and Dark options in Settings.',
-        '• Advanced Lyrics & Instrumental Detection: Active-range synchronization, Enhanced LRC word-level highlighting when available, YouTube caption end-time support, and clean musical indicators for detected instrumental breaks.',
-        '• Version & Language Accuracy: Search results preserve and clearly distinguish language variants, acoustic/unplugged, live, cover, and remix recordings without false artist-based lyrics language mismatches.',
-        '• Language-First Discovery & Onboarding: Redesigned artist selection supporting 5–9 artists with compact language filtering and primary-language-driven discovery across the full catalogue.',
-        '• Shared Annual Miee Wrapped & Cloud Avatars: Calendar-year Wrapped editions with cloud-backed listening history and persistent Supabase Storage profile pictures across reinstalls.'
+        '• More Accurate Synced Lyrics: Improved matching for movie soundtracks, mixed Tamil–English lyrics, YouTube music video durations, and subtle animated ♪ indicators during verified instrumental sections.',
+        '• Smarter Music Discovery & Freshness: User-scoped recommendation memory persists in Hive across restarts to prevent repeating the same songs during long listening sessions.',
+        '• Studio Audio Playback Priority: Prefers official studio-audio and verified YouTube Topic uploads for better lyrics alignment while keeping music videos as fallbacks.',
+        '• Cleaner Player & Queue Metadata: Strips noisy YouTube view counts and upload dates from artist subtitles and keeps internal recommendation banners hidden.',
+        '• Redesigned Update Overlay & Theme Polish: Light theme default for new installs, native Light/Dark update bottom sheet, readable dark-theme About Miee dedication page, and consolidated Legal section.'
       ],
     ),
     LegalSection(
