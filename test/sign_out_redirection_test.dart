@@ -64,11 +64,32 @@ class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
+    String? emailRedirectTo,
   }) async {
     final user =
         AuthUser(uid: 'test_user_id', email: email, displayName: displayName);
     emitUser(user);
     return user;
+  }
+
+  @override
+  Future<void> resendVerificationEmail(
+    String email, {
+    String? redirectTo,
+  }) async {}
+
+  @override
+  Future<AuthUser?> refreshCurrentUser() async => _currentUser;
+
+  @override
+  Future<void> reauthenticateWithPassword({
+    required String email,
+    required String password,
+  }) async {}
+
+  @override
+  Future<void> deleteAccount() async {
+    emitUser(null);
   }
 
   @override

@@ -12,8 +12,19 @@ abstract class AuthRepository {
     required String email,
     required String password,
     required String displayName,
+    String? emailRedirectTo,
   });
+  Future<void> resendVerificationEmail(
+    String email, {
+    String? redirectTo,
+  });
+  Future<AuthUser?> refreshCurrentUser();
   Future<void> sendPasswordResetEmail(String email, {String? redirectTo});
   Future<void> updatePassword(String newPassword);
+  Future<void> reauthenticateWithPassword({
+    required String email,
+    required String password,
+  });
+  Future<void> deleteAccount();
   Future<void> signOut();
 }

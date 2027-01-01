@@ -15,13 +15,26 @@ abstract class AuthRedirectConfig {
   /// Path for password-recovery callback handling.
   static const String resetPasswordPath = '/reset-password';
 
+  /// Path for email-verification callback handling.
+  static const String verifyEmailPath = '/verify-email';
+
   /// Canonical mobile password-reset redirect URI.
   static const String defaultMobileResetRedirectUrl =
       '$scheme://$authHost$resetPasswordPath';
 
+  /// Canonical mobile email-verification redirect URI.
+  static const String defaultMobileVerifyEmailRedirectUrl =
+      '$scheme://$authHost$verifyEmailPath';
+
   /// Optional compile-time override (`--dart-define=AUTH_REDIRECT_URL=...`).
   static const String _envRedirectUrl = String.fromEnvironment(
     'AUTH_REDIRECT_URL',
+    defaultValue: '',
+  );
+
+  /// Optional compile-time override for email verification redirects.
+  static const String _envVerifyRedirectUrl = String.fromEnvironment(
+    'AUTH_VERIFY_REDIRECT_URL',
     defaultValue: '',
   );
 
@@ -69,6 +82,51 @@ abstract class AuthRedirectConfig {
     return defaultMobileResetRedirectUrl;
   }
 
+  /// Returns the validated email-verification redirect URI for the current platform.
+  static String resolveEmailVerifyRedirectUrl({
+    String? override,
+    bool isWebOverride = kIsWeb,
+  }) {
+    final candidate = (override != null && override.trim().isNotEmpty)
+        ? override.trim()
+        : (_envVerifyRedirectUrl.trim().isNotEmpty
+            ? _envVerifyRedirectUrl.trim()
+            : defaultMobileVerifyEmailRedirectUrl);
+
+    final parsed = Uri.tryParse(candidate);
+    if (parsed == null || !parsed.hasScheme) {
+      throw ArgumentError.value(
+        candidate,
+        'emailRedirectTo',
+        'Invalid email verification redirect URI.',
+      );
+    }
+
+    if (isWebOverride) {
+      if (parsed.scheme == 'https' || parsed.scheme == 'http') {
+        return parsed.toString();
+      }
+      return defaultMobileVerifyEmailRedirectUrl;
+    }
+
+    if (!isEmailVerificationUri(parsed)) {
+      throw ArgumentError.value(
+        candidate,
+        'emailRedirectTo',
+        'Redirect URI must match $defaultMobileVerifyEmailRedirectUrl.',
+      );
+    }
+
+    return defaultMobileVerifyEmailRedirectUrl;
+  }
+
+  /// Classifies an incoming URI as password recovery, email verification, or unrelated.
+  static AuthDeepLinkKind classifyAuthDeepLink(Uri uri) {
+    if (isPasswordRecoveryUri(uri)) return AuthDeepLinkKind.passwordRecovery;
+    if (isEmailVerificationUri(uri)) return AuthDeepLinkKind.emailVerification;
+    return AuthDeepLinkKind.none;
+  }
+
   /// Returns true ONLY when [uri] matches Miee's registered password-recovery
   /// deep-link scheme, host, and path.
   static bool isPasswordRecoveryUri(Uri uri) {
@@ -81,6 +139,20 @@ abstract class AuthRedirectConfig {
     return normalizedScheme == scheme &&
         normalizedHost == authHost &&
         normalizedPath == resetPasswordPath;
+  }
+
+  /// Returns true ONLY when [uri] matches Miee's registered email-verification
+  /// deep-link scheme, host, and path.
+  static bool isEmailVerificationUri(Uri uri) {
+    final normalizedScheme = uri.scheme.toLowerCase();
+    final normalizedHost = uri.host.toLowerCase();
+    final normalizedPath = uri.path.endsWith('/') && uri.path.length > 1
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+
+    return normalizedScheme == scheme &&
+        normalizedHost == authHost &&
+        normalizedPath == verifyEmailPath;
   }
 
   /// Returns true when [uri] contains PKCE `code` or implicit recovery tokens
@@ -155,6 +227,14 @@ abstract class AuthRedirectConfig {
       return const {};
     }
   }
+}
+
+/// Classifies incoming deep links so password recovery and email verification
+/// are never routed to the wrong screen.
+enum AuthDeepLinkKind {
+  none,
+  passwordRecovery,
+  emailVerification,
 }
 
 /// Sanitized error extracted from a recovery callback URI (never holds tokens).

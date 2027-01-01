@@ -7,6 +7,7 @@ import '../../features/auth/domain/auth_redirect_config.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_page.dart';
 import '../../features/auth/presentation/reset_password_page.dart';
+import '../../features/auth/presentation/verify_email_page.dart';
 import '../../features/auth/providers/auth_providers.dart';
 import '../../features/onboarding/presentation/artist_selection_page.dart';
 import '../../features/profile/providers/profile_providers.dart';
@@ -71,6 +72,7 @@ class AppRouterNotifier extends ChangeNotifier {
     _ref.listen(userProfileNotifierProvider, (_, __) => notifyListeners());
     _ref.listen(guestModeProvider, (_, __) => notifyListeners());
     _ref.listen(passwordRecoveryProvider, (_, __) => notifyListeners());
+    _ref.listen(emailVerificationProvider, (_, __) => notifyListeners());
   }
 
   String? redirect(BuildContext context, GoRouterState state) {
@@ -81,15 +83,23 @@ class AppRouterNotifier extends ChangeNotifier {
     final isGoingToLogin = location == '/login';
     final isGoingToRegister = location == '/register';
     final isGoingToResetPassword = location == '/reset-password';
+    final isGoingToVerifyEmail = location == '/verify-email';
     final isGoingToOnboarding = location == '/onboarding';
 
-    // 0. Intercept password-recovery deep links BEFORE normal auth redirects
+    // 0. Distinguish password recovery vs email verification deep links strictly
     // (supports both cold-start and foreground callbacks).
-    if (AuthRedirectConfig.isPasswordRecoveryUri(incomingUri)) {
+    final deepLinkKind = AuthRedirectConfig.classifyAuthDeepLink(incomingUri);
+    if (deepLinkKind == AuthDeepLinkKind.passwordRecovery) {
       _ref
           .read(passwordRecoveryProvider.notifier)
           .handleIncomingRecoveryUri(incomingUri);
       return '/reset-password';
+    }
+    if (deepLinkKind == AuthDeepLinkKind.emailVerification) {
+      _ref
+          .read(emailVerificationProvider.notifier)
+          .handleIncomingVerificationUri(incomingUri);
+      return '/verify-email';
     }
 
     // 0b. Keep users inside /reset-password whenever recovery flow is active
@@ -97,6 +107,12 @@ class AppRouterNotifier extends ChangeNotifier {
     final recoveryState = _ref.read(passwordRecoveryProvider);
     if (recoveryState.isFlowActive) {
       return isGoingToResetPassword ? null : '/reset-password';
+    }
+
+    // 0c. Keep users inside /verify-email while verification flow is active.
+    final verifyState = _ref.read(emailVerificationProvider);
+    if (verifyState.isFlowActive && !verifyState.isVerified) {
+      return isGoingToVerifyEmail ? null : '/verify-email';
     }
 
     // 1. Allow splash screen to execute its entry branding
@@ -260,6 +276,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/reset-password',
         builder: (context, state) => const ResetPasswordPage(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/verify-email',
+        builder: (context, state) => const VerifyEmailPage(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

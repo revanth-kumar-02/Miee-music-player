@@ -125,6 +125,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
       // Notify password managers that registration succeeded
       TextInput.finishAutofillContext(shouldSave: true);
+
+      // Route unverified accounts to the dedicated email-verification screen
+      if (!authUser.isEmailVerified) {
+        ref
+            .read(emailVerificationProvider.notifier)
+            .startPendingVerification(authUser.email);
+        if (mounted) {
+          context.go('/verify-email');
+        }
+        return;
+      }
     } catch (e) {
       TextInput.finishAutofillContext(shouldSave: false);
       if (mounted) {
@@ -156,21 +167,21 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final heroHeight = (height * 0.34).clamp(240.0, 360.0);
 
     return PopScope(
-        canPop: context.canPop(),
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) return;
-          if (context.canPop()) {
-            context.pop();
-          } else {
-            context.go('/login');
-          }
-        },
-        child: Scaffold(
-          backgroundColor: MieeAuthTheme.bg(context),
-          body: isDesktop
-              ? _buildDesktopLayout(height: height)
-              : _buildMobileLayout(heroHeight: heroHeight),
-        ),
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/login');
+        }
+      },
+      child: Scaffold(
+        backgroundColor: MieeAuthTheme.bg(context),
+        body: isDesktop
+            ? _buildDesktopLayout(height: height)
+            : _buildMobileLayout(heroHeight: heroHeight),
+      ),
     );
   }
 
@@ -477,8 +488,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 onPressed: () {
                   setState(() => _isPasswordVisible = !_isPasswordVisible);
                 },
-                tooltip:
-                    _isPasswordVisible ? 'Hide password' : 'Show password',
+                tooltip: _isPasswordVisible ? 'Hide password' : 'Show password',
               ),
               validator: (value) {
                 if (value == null || value.isEmpty) {

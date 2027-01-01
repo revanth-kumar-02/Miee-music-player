@@ -232,6 +232,270 @@ final passwordRecoveryProvider =
   return PasswordRecoveryNotifier();
 });
 
+/// Lifecycle states for the Supabase email-verification experience.
+enum EmailVerificationStatus {
+  idle,
+  pending,
+  verifying,
+  verified,
+  error,
+}
+
+class EmailVerificationState {
+  final EmailVerificationStatus status;
+  final String? pendingEmail;
+  final int resendCooldownSeconds;
+  final bool isResending;
+  final bool isChecking;
+  final String? errorMessage;
+  final String? infoMessage;
+
+  const EmailVerificationState({
+    this.status = EmailVerificationStatus.idle,
+    this.pendingEmail,
+    this.resendCooldownSeconds = 0,
+    this.isResending = false,
+    this.isChecking = false,
+    this.errorMessage,
+    this.infoMessage,
+  });
+
+  bool get isFlowActive => status != EmailVerificationStatus.idle;
+  bool get isVerified => status == EmailVerificationStatus.verified;
+  bool get canResend => !isResending && resendCooldownSeconds <= 0;
+
+  EmailVerificationState copyWith({
+    EmailVerificationStatus? status,
+    String? pendingEmail,
+    int? resendCooldownSeconds,
+    bool? isResending,
+    bool? isChecking,
+    String? errorMessage,
+    bool clearErrorMessage = false,
+    String? infoMessage,
+    bool clearInfoMessage = false,
+  }) {
+    return EmailVerificationState(
+      status: status ?? this.status,
+      pendingEmail: pendingEmail ?? this.pendingEmail,
+      resendCooldownSeconds:
+          resendCooldownSeconds ?? this.resendCooldownSeconds,
+      isResending: isResending ?? this.isResending,
+      isChecking: isChecking ?? this.isChecking,
+      errorMessage:
+          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      infoMessage: clearInfoMessage ? null : (infoMessage ?? this.infoMessage),
+    );
+  }
+}
+
+/// Manages email-verification deep-link verification, resend cooldown, and
+/// authoritative Supabase verification-state refreshes without ever logging tokens.
+class EmailVerificationNotifier extends StateNotifier<EmailVerificationState> {
+  final AuthRepository _authRepository;
+  final Duration _cooldownTick;
+  final int _defaultCooldownSeconds;
+  Timer? _cooldownTimer;
+  String? _lastHandledUriKey;
+
+  EmailVerificationNotifier(
+    this._authRepository, {
+    Duration cooldownTick = const Duration(seconds: 1),
+    int defaultCooldownSeconds = 60,
+  })  : _cooldownTick = cooldownTick,
+        _defaultCooldownSeconds = defaultCooldownSeconds,
+        super(const EmailVerificationState());
+
+  void startPendingVerification(String email) {
+    final trimmed = email.trim();
+    state = EmailVerificationState(
+      status: EmailVerificationStatus.pending,
+      pendingEmail: trimmed.isNotEmpty ? trimmed : null,
+      infoMessage:
+          'We sent a verification link to your email. Please open it on this device to verify your account.',
+    );
+  }
+
+  /// Processes an incoming email-verification deep link (cold-start or foreground).
+  ///
+  /// Never marks an account verified merely from opening a link — always checks
+  /// actual Supabase user state via [refreshVerificationStatus].
+  bool handleIncomingVerificationUri(Uri uri) {
+    if (!AuthRedirectConfig.isEmailVerificationUri(uri)) {
+      return false;
+    }
+
+    final dedupeKey =
+        '${uri.scheme}://${uri.host}${uri.path}#${uri.query.length}:${uri.fragment.length}';
+    if (_lastHandledUriKey == dedupeKey && state.isFlowActive) {
+      return true;
+    }
+    _lastHandledUriKey = dedupeKey;
+
+    final uriError = AuthRedirectConfig.extractRecoveryError(uri);
+    if (uriError != null) {
+      debugPrint(
+          '[EmailVerification] Verification callback returned error code=${uriError.code ?? 'unknown'}');
+      state = EmailVerificationState(
+        status: EmailVerificationStatus.error,
+        pendingEmail: state.pendingEmail,
+        errorMessage: uriError.userMessage
+            .replaceAll('password reset', 'verification')
+            .replaceAll('reset email', 'verification email')
+            .replaceAll('reset link', 'verification link'),
+      );
+      return true;
+    }
+
+    if (!AuthRedirectConfig.hasRecoveryAuthPayload(uri)) {
+      state = EmailVerificationState(
+        status: EmailVerificationStatus.error,
+        pendingEmail: state.pendingEmail,
+        errorMessage:
+            'This verification link is incomplete or invalid. Please request a new verification email.',
+      );
+      return true;
+    }
+
+    state = state.copyWith(
+      status: EmailVerificationStatus.verifying,
+      clearErrorMessage: true,
+      infoMessage: 'Confirming your email verification with Supabase...',
+    );
+    unawaited(refreshVerificationStatus());
+    return true;
+  }
+
+  /// Queries Supabase for the authoritative verification status of the current user.
+  Future<bool> refreshVerificationStatus() async {
+    if (state.isChecking) return state.isVerified;
+    state = state.copyWith(isChecking: true, clearErrorMessage: true);
+    try {
+      final user = await _authRepository.refreshCurrentUser();
+      if (user != null && user.isEmailVerified) {
+        state = state.copyWith(
+          status: EmailVerificationStatus.verified,
+          isChecking: false,
+          clearErrorMessage: true,
+          infoMessage: 'Your email address is verified.',
+        );
+        return true;
+      }
+      state = state.copyWith(
+        status: EmailVerificationStatus.pending,
+        isChecking: false,
+        infoMessage:
+            'Your email is not verified yet. Please tap the link in your inbox and try again.',
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        status: EmailVerificationStatus.error,
+        isChecking: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  /// Requests a new verification email with cooldown & duplicate-send protection.
+  Future<bool> resendVerificationEmail([String? explicitEmail]) async {
+    if (state.isResending) return false;
+    if (state.resendCooldownSeconds > 0) {
+      state = state.copyWith(
+        errorMessage:
+            'Please wait ${state.resendCooldownSeconds}s before requesting another email.',
+      );
+      return false;
+    }
+
+    final targetEmail = (explicitEmail ?? state.pendingEmail ?? '').trim();
+    if (targetEmail.isEmpty || !targetEmail.contains('@')) {
+      state = state.copyWith(
+        errorMessage: 'Please enter a valid email address.',
+        clearInfoMessage: true,
+      );
+      return false;
+    }
+
+    state = state.copyWith(
+      isResending: true,
+      pendingEmail: targetEmail,
+      clearErrorMessage: true,
+      clearInfoMessage: true,
+    );
+
+    try {
+      // Check if the currently signed-in account is already verified.
+      final current = await _authRepository.refreshCurrentUser();
+      if (current != null &&
+          current.isEmailVerified &&
+          current.email.toLowerCase() == targetEmail.toLowerCase()) {
+        state = state.copyWith(
+          status: EmailVerificationStatus.verified,
+          isResending: false,
+          infoMessage: 'This account is already verified. You can continue.',
+        );
+        return true;
+      }
+
+      await _authRepository.resendVerificationEmail(targetEmail);
+      _startCooldown();
+      state = state.copyWith(
+        status: EmailVerificationStatus.pending,
+        isResending: false,
+        clearErrorMessage: true,
+        infoMessage:
+            'If an unverified account exists for that address, a new verification email has been sent.',
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isResending: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+        clearInfoMessage: true,
+      );
+      return false;
+    }
+  }
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    state = state.copyWith(resendCooldownSeconds: _defaultCooldownSeconds);
+    _cooldownTimer = Timer.periodic(_cooldownTick, (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final next = state.resendCooldownSeconds - 1;
+      if (next <= 0) {
+        timer.cancel();
+        state = state.copyWith(resendCooldownSeconds: 0);
+      } else {
+        state = state.copyWith(resendCooldownSeconds: next);
+      }
+    });
+  }
+
+  void clearVerificationState() {
+    _cooldownTimer?.cancel();
+    _lastHandledUriKey = null;
+    state = const EmailVerificationState();
+  }
+
+  @override
+  void dispose() {
+    _cooldownTimer?.cancel();
+    super.dispose();
+  }
+}
+
+final emailVerificationProvider =
+    StateNotifierProvider<EmailVerificationNotifier, EmailVerificationState>(
+        (ref) {
+  return EmailVerificationNotifier(ref.watch(authRepositoryProvider));
+});
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return SupabaseAuthRepository();
 });

@@ -74,6 +74,7 @@ class SupabaseAuthRepository implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
+    String? emailRedirectTo,
   }) async {
     final client = _client;
     if (client == null) {
@@ -83,9 +84,13 @@ class SupabaseAuthRepository implements AuthRepository {
 
     try {
       final trimmedName = displayName.trim();
+      final resolvedRedirect = AuthRedirectConfig.resolveEmailVerifyRedirectUrl(
+        override: emailRedirectTo,
+      );
       final res = await client.auth.signUp(
         email: email.trim(),
         password: password,
+        emailRedirectTo: resolvedRedirect,
         data: {
           if (trimmedName.isNotEmpty) 'display_name': trimmedName,
           if (trimmedName.isNotEmpty) 'full_name': trimmedName,
@@ -96,6 +101,113 @@ class SupabaseAuthRepository implements AuthRepository {
         throw Exception('Account creation failed. Please try again.');
       }
       return AuthUser.fromSupabase(user);
+    } on ArgumentError catch (e) {
+      throw Exception(e.message ?? 'Invalid verification redirect URL.');
+    } on AuthException catch (e) {
+      throw Exception(_mapSupabaseAuthError(e));
+    } catch (e) {
+      throw Exception(_mapGenericAuthError(e));
+    }
+  }
+
+  @override
+  Future<void> resendVerificationEmail(
+    String email, {
+    String? redirectTo,
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
+    }
+
+    try {
+      final resolvedRedirect = AuthRedirectConfig.resolveEmailVerifyRedirectUrl(
+        override: redirectTo,
+      );
+      await client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+        emailRedirectTo: resolvedRedirect,
+      );
+    } on ArgumentError catch (e) {
+      throw Exception(e.message ?? 'Invalid verification redirect URL.');
+    } on AuthException catch (e) {
+      throw Exception(_mapSupabaseAuthError(e));
+    } catch (e) {
+      throw Exception(_mapGenericAuthError(e));
+    }
+  }
+
+  @override
+  Future<AuthUser?> refreshCurrentUser() async {
+    final client = _client;
+    if (client == null) return null;
+    if (client.auth.currentSession == null) return null;
+    try {
+      final response = await client.auth.getUser();
+      final user = response.user;
+      return user != null ? AuthUser.fromSupabase(user) : null;
+    } on AuthException catch (e) {
+      throw Exception(_mapSupabaseAuthError(e));
+    } catch (e) {
+      throw Exception(_mapGenericAuthError(e));
+    }
+  }
+
+  @override
+  Future<void> reauthenticateWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
+    }
+    try {
+      final res = await client.auth.signInWithPassword(
+        email: email.trim(),
+        password: password,
+      );
+      if (res.user == null) {
+        throw Exception('Please verify your password to continue.');
+      }
+    } on AuthException catch (e) {
+      throw Exception(_mapSupabaseAuthError(e));
+    } catch (e) {
+      throw Exception(_mapGenericAuthError(e));
+    }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    final client = _client;
+    if (client == null) {
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
+    }
+    final session = client.auth.currentSession;
+    if (session == null) {
+      throw Exception(
+          'Your session has expired. Please sign in again before deleting your account.');
+    }
+
+    try {
+      final response = await client.functions.invoke('delete-account');
+      if (response.status < 200 || response.status >= 300) {
+        final data = response.data;
+        final serverMsg = (data is Map && data['error'] is String)
+            ? data['error'] as String
+            : 'Unable to delete your account right now. Please try again.';
+        throw Exception(serverMsg);
+      }
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final serverMsg = (details is Map && details['error'] is String)
+          ? details['error'] as String
+          : 'Unable to delete your account right now. Please try again.';
+      throw Exception(serverMsg);
     } on AuthException catch (e) {
       throw Exception(_mapSupabaseAuthError(e));
     } catch (e) {

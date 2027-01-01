@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/theme_provider.dart';
+import '../../../core/storage/hive_service.dart';
 import '../../library/providers/library_providers.dart';
 import '../../media/providers/media_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -464,7 +465,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                             subtitle: Text(
                               'Sync favorites and playlists across all your devices',
-                              style: TextStyle(color: context.colors.textSecondary),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary),
                             ),
                             trailing: Icon(Icons.chevron_right,
                                 color: context.colors.textSecondary),
@@ -483,8 +485,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                             subtitle: Text(
                               'Signed in as ${authUser?.email}',
-                              style:
-                                  TextStyle(color: context.colors.textSecondary),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary),
                             ),
                             onTap: () => _confirmSignOut(context),
                           ),
@@ -513,7 +515,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                             'Unknown Artist'
                                     ? 'Primary: ${profile.favoriteArtist}'
                                     : 'Select artists to tailor your recommendations'),
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
@@ -538,8 +541,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   ),
                                   backgroundColor: context.colors.surfaceInput,
                                   side: BorderSide(
-                                      color:
-                                          context.colors.borderSubtle.withOpacity(0.8)),
+                                      color: context.colors.borderSubtle
+                                          .withOpacity(0.8)),
                                   visualDensity: VisualDensity.compact,
                                   materialTapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
@@ -567,7 +570,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 : settings.preferredSource == 'preferYouTube'
                                     ? 'Prefer YouTube Music'
                                     : 'Ask Every Time',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: DropdownButton<String>(
                             value: settings.preferredSource,
@@ -617,10 +621,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ? Text('Last scanned: ${settings.lastScanTime}',
                                   style: TextStyle(
                                       color: context.colors.textSecondary))
-                              : Text(
-                                  'Scan directories for offline audio files',
-                                  style:
-                                      TextStyle(color: context.colors.textSecondary)),
+                              : Text('Scan directories for offline audio files',
+                                  style: TextStyle(
+                                      color: context.colors.textSecondary)),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
                           onTap: () async {
@@ -660,7 +663,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Reload tags and local file information',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: _isRefreshingMetadata
                               ? SizedBox(
@@ -736,7 +740,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Allow music to continue when app is minimized',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           activeColor: context.colors.accentTint,
                           value: settings.backgroundPlayback,
@@ -745,8 +750,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         Divider(height: 1),
                         SwitchListTile(
-                          secondary: Icon(
-                              Icons.notifications_active_outlined,
+                          secondary: Icon(Icons.notifications_active_outlined,
                               color: context.colors.textPrimary),
                           title: Text(
                             'Media Notification',
@@ -756,7 +760,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Display playback controls in notification drawer',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           activeColor: context.colors.accentTint,
                           value: settings.mediaNotification,
@@ -778,8 +783,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         Divider(height: 1),
                         SwitchListTile(
-                          secondary: Icon(
-                              Icons.screen_lock_portrait_outlined,
+                          secondary: Icon(Icons.screen_lock_portrait_outlined,
                               color: context.colors.textPrimary),
                           title: Text(
                             'Lock Screen Controls',
@@ -789,7 +793,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Show playback controls on device lock screen',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           activeColor: context.colors.accentTint,
                           value: settings.lockScreenControls,
@@ -808,7 +813,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Restore last active song state when Miee starts',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           activeColor: context.colors.accentTint,
                           value: settings.resumePlayback,
@@ -888,8 +894,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         Divider(height: 1),
                         ListTile(
-                          leading: Icon(
-                              Icons.image_not_supported_outlined,
+                          leading: Icon(Icons.image_not_supported_outlined,
                               color: context.colors.textPrimary),
                           title: Text(
                             'Clear Artwork Cache',
@@ -899,7 +904,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Free up image storage ($_artworkCacheSize)',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -922,7 +928,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Delete temporary application cache files',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -945,7 +952,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Wipe all custom playlists, favorites, and history',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -975,7 +983,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             '$searchHistoryCount cached queries in local search history',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                         ),
                         Divider(height: 1),
@@ -990,7 +999,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Remove all recent search queries and suggestions',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           onTap: () => _confirmAction(
                             context,
@@ -1069,6 +1079,36 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             );
                           },
                         ),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final authUser = ref.watch(currentAuthUserProvider);
+                            if (authUser == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return ListTile(
+                              leading: const Icon(
+                                Icons.person_remove_outlined,
+                                color: Colors.redAccent,
+                              ),
+                              title: const Text(
+                                'Delete account',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Permanently delete your account and personal data',
+                                style: TextStyle(
+                                  color: context.colors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              onTap: () =>
+                                  _showDeleteAccountDialog(authUser.email),
+                            );
+                          },
+                        ),
                       ],
                     ),
 
@@ -1087,7 +1127,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'A quiet note on how this space came to be',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
@@ -1106,12 +1147,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             final versionText = installed != null
                                 ? 'v${installed.versionName} (Build ${installed.versionCode})'
                                 : 'v3.0.0 (Build 3)';
-                            final statusText =
-                                updateState.status == UpdateStatus.checking
-                                    ? 'Checking for updates…'
-                                    : updateState.hasUpdate
-                                        ? 'Update available: v${updateState.latestRelease!.versionName}'
-                                        : 'Up to date • Tap to check';
+                            final statusText = updateState.status ==
+                                    UpdateStatus.checking
+                                ? 'Checking for updates…'
+                                : updateState.hasUpdate
+                                    ? 'Update available: v${updateState.latestRelease!.versionName}'
+                                    : 'Up to date • Tap to check';
                             return ListTile(
                               leading: Icon(Icons.system_update_rounded,
                                   color: updateState.hasUpdate
@@ -1161,7 +1202,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 AppUpdateCard(),
-                                                if (s.isDismissedForCurrentRelease)
+                                                if (s
+                                                    .isDismissedForCurrentRelease)
                                                   Container(
                                                     padding:
                                                         const EdgeInsets.all(
@@ -1248,7 +1290,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                               'v3.0.0 (Build 3) • Production Release',
-                              style: TextStyle(color: context.colors.textSecondary)),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary)),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
                           onTap: () =>
@@ -1271,7 +1314,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                             'Review third-party library notices and license terms',
-                            style: TextStyle(color: context.colors.textSecondary),
+                            style:
+                                TextStyle(color: context.colors.textSecondary),
                           ),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
@@ -1295,7 +1339,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                               'Review data handling, cloud sync, and user rights',
-                              style: TextStyle(color: context.colors.textSecondary)),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary)),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
                           onTap: () =>
@@ -1318,7 +1363,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           subtitle: Text(
                               'Review conditions of usage, content rights, and disclaimers',
-                              style: TextStyle(color: context.colors.textSecondary)),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary)),
                           trailing: Icon(Icons.chevron_right,
                               color: context.colors.textSecondary),
                           onTap: () =>
@@ -1340,7 +1386,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 color: context.colors.textPrimary),
                           ),
                           subtitle: Text('imposterz.rev02@gmail.com',
-                              style: TextStyle(color: context.colors.textSecondary)),
+                              style: TextStyle(
+                                  color: context.colors.textSecondary)),
                           trailing: Icon(Icons.open_in_new_rounded,
                               size: 18.0, color: context.colors.textSecondary),
                           onTap: () => _contactSupport(context),
@@ -1447,16 +1494,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     label: 'Appearance: $label',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(9.0),
-                      onTap: () =>
-                          ref.read(themeModeProvider.notifier).setThemeMode(mode),
+                      onTap: () => ref
+                          .read(themeModeProvider.notifier)
+                          .setThemeMode(mode),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(
                             vertical: 9.0, horizontal: 6.0),
                         decoration: BoxDecoration(
-                          color: isSelected
-                              ? c.accentCobalt
-                              : Colors.transparent,
+                          color:
+                              isSelected ? c.accentCobalt : Colors.transparent,
                           borderRadius: BorderRadius.circular(9.0),
                         ),
                         child: Row(
@@ -1478,8 +1525,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   fontWeight: isSelected
                                       ? FontWeight.w700
                                       : FontWeight.w500,
-                                  color:
-                                      isSelected ? c.onPrimary : c.textSecondary,
+                                  color: isSelected
+                                      ? c.onPrimary
+                                      : c.textSecondary,
                                 ),
                               ),
                             ),
@@ -1575,8 +1623,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SizedBox(width: 8.0),
                     Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 6.0, vertical: 2.0),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
                       decoration: BoxDecoration(
                         color: isAuthenticated
                             ? context.colors.accentTint.withOpacity(0.12)
@@ -1823,9 +1871,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
         title: Text(title,
             style: TextStyle(
-                fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
-        content:
-            Text(message, style: TextStyle(color: context.colors.textSecondary)),
+                fontWeight: FontWeight.bold,
+                color: context.colors.textPrimary)),
+        content: Text(message,
+            style: TextStyle(color: context.colors.textSecondary)),
         actions: [
           TextButton(
             child: Text('Cancel',
@@ -1836,7 +1885,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             child: Text(
               actionLabel,
               style: TextStyle(
-                color: isDestructive ? Colors.redAccent : context.colors.accentTint,
+                color: isDestructive
+                    ? Colors.redAccent
+                    : context.colors.accentTint,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -1846,6 +1897,198 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  void _showDeleteAccountDialog(String userEmail) {
+    final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
+    bool isDeleting = false;
+    bool obscurePassword = true;
+    String? errorMessage;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: context.colors.surfaceCard,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
+          title: Text(
+            'Delete Account',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: context.colors.textPrimary,
+            ),
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'This action is permanent and cannot be undone. Your account, liked songs, playlists you own, and listening history will be deleted. Shared rooms and playlists owned by others will remain intact.',
+                    style: TextStyle(
+                      color: context.colors.textSecondary,
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: obscurePassword,
+                    enabled: !isDeleting,
+                    decoration: InputDecoration(
+                      labelText: 'Confirm password',
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () => setDialogState(
+                          () => obscurePassword = !obscurePassword,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmController,
+                    enabled: !isDeleting,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Type DELETE to confirm',
+                    ),
+                  ),
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      errorMessage!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isDeleting
+                  ? null
+                  : () {
+                      passwordController.dispose();
+                      confirmController.dispose();
+                      Navigator.pop(dialogCtx);
+                    },
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: context.colors.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+              onPressed: isDeleting
+                  ? null
+                  : () async {
+                      final password = passwordController.text;
+                      final confirmation = confirmController.text.trim();
+                      if (password.isEmpty) {
+                        setDialogState(() {
+                          errorMessage =
+                              'Please enter your password to verify your identity.';
+                        });
+                        return;
+                      }
+                      if (confirmation != 'DELETE') {
+                        setDialogState(() {
+                          errorMessage =
+                              'Please type DELETE exactly to confirm permanent deletion.';
+                        });
+                        return;
+                      }
+
+                      final messenger = ScaffoldMessenger.of(context);
+                      final router = GoRouter.of(context);
+                      setDialogState(() {
+                        isDeleting = true;
+                        errorMessage = null;
+                      });
+
+                      try {
+                        final authRepo = ref.read(authRepositoryProvider);
+                        await authRepo.reauthenticateWithPassword(
+                          email: userEmail,
+                          password: password,
+                        );
+                        await authRepo.deleteAccount();
+
+                        // Clean up local account-specific data & auth state only
+                        // AFTER privileged server deletion succeeds.
+                        await HiveService.clearUserDataBoxes();
+                        ref
+                            .read(passwordRecoveryProvider.notifier)
+                            .clearRecoveryState();
+                        ref
+                            .read(emailVerificationProvider.notifier)
+                            .clearVerificationState();
+                        try {
+                          await ref
+                              .read(authControllerProvider.notifier)
+                              .signOut();
+                        } catch (_) {}
+
+                        passwordController.dispose();
+                        confirmController.dispose();
+                        if (dialogCtx.mounted) {
+                          Navigator.pop(dialogCtx);
+                        }
+                        if (mounted) {
+                          router.go('/login');
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Your account has been permanently deleted.',
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (dialogCtx.mounted) {
+                          setDialogState(() {
+                            isDeleting = false;
+                            errorMessage =
+                                e.toString().replaceFirst('Exception: ', '');
+                          });
+                        }
+                      }
+                    },
+              child: isDeleting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Delete Forever'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1863,7 +2106,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
           title: Text('Sign Out',
               style: TextStyle(
-                  fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
+                  fontWeight: FontWeight.bold,
+                  color: context.colors.textPrimary)),
           content: _isSigningOut
               ? Row(
                   children: [
@@ -1961,14 +2205,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
         title: Text(title,
             style: TextStyle(
-                fontWeight: FontWeight.bold, color: context.colors.textPrimary)),
+                fontWeight: FontWeight.bold,
+                color: context.colors.textPrimary)),
         content: Text(body,
             style: TextStyle(color: context.colors.textSecondary, height: 1.4)),
         actions: [
           TextButton(
             child: Text('OK',
                 style: TextStyle(
-                    color: context.colors.accentTint, fontWeight: FontWeight.bold)),
+                    color: context.colors.accentTint,
+                    fontWeight: FontWeight.bold)),
             onPressed: () => Navigator.pop(context),
           ),
         ],
