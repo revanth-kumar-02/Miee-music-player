@@ -72,13 +72,23 @@ class PlaybackSourceResolver {
 
   /// Verified record label channels prioritized during candidate scoring.
   static const List<String> _officialMusicLabels = [
+    'sony music south',
+    'sonymusicsouth',
     'sony music',
+    't-series tamil',
+    't-series telugu',
+    't-series malayalam',
     't-series',
+    'zee music south',
     'zee music',
     'aditya music',
+    'think music india',
     'think music',
     'speed records',
     'tips official',
+    'tips tamil',
+    'tips malayalam',
+    'tips telugu',
     'universal music',
     'warner music',
     'interscope',
@@ -91,9 +101,26 @@ class PlaybackSourceResolver {
     'virgin records',
     'lahari music',
     'sun tv',
+    'sun music',
+    'sunnxt',
     'yrf',
     'divo music',
+    'saregama tamil',
+    'saregama malayalam',
+    'saregama telugu',
     'saregama',
+    'muzik247',
+    'manorama music',
+    'satyam audios',
+    'junglee music',
+    'anand audio',
+    'ap international',
+    'ayngaran',
+    'times music',
+    'mango music',
+    'eros now',
+    'vijay music',
+    'trend music',
     'tips',
   ];
 
@@ -225,10 +252,38 @@ class PlaybackSourceResolver {
     String? expectedLanguage,
     Set<String> excludeVideoIds = const {},
   }) async {
+    final result = await resolveCandidateDetailed(
+      title: title,
+      artist: artist,
+      durationStr: durationStr,
+      durationMs: durationMs,
+      album: album,
+      expectedLanguage: expectedLanguage,
+      excludeVideoIds: excludeVideoIds,
+    );
+    return result.candidate;
+  }
+
+  /// Resolves the optimal [YouTubeVideo] candidate and returns structured
+  /// diagnostics explaining the selection or exact failure classification.
+  Future<PlaybackResolutionResult> resolveCandidateDetailed({
+    required String title,
+    required String artist,
+    String? durationStr,
+    int? durationMs,
+    String? album,
+    String? expectedLanguage,
+    Set<String> excludeVideoIds = const {},
+  }) async {
     final cleanTitle = _cleanQueryText(title);
     final cleanArtist = _cleanQueryText(artist);
     final cleanAlbum = album != null ? _cleanQueryText(album) : null;
-    if (cleanTitle.isEmpty) return null;
+    if (cleanTitle.isEmpty) {
+      return const PlaybackResolutionResult(
+        status: PlaybackResolutionStatus.noMatchingRecording,
+        rejectionReason: 'Empty recording title',
+      );
+    }
 
     final langClassification = SongLanguageClassifier.classifyTextDetailed(
       title: cleanTitle,
@@ -271,7 +326,11 @@ class PlaybackSourceResolver {
       if (!effectiveExcludeIds.contains(cached.id) && !cacheConflict) {
         debugPrint(
             '[PlaybackSourceResolver] Cache HIT for $cacheKey -> ${cached.id}');
-        return cached;
+        return PlaybackResolutionResult(
+          status: PlaybackResolutionStatus.resolved,
+          candidate: cached,
+          fromCache: true,
+        );
       }
       debugPrint(
           '[PlaybackSourceResolver] Cache SKIPPED for $cacheKey (excluded or language conflict ${cached.id})');
@@ -279,26 +338,37 @@ class PlaybackSourceResolver {
 
     if (effectiveExcludeIds.isEmpty &&
         _inFlightResolutions.containsKey(cacheKey)) {
-      return await _inFlightResolutions[cacheKey]!;
+      final shared = await _inFlightResolutions[cacheKey]!;
+      return PlaybackResolutionResult(
+        status: shared != null
+            ? PlaybackResolutionStatus.resolved
+            : PlaybackResolutionStatus.unavailable,
+        candidate: shared,
+        rejectionReason: shared == null
+            ? 'In-flight resolution did not find a valid source'
+            : null,
+      );
     }
 
-    final future = _resolveCandidateInternal(
+    final detailedFuture = _resolveCandidateInternalDetailed(
       cleanTitle: cleanTitle,
       cleanArtist: cleanArtist,
       targetSec: targetSec,
       album: cleanAlbum,
       expectedLanguage: resolvedExpectedLang,
       excludeVideoIds: effectiveExcludeIds,
-    ).whenComplete(() {
-      if (effectiveExcludeIds.isEmpty) {
-        _inFlightResolutions.remove(cacheKey);
-      }
-    });
+    );
 
     if (effectiveExcludeIds.isEmpty) {
-      _inFlightResolutions[cacheKey] = future;
+      final sharedFuture = detailedFuture.then((r) => r.candidate);
+      _inFlightResolutions[cacheKey] = sharedFuture;
+      unawaited(sharedFuture.whenComplete(() {
+        _inFlightResolutions.remove(cacheKey);
+      }));
     }
-    final resolved = await future;
+
+    final result = await detailedFuture;
+    final resolved = result.candidate;
 
     if (resolved != null &&
         isValidYouTubeVideoId(resolved.id) &&
@@ -309,7 +379,7 @@ class PlaybackSourceResolver {
       _resolvedCandidateCache[cacheKey] = resolved;
     }
 
-    return resolved;
+    return result;
   }
 
   /// Resolves audio playback source for an existing canonical [YouTubeVideo] instance,
@@ -514,7 +584,7 @@ class PlaybackSourceResolver {
     return diff <= maxAllowedDiff;
   }
 
-  Future<YouTubeVideo?> _resolveCandidateInternal({
+  Future<PlaybackResolutionResult> _resolveCandidateInternalDetailed({
     required String cleanTitle,
     required String cleanArtist,
     required int targetSec,
@@ -531,13 +601,18 @@ class PlaybackSourceResolver {
 
     final seenCandidateIds = <String>{};
     final accumulatedCandidates = <YouTubeVideo>[];
+    final diagnostics = <PlaybackCandidateDiagnostic>[];
     _ScoredCandidate? bestOverall;
+    var hadTitleMatchRejected = false;
+    String? lastValidationRejection;
+    var fallbackAttempts = 0;
 
     for (var qIndex = 0; qIndex < queries.length; qIndex++) {
       final query = queries[qIndex];
+      if (qIndex > 0) fallbackAttempts++;
       final label = qIndex == 0 ? 'Primary search' : 'Fallback search #$qIndex';
       debugPrint(
-          '[PlaybackSourceResolver] $label: "$query" (targetDur: ${targetSec}s)');
+          '[PlaybackSourceResolver] $label: "$query" (targetDur: ${targetSec}s, album: "${album ?? ''}", lang: "${expectedLanguage ?? 'unknown'}")');
 
       final batch = await _executeSearch(query);
       if (batch.isEmpty) {
@@ -559,7 +634,15 @@ class PlaybackSourceResolver {
         album: album,
         expectedLanguage: expectedLanguage,
         excludeVideoIds: excludeVideoIds,
+        diagnosticsOut: diagnostics,
       );
+
+      for (final diag in diagnostics) {
+        if (!diag.accepted && diag.titleScore > 0) {
+          hadTitleMatchRejected = true;
+          lastValidationRejection ??= diag.rejectionReason;
+        }
+      }
 
       if (batchBest != null) {
         if (bestOverall == null ||
@@ -596,7 +679,7 @@ class PlaybackSourceResolver {
           final earlyLang = earlyIsUncorroborated
               ? null
               : (expectedLanguage ?? earlyInfo.expectedLanguage);
-          return earlyVideo.copyWith(
+          final finalVideo = earlyVideo.copyWith(
             albumName: earlyVideo.albumName ?? album,
             versionInfo: earlyInfo.copyWith(
               expectedLanguage: earlyLang,
@@ -604,6 +687,13 @@ class PlaybackSourceResolver {
               albumName: earlyVideo.albumName ?? album,
               sourceVideoId: earlyVideo.id,
             ),
+          );
+          return PlaybackResolutionResult(
+            status: PlaybackResolutionStatus.resolved,
+            candidate: finalVideo,
+            diagnostics: diagnostics,
+            fallbackAttempts: fallbackAttempts,
+            totalCandidatesEvaluated: accumulatedCandidates.length,
           );
         }
       }
@@ -636,7 +726,7 @@ class PlaybackSourceResolver {
           ? null
           : (expectedLanguage ?? baseInfo.expectedLanguage);
 
-      return baseVideo.copyWith(
+      final finalVideo = baseVideo.copyWith(
         albumName: baseVideo.albumName ?? album,
         versionInfo: baseInfo.copyWith(
           expectedLanguage: effectiveLang,
@@ -645,11 +735,36 @@ class PlaybackSourceResolver {
           sourceVideoId: baseVideo.id,
         ),
       );
+      return PlaybackResolutionResult(
+        status: PlaybackResolutionStatus.resolved,
+        candidate: finalVideo,
+        diagnostics: diagnostics,
+        fallbackAttempts: fallbackAttempts,
+        totalCandidatesEvaluated: accumulatedCandidates.length,
+      );
     }
 
+    final failureStatus = accumulatedCandidates.isEmpty
+        ? PlaybackResolutionStatus.noMatchingRecording
+        : (hadTitleMatchRejected
+            ? PlaybackResolutionStatus.rejectedByValidation
+            : PlaybackResolutionStatus.noMatchingRecording);
+    final reason = accumulatedCandidates.isEmpty
+        ? 'No YouTube candidates returned across ${queries.length} queries'
+        : (hadTitleMatchRejected
+            ? (lastValidationRejection ??
+                'Matching recording found but rejected by validation')
+            : 'No candidate matched requested recording identity');
+
     debugPrint(
-        '[PlaybackSourceResolver] No confident match for "$cleanTitle" by "$cleanArtist" across ${accumulatedCandidates.length} candidates');
-    return null;
+        '[PlaybackSourceResolver] FAILED ($failureStatus): "$cleanTitle" by "$cleanArtist" across ${accumulatedCandidates.length} candidates -> $reason');
+    return PlaybackResolutionResult(
+      status: failureStatus,
+      rejectionReason: reason,
+      diagnostics: diagnostics,
+      fallbackAttempts: fallbackAttempts,
+      totalCandidatesEvaluated: accumulatedCandidates.length,
+    );
   }
 
   List<String> _buildSearchQueries({
@@ -768,11 +883,38 @@ class PlaybackSourceResolver {
     String? album,
     String? expectedLanguage,
     Set<String> excludeVideoIds = const {},
+    List<PlaybackCandidateDiagnostic>? diagnosticsOut,
   }) {
     _ScoredCandidate? best;
     for (final candidate in candidates) {
-      if (!isValidYouTubeVideoId(candidate.id)) continue;
-      if (excludeVideoIds.contains(candidate.id)) continue;
+      if (!isValidYouTubeVideoId(candidate.id)) {
+        diagnosticsOut?.add(PlaybackCandidateDiagnostic(
+          videoId: candidate.id,
+          title: candidate.title,
+          channelTitle: candidate.channelTitle,
+          duration: candidate.duration,
+          totalScore: -1000,
+          titleScore: -100,
+          durationOk: false,
+          accepted: false,
+          rejectionReason: 'Invalid YouTube video ID',
+        ));
+        continue;
+      }
+      if (excludeVideoIds.contains(candidate.id)) {
+        diagnosticsOut?.add(PlaybackCandidateDiagnostic(
+          videoId: candidate.id,
+          title: candidate.title,
+          channelTitle: candidate.channelTitle,
+          duration: candidate.duration,
+          totalScore: -1000,
+          titleScore: 0,
+          durationOk: false,
+          accepted: false,
+          rejectionReason: 'Candidate previously failed or excluded',
+        ));
+        continue;
+      }
 
       final candScore = _evaluateCandidate(
         candidate: candidate,
@@ -788,12 +930,43 @@ class PlaybackSourceResolver {
         candidateDurationStr: candidate.duration,
       );
 
-      debugPrint(
-          '[PlaybackSourceResolver] Candidate: "${candidate.title}" [chan: "${candidate.channelTitle}", dur: ${candidate.duration}] -> score: ${candScore.score} (titleScore: ${candScore.titleScore}, lang: ${candScore.languageConfidence.name}, durationOk: $durationOk)');
-
-      if (candScore.titleScore > 0 &&
+      final accepted = candScore.titleScore > 0 &&
           candScore.score >= _minAcceptableScore &&
-          durationOk) {
+          durationOk;
+      String? rejectionReason;
+      if (!accepted) {
+        if (candScore.languageConfidence ==
+            CandidateLanguageConfidence.contradiction) {
+          rejectionReason = 'Language contradiction';
+        } else if (!durationOk) {
+          final candSec = _parseDurationSeconds(candidate.duration);
+          rejectionReason =
+              'Duration mismatch (target: ${targetDurationSec}s, candidate: ${candSec}s)';
+        } else if (candScore.titleScore <= 0) {
+          rejectionReason = 'Title identity mismatch';
+        } else {
+          rejectionReason =
+              'Score ${candScore.score} below minimum $_minAcceptableScore';
+        }
+      }
+
+      diagnosticsOut?.add(PlaybackCandidateDiagnostic(
+        videoId: candidate.id,
+        title: candidate.title,
+        channelTitle: candidate.channelTitle,
+        duration: candidate.duration,
+        totalScore: candScore.score,
+        titleScore: candScore.titleScore,
+        languageConfidence: candScore.languageConfidence,
+        durationOk: durationOk,
+        accepted: accepted,
+        rejectionReason: rejectionReason,
+      ));
+
+      debugPrint(
+          '[PlaybackSourceResolver] Candidate: "${candidate.title}" [id: ${candidate.id}, chan: "${candidate.channelTitle}", dur: ${candidate.duration}] -> score: ${candScore.score} (titleScore: ${candScore.titleScore}, lang: ${candScore.languageConfidence.name}, durationOk: $durationOk${rejectionReason != null ? ', rejected: $rejectionReason' : ''})');
+
+      if (accepted) {
         final scored = _ScoredCandidate(
           candidate,
           candScore.score,
@@ -1058,15 +1231,26 @@ class PlaybackSourceResolver {
         _containsWordOrToken(titleLower, 'reaction')) {
       score -= 150;
     }
+    final normAlbum =
+        album != null ? _normalizeForComparison(extractCoreTitle(album)) : '';
+    final albumMentionsScene =
+        normAlbum.isNotEmpty && normAlbum.contains('scene');
+    final titleWithoutFromAttribution = stripSoundtrackAttributions(titleLower);
+    final hasExplicitClipPhrase = titleLower.contains('movie clip') ||
+        titleLower.contains('scene clip') ||
+        titleLower.contains('film scene') ||
+        titleLower.contains('ending scene') ||
+        titleLower.contains('fight scene') ||
+        titleLower.contains('climax scene') ||
+        titleLower.contains('deleted scene') ||
+        titleLower.contains('comedy scene') ||
+        titleLower.contains('action scene') ||
+        titleLower.contains('soundtrack scene') ||
+        titleLower.contains('full movie');
     if (!normTitle.contains('scene') &&
-        (_containsWordOrToken(titleLower, 'scene') ||
-            titleLower.contains('movie clip') ||
-            titleLower.contains('scene clip') ||
-            titleLower.contains('film scene') ||
-            titleLower.contains('ending scene') ||
-            titleLower.contains('fight scene') ||
-            titleLower.contains('soundtrack scene') ||
-            titleLower.contains('full movie'))) {
+        (hasExplicitClipPhrase ||
+            (!albumMentionsScene &&
+                _containsWordOrToken(titleWithoutFromAttribution, 'scene')))) {
       score -= 150;
     }
     if (!normTitle.contains('slowed') &&
@@ -1108,6 +1292,7 @@ class PlaybackSourceResolver {
     }
 
     // Album/soundtrack identity boost when album metadata aligns
+    var albumMatched = false;
     if (album != null && album.trim().isNotEmpty) {
       final albumCore = extractCoreTitle(album);
       final albumTokens = _tokenizeTitle(albumCore)
@@ -1120,6 +1305,7 @@ class PlaybackSourceResolver {
         if (matchedAlbumTokens >= 2 ||
             (albumTokens.length == 1 && matchedAlbumTokens == 1)) {
           score += 25;
+          albumMatched = true;
         }
       }
     }
@@ -1158,10 +1344,13 @@ class PlaybackSourceResolver {
       }
     }
 
-    // Require either artist or channel or title alignment when no label channel verified
+    // Require either artist, channel, known label, or strong album+title alignment.
+    // Do not penalize legitimate soundtrack uploads with incomplete channel labels
+    // when both the exact/core title and canonical film/album match.
     if (!artistMatchedChannel &&
         !artistMatchedTitle &&
-        !_isKnownLabel(channelLower)) {
+        !_isKnownLabel(channelLower) &&
+        !(albumMatched && titleScore >= 60)) {
       score -= 45;
     }
 
@@ -1424,6 +1613,29 @@ class PlaybackSourceResolver {
       reliableArtist: cleanArtist.isNotEmpty ? cleanArtist : null,
     );
     return extractCoreTitle(cleaned.title);
+  }
+
+  /// Removes soundtrack attribution clauses such as `(From "Scene")` or
+  /// `- From "Movie"` so film names overlapping clip words do not trigger
+  /// false scene-clip penalties.
+  static String stripSoundtrackAttributions(String rawTitle) {
+    return rawTitle
+        .replaceAll(
+          RegExp(
+            r'[\(\[\{]\s*from\s+(?:the\s+)?(?:movie|film|motion\s+picture|album)?\s*[^\)\]\}]*[\)\]\}]',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'\s+[\-\–\—]\s+from\s+["\x27]?[^"\x27]+["\x27]?\s*$',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 
   /// Extracts the essential core song title by stripping soundtrack parentheticals,
@@ -1712,6 +1924,78 @@ enum CandidateLanguageConfidence {
   supporting,
   uncertain,
   contradiction,
+}
+
+enum PlaybackResolutionStatus {
+  resolved,
+  noMatchingRecording,
+  rejectedByValidation,
+  urlExtractionFailed,
+  unavailable,
+}
+
+class PlaybackCandidateDiagnostic {
+  final String videoId;
+  final String title;
+  final String channelTitle;
+  final String duration;
+  final int totalScore;
+  final int titleScore;
+  final CandidateLanguageConfidence languageConfidence;
+  final bool durationOk;
+  final bool accepted;
+  final String? rejectionReason;
+
+  const PlaybackCandidateDiagnostic({
+    required this.videoId,
+    required this.title,
+    required this.channelTitle,
+    required this.duration,
+    required this.totalScore,
+    required this.titleScore,
+    this.languageConfidence = CandidateLanguageConfidence.uncertain,
+    required this.durationOk,
+    required this.accepted,
+    this.rejectionReason,
+  });
+}
+
+class PlaybackResolutionResult {
+  final PlaybackResolutionStatus status;
+  final YouTubeVideo? candidate;
+  final String? rejectionReason;
+  final bool fromCache;
+  final int fallbackAttempts;
+  final int totalCandidatesEvaluated;
+  final List<PlaybackCandidateDiagnostic> diagnostics;
+
+  const PlaybackResolutionResult({
+    required this.status,
+    this.candidate,
+    this.rejectionReason,
+    this.fromCache = false,
+    this.fallbackAttempts = 0,
+    this.totalCandidatesEvaluated = 0,
+    this.diagnostics = const [],
+  });
+
+  bool get isResolved =>
+      status == PlaybackResolutionStatus.resolved && candidate != null;
+
+  String get userMessage {
+    switch (status) {
+      case PlaybackResolutionStatus.resolved:
+        return '';
+      case PlaybackResolutionStatus.noMatchingRecording:
+        return 'No matching recording found for this song.';
+      case PlaybackResolutionStatus.rejectedByValidation:
+        return 'Found a recording, but it failed playback validation.';
+      case PlaybackResolutionStatus.urlExtractionFailed:
+        return 'Unable to extract a playable audio stream for this recording.';
+      case PlaybackResolutionStatus.unavailable:
+        return 'No authentic playback source is currently available.';
+    }
+  }
 }
 
 @visibleForTesting

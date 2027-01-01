@@ -599,24 +599,33 @@ class NextTrackPreloader {
               final query = '${track.artist} - ${track.title}'.trim();
               matchedId = await _customResolveYouTubeQuery!(query);
             } else {
-              final rawT =
-                  (track is Track) ? (track.rawTitle ?? track.title) : track.title;
-              final rawA =
-                  (track is Track) ? (track.rawArtist ?? track.artist) : track.artist;
+              final rawT = (track is Track)
+                  ? (track.rawTitle ?? track.title)
+                  : track.title;
+              final rawA = (track is Track)
+                  ? (track.rawArtist ?? track.artist)
+                  : track.artist;
               final canonicalDur =
                   PlaybackSourceResolver.hasConcreteDuration(track.duration) &&
                           track.duration.trim() != '3:30' &&
                           track.duration.trim() != '03:30'
                       ? track.duration
                       : null;
+              final expectedLang = (track is Track &&
+                      track.expectedLanguage != null &&
+                      track.expectedLanguage!.trim().isNotEmpty)
+                  ? track.expectedLanguage!.trim()
+                  : null;
               final resolvedCand = await _sourceResolver.resolveCandidate(
                 title: rawT,
                 artist: rawA,
                 durationStr: canonicalDur,
                 album: (track is Track) ? track.albumName : track.album,
+                expectedLanguage: expectedLang,
               );
               if (resolvedCand != null &&
-                  PlaybackSourceResolver.isValidYouTubeVideoId(resolvedCand.id) &&
+                  PlaybackSourceResolver.isValidYouTubeVideoId(
+                      resolvedCand.id) &&
                   PlaybackSourceResolver.isDurationCompatible(
                     targetDurationStr: canonicalDur,
                     candidateDurationStr: resolvedCand.duration,

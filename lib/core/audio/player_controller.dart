@@ -1128,12 +1128,19 @@ class PlayerController extends StateNotifier<PlaybackState> {
             ? track.duration
             : null;
 
-        verifiedCandidate = await _sourceResolver.resolveCandidate(
+        final expectedLang = (track is Track &&
+                track.expectedLanguage != null &&
+                track.expectedLanguage!.trim().isNotEmpty)
+            ? track.expectedLanguage!.trim()
+            : null;
+        final resolution = await _sourceResolver.resolveCandidateDetailed(
           title: rawT,
           artist: rawA,
           durationStr: canonicalDur,
           album: (track is Track) ? track.albumName : track.album,
+          expectedLanguage: expectedLang,
         );
+        verifiedCandidate = resolution.candidate;
 
         if (token != _playRequestToken) {
           debugLog(
@@ -1175,15 +1182,19 @@ class PlayerController extends StateNotifier<PlaybackState> {
                 )
               : track;
         } else {
+          final reason = resolution.rejectionReason ??
+              'Duration mismatch or invalid video ID';
           debugLog(
-              '[Playback] Pre-validation failed: PlaybackSourceResolver found no matching recording for "$rawT" by "$rawA"');
+              '[Playback] Pre-validation failed (${resolution.status.name}): "$rawT" by "$rawA" -> $reason (evaluated=${resolution.totalCandidatesEvaluated}, fallbacks=${resolution.fallbackAttempts})');
+          final failureMessage = resolution.isResolved
+              ? 'Found a recording, but it failed playback validation.'
+              : resolution.userMessage;
           state = state.copyWith(
             status: PlaybackStatus.error,
             position: Duration.zero,
             bufferedPosition: Duration.zero,
             clearLoadingTrackId: true,
-            errorMessage:
-                'No authentic playback source found for this recording.',
+            errorMessage: failureMessage,
           );
           return;
         }

@@ -649,11 +649,34 @@ class MusicResultClassifier {
     }
 
     // Isolated scene clips (e.g. "[BLACK PANTHER] (2018) All The Stars Scene", "All The Stars Scene")
-    final isSceneOrClip = RegExp(
-      r'[\(\[\{\|\-]?\s*\b(scene|scenes|film\s+clip|movie\s+clip|deleted\s+scene)\b',
+    // Strip soundtrack attribution clauses like `(From "Scene")` and respect album titles
+    // that legitimately contain the word "scene" (e.g. movie OSTs titled "Scene").
+    final albumMentionsScene =
+        (video.albumName ?? '').toLowerCase().contains('scene');
+    final titleWithoutFromAttribution = titleLower
+        .replaceAll(
+          RegExp(
+            r'[\(\[\{]\s*from\s+(?:the\s+)?(?:movie|film|motion\s+picture|album)?\s*[^\)\]\}]*[\)\]\}]',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'\s+[\-\–\—]\s+from\s+["\x27]?[^"\x27]+["\x27]?\s*$',
+            caseSensitive: false,
+          ),
+          ' ',
+        );
+    final isExplicitFilmClip = RegExp(
+      r'\b(film\s+clip|movie\s+clip|deleted\s+scene)\b',
       caseSensitive: false,
     ).hasMatch(titleLower);
-    if (isSceneOrClip &&
+    final isIsolatedSceneWord = RegExp(
+      r'[\(\[\{\|\-]?\s*\b(scene|scenes)\b',
+      caseSensitive: false,
+    ).hasMatch(titleWithoutFromAttribution);
+    if ((isExplicitFilmClip || (!albumMentionsScene && isIsolatedSceneWord)) &&
         !(query != null && query.toLowerCase().contains('scene'))) {
       return makeVerdict(
         MusicTrackConfidence.rejected,
