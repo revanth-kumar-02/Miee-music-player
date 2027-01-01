@@ -12,6 +12,7 @@ import '../../onboarding/domain/artist_model.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../search/domain/search_deduplicator.dart';
 import '../../youtube/data/youtube_repository.dart';
+import '../../youtube/domain/music_result_classifier.dart';
 import '../domain/candidate_ranker.dart';
 import '../domain/daily_mix.dart';
 import '../domain/music_language_service.dart';
@@ -382,7 +383,14 @@ class DailyMixService {
     }
 
     // Apply cross-day rotation to avoid yesterday's repetition
-    final rotatedPool1 = _rotateCandidates(pool1, recentDayKeys);
+    final rotatedPool1 = _rotateCandidates(pool1, recentDayKeys)
+        .where((t) => MusicResultClassifier.evaluateRecommendationEligibility(
+              title: t is Track ? (t.rawTitle ?? t.title) : t.title,
+              artist: t is Track ? (t.rawArtist ?? t.artist) : t.artist,
+              album: t.album,
+              duration: t.duration,
+            ).eligible)
+        .toList();
 
     final mix1Ranker = CandidateRanker(
       scorer: _scorer,
@@ -458,7 +466,13 @@ class DailyMixService {
       final id = _normalizeTrackId(t.id);
       final key = SearchDeduplicator.computeRecordingKey(t);
       return !assignedTrackIds.contains(id) &&
-          !assignedRecordingKeys.contains(key);
+          !assignedRecordingKeys.contains(key) &&
+          MusicResultClassifier.evaluateRecommendationEligibility(
+            title: t is Track ? (t.rawTitle ?? t.title) : t.title,
+            artist: t is Track ? (t.rawArtist ?? t.artist) : t.artist,
+            album: t.album,
+            duration: t.duration,
+          ).eligible;
     }).toList();
 
     // Apply cross-day rotation
@@ -551,7 +565,13 @@ class DailyMixService {
       final id = _normalizeTrackId(t.id);
       final key = SearchDeduplicator.computeRecordingKey(t);
       return !assignedTrackIds.contains(id) &&
-          !assignedRecordingKeys.contains(key);
+          !assignedRecordingKeys.contains(key) &&
+          MusicResultClassifier.evaluateRecommendationEligibility(
+            title: t is Track ? (t.rawTitle ?? t.title) : t.title,
+            artist: t is Track ? (t.rawArtist ?? t.artist) : t.artist,
+            album: t.album,
+            duration: t.duration,
+          ).eligible;
     }).toList();
 
     // Apply cross-day rotation

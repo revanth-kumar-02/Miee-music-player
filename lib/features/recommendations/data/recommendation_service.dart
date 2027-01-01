@@ -1139,12 +1139,21 @@ class RecommendationService {
         : fromYourArtists.take(8).toList();
 
     // ── 6. Featured Track for Hero Banner ───────────────────────────────────
+    final eligibleDiscoverMore = discoverMore
+        .where((t) => MusicResultClassifier.evaluateRecommendationEligibility(
+              title: t is Track ? (t.rawTitle ?? t.title) : t.title,
+              artist: t is Track ? (t.rawArtist ?? t.artist) : t.artist,
+              album: t.album,
+              duration: t.duration,
+            ).eligible)
+        .toList();
+
     final featuredTrack = trendingTracks.firstOrNull ??
         fromYourArtists.firstOrNull ??
-        discoverMore.firstOrNull;
+        eligibleDiscoverMore.firstOrNull;
 
     final rankedDiscoverMore = _candidateRanker.rankCandidates(
-      candidates: discoverMore,
+      candidates: eligibleDiscoverMore,
       tasteProfile: tasteProfile,
       preferredLanguages: preferredLanguages,
       chartRanks: chartRanks,
@@ -1154,11 +1163,11 @@ class RecommendationService {
       excludedRecordingKeys: priorShelfTrackKeys,
     );
 
-    // Fall back gracefully to original candidates if filtered set is empty
+    // Fall back gracefully to eligible candidates only (never re-admit utility audio)
     final finalDiscoverMore = rankedDiscoverMore.isNotEmpty
         ? rankedDiscoverMore
         : MusicLanguageService.rankAndDeduplicate(
-            discoverMore,
+            eligibleDiscoverMore,
             preferredLanguages,
             limit: targetDiscoverCount,
           );
@@ -1663,6 +1672,22 @@ class RecommendationService {
           (seedBaseTitleKey.length >= 4 && baseTitleKey == seedBaseTitleKey)) {
         duplicatesRemoved++;
         recordRejection('duplicate_version');
+        return false;
+      }
+
+      // Shared music-content eligibility check for ALL recommendation candidates
+      // (both YouTube and non-YouTube providers) before ranking.
+      final eligibility =
+          MusicResultClassifier.evaluateRecommendationEligibility(
+        title: (track is Track) ? (track.rawTitle ?? track.title) : track.title,
+        artist:
+            (track is Track) ? (track.rawArtist ?? track.artist) : track.artist,
+        album: track.album,
+        duration: track.duration,
+      );
+      if (!eligibility.eligible) {
+        nonMusicRejectedCount++;
+        recordRejection(eligibility.reason ?? 'utility_audio');
         return false;
       }
 

@@ -23,6 +23,24 @@ enum MusicTrackConfidence {
   rejected,
 }
 
+/// Structured verdict returned by [MusicResultClassifier.evaluateRecommendationEligibility]
+/// indicating whether a candidate represents genuine music rather than utility audio.
+class MusicEligibilityVerdict {
+  final bool eligible;
+  final String? reason;
+  final int utilityScore;
+
+  const MusicEligibilityVerdict({
+    required this.eligible,
+    this.reason,
+    this.utilityScore = 0,
+  });
+
+  @override
+  String toString() =>
+      'MusicEligibilityVerdict(eligible: $eligible, score: $utilityScore, reason: $reason)';
+}
+
 /// Detailed classification verdict for a YouTube video.
 class MusicTrackClassification {
   final MusicTrackConfidence confidence;
@@ -682,6 +700,23 @@ class MusicResultClassifier {
         MusicTrackConfidence.rejected,
         false,
         'Movie scene or film clip',
+        0,
+      );
+    }
+
+    // E2. Utility audio guard (ringtones, notification sounds, alarm tones, UI/system SFX).
+    // Multi-signal scoring ensures songs that merely contain a single ambiguous word
+    // (like "Ringtone" or "Alarm") stay eligible while utility audio is rejected.
+    final eligibility = evaluateRecommendationEligibility(
+      title: rawTitle,
+      artist: rawChannel,
+      duration: video.duration,
+    );
+    if (!eligibility.eligible) {
+      return makeVerdict(
+        MusicTrackConfidence.rejected,
+        false,
+        eligibility.reason ?? 'utility_audio',
         0,
       );
     }
@@ -2768,5 +2803,105 @@ class MusicResultClassifier {
     });
 
     return scored.map((e) => e.playlist).take(maxResults).toList();
+  }
+
+  // ── Shared Music Content Eligibility Filter (Batch 4.4) ───────────────────
+
+  static final RegExp _strongUtilityAudioPattern = RegExp(
+    r'(\b(?:iphone|android|samsung|nokia|pixel|xiaomi|oneplus|huawei|mobile|phone|call|incoming\s+call|whatsapp)\s+(?:ring\s*tone|ringtones?|tone|sound|notification|alert)\b|\bcaller\s*tunes?\b|\bnotification\s+(?:sound|tone|sfx|alert)s?\b|\b(?:message|sms|text)\s+(?:tone|sound|alert)s?\b|\balarm\s+(?:sound|tone|clock|ringtone)s?\b|\b(?:morning|wake\s*up|loud)\s+alarm\b|\bdevice\s+alerts?\b|\bsystem\s+(?:sound|tone|ui)s?\b|\bui\s+(?:sound|sfx|effect)s?\b|\b(?:button|click)\s+sounds?\b|\bsound\s+effects?\b|\b(?:sfx|ringtones?)\s+pack\b|\b(?:download|best|free)\s+ringtones?\b|\bringtone\s+download\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _secondaryUtilityCuePattern = RegExp(
+    r'\b(ringtones?|ring\s*tone|sfx|alert\s*tone|alert\s*sound|chime|beep|dial\s*tone)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _utilityModifierPattern = RegExp(
+    r'\b(trap|remix|bass\s*boosted|earrape|loud|pack|collection|mp3|download|free|status|effect|effects|loop|short)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _artistOrAlbumUtilityPattern = RegExp(
+    r'\b(ringtones?|sound\s*effects?|sfx|notification\s*sounds?|alarm\s*sounds?|system\s*sounds?|ui\s*sounds?|alert\s*sounds?|call\s*tones?|mobile\s*tones?|phone\s*tones?)\b',
+    caseSensitive: false,
+  );
+
+  /// Evaluates whether a track/candidate is eligible as genuine music content
+  /// for recommendation surfaces (Daily Mix, Made for You, Radio, Smart Shuffle,
+  /// autoplay queue continuation).
+  ///
+  /// Uses multi-signal scoring rather than single-keyword blacklists so that
+  /// legitimate songs (remixes, covers, instrumentals, live tracks, short songs,
+  /// or artistic titles containing words like "Ringtone" or "Alarm") remain eligible.
+  static MusicEligibilityVerdict evaluateRecommendationEligibility({
+    required String title,
+    String artist = '',
+    String? album,
+    String? duration,
+    String? description,
+  }) {
+    final titleLower = title.trim().toLowerCase();
+    final artistLower = artist.trim().toLowerCase();
+    final albumLower = (album ?? '').trim().toLowerCase();
+    final descLower = (description ?? '').trim().toLowerCase();
+
+    if (titleLower.isEmpty) {
+      return const MusicEligibilityVerdict(eligible: true);
+    }
+
+    int score = 0;
+    if (_strongUtilityAudioPattern.hasMatch(titleLower)) {
+      score += 3;
+    } else if (_secondaryUtilityCuePattern.hasMatch(titleLower)) {
+      score += 1;
+    }
+
+    if (_artistOrAlbumUtilityPattern.hasMatch(artistLower) ||
+        (albumLower.isNotEmpty &&
+            _artistOrAlbumUtilityPattern.hasMatch(albumLower))) {
+      score += 2;
+    }
+
+    if (descLower.isNotEmpty &&
+        _strongUtilityAudioPattern.hasMatch(descLower)) {
+      score += 2;
+    }
+
+    if (score > 0) {
+      if (_utilityModifierPattern.hasMatch(titleLower)) {
+        score += 1;
+      }
+      final durationSec = _parseDurationSeconds(duration ?? '');
+      if (durationSec > 0 && durationSec <= 45) {
+        score += 1;
+      }
+      if (score >= 3) {
+        final String reason;
+        if (titleLower.contains('notification') ||
+            titleLower.contains('message tone') ||
+            titleLower.contains('sms tone') ||
+            titleLower.contains('text tone') ||
+            titleLower.contains('whatsapp tone')) {
+          reason = 'utility_audio_notification';
+        } else if (titleLower.contains('alarm')) {
+          reason = 'utility_audio_alarm';
+        } else if (titleLower.contains('sound effect') ||
+            titleLower.contains('ui sound') ||
+            titleLower.contains('system sound') ||
+            titleLower.contains('sfx')) {
+          reason = 'utility_audio_sound_effect';
+        } else {
+          reason = 'utility_audio_ringtone';
+        }
+        return MusicEligibilityVerdict(
+          eligible: false,
+          reason: reason,
+          utilityScore: score,
+        );
+      }
+    }
+
+    return MusicEligibilityVerdict(eligible: true, utilityScore: score);
   }
 }

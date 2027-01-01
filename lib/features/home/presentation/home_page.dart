@@ -19,6 +19,7 @@ import '../../../shared/widgets/widgets.dart';
 import '../../../shared/widgets/waveform_widget.dart';
 import '../../recommendations/providers/recommendation_providers.dart';
 import '../../recommendations/data/recommendation_service.dart';
+import '../../youtube/domain/music_result_classifier.dart';
 import '../../playlists/domain/playlist_model.dart';
 import '../../playlists/providers/playlist_providers.dart';
 import '../../playlists/presentation/widgets/create_playlist_dialog.dart';
@@ -672,15 +673,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                   child: Container(
                     width: 178,
                     height: 88,
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
                       color: context.colors.accentCobalt,
                       borderRadius: BorderRadius.circular(18),
                       boxShadow: [
                         BoxShadow(
-                          color:
-                              context.colors.accentCobalt.withValues(alpha: 0.3),
+                          color: context.colors.accentCobalt
+                              .withValues(alpha: 0.3),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -979,9 +979,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                 const SizedBox(width: 16),
               ],
 
-              // 3. Recommended Tracks from Discover More
+              // 3. Recommended Tracks from Discover More (filtered for music eligibility)
               if (recs != null && recs.discoverMore.isNotEmpty) ...[
-                for (final track in recs.discoverMore.take(4)) ...[
+                for (final track in recs.discoverMore
+                    .where((t) =>
+                        MusicResultClassifier.evaluateRecommendationEligibility(
+                          title: t is Track ? (t.rawTitle ?? t.title) : t.title,
+                          artist:
+                              t is Track ? (t.rawArtist ?? t.artist) : t.artist,
+                          album: t.album,
+                          duration: t.duration,
+                        ).eligible)
+                    .take(4)) ...[
                   _buildCustomMadeForYouCard(
                     title: track.title,
                     subtitle: track.artist,
@@ -1460,8 +1469,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                       top: 8,
                       left: 8,
                       child: Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 3),
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                         decoration: BoxDecoration(
                           color: context.colors.textPrimary.withOpacity(0.75),
                           borderRadius: BorderRadius.circular(6),
@@ -1504,8 +1513,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                   style: GoogleFonts.geist(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color:
-                        isPlaying ? context.colors.accentTint : context.colors.textPrimary,
+                    color: isPlaying
+                        ? context.colors.accentTint
+                        : context.colors.textPrimary,
                   ),
                 ),
                 SizedBox(height: 2),
@@ -1675,8 +1685,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
                           size: 20,
-                          color:
-                              isPlaying ? context.colors.surfaceCard : context.colors.textPrimary,
+                          color: isPlaying
+                              ? context.colors.surfaceCard
+                              : context.colors.textPrimary,
                         ),
                 ),
               ],

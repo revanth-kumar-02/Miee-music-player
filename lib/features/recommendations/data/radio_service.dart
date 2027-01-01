@@ -388,7 +388,19 @@ class RadioService {
         continue;
       }
 
-      // 3. Existing classifier check (individual song validation for YouTube).
+      // 3. Shared music-content eligibility check (all providers) + YouTube classifier.
+      final eligibility =
+          MusicResultClassifier.evaluateRecommendationEligibility(
+        title: item.title,
+        artist: item.artist,
+        album: item.album,
+        duration: item.duration,
+      );
+      if (!eligibility.eligible) {
+        nonMusicRejected++;
+        _rejectedRadioIds.addAll(allIds);
+        continue;
+      }
       if (item is YouTubeVideo &&
           !MusicResultClassifier.isValidIndividualSong(item)) {
         nonMusicRejected++;
