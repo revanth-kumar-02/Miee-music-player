@@ -215,6 +215,8 @@ class LrclibLyricsRepository implements LyricsRepository {
     if (_cache.containsKey(key)) {
       final entry = _cache[key]!;
       if (!entry.isExpired(negativeTtl: _negativeCacheTtl)) {
+        debugPrint(
+            '[LyricsDiag] CACHE_HIT mem key="$key" empty=${entry.data.isEmpty}');
         return entry.data;
       }
       _cache.remove(key);
@@ -223,6 +225,7 @@ class LrclibLyricsRepository implements LyricsRepository {
     // 1b. Check persistent Hive cache (if open) for non-empty resolved lyrics
     final persisted = _readPersistentCache(key);
     if (persisted != null) {
+      debugPrint('[LyricsDiag] CACHE_HIT hive key="$key"');
       _cache[key] = _CachedLyricsEntry(persisted, DateTime.now());
       return persisted;
     }
@@ -253,7 +256,7 @@ class LrclibLyricsRepository implements LyricsRepository {
     }
   }
 
-  static const String _persistentCachePrefKey = 'lyrics_cache_v2';
+  static const String _persistentCachePrefKey = 'lyrics_cache_v3';
   static const int _maxPersistentCacheEntries = 25;
 
   LyricsData? _readPersistentCache(String key) {
@@ -853,8 +856,11 @@ class LrclibLyricsRepository implements LyricsRepository {
         return response;
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode;
-        // Handle rate limiting (429) or temporary service unavailable (503)
-        if ((statusCode == 429 || statusCode == 503) &&
+        // Handle rate limiting (429), temporary unavailable (503), or transient timeouts/SSL handshakes
+        final isTimeout = e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout;
+        if ((statusCode == 429 || statusCode == 503 || isTimeout) &&
             attempt < maxRetries - 1) {
           final delayMs = 350 * (attempt + 1);
           await Future<void>.delayed(Duration(milliseconds: delayMs));

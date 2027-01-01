@@ -117,6 +117,9 @@ class LyricsValidator {
   static const _knownRecordLabels = <String>{
     'think music india',
     'think music',
+    'universal music south',
+    'universal music india',
+    'universal music',
     'sony music south',
     'sony music india',
     'sony music entertainment',
@@ -492,21 +495,51 @@ class LyricsValidator {
     }
 
     // ── Hard Veto 4 & Scoring: Artist Compatibility ───────────────────────────
-    // Do not bypass conflicting artists based on title length alone (prevents
-    // an unrelated English song sharing a distinctive title like "Aeroplane"
-    // from matching a Tamil film track). Allow a narrow override ONLY when
-    // both query and candidate share a matching album/film name, exact/near-exact
-    // title (>=0.95), and tight duration (<=5s).
+    // Do not bypass conflicting artists for generic single English words
+    // (prevents an unrelated English song sharing a title like "Aeroplane"
+    // from matching a Tamil film track). Allow a narrow override when:
+    //  (a) Both query and candidate share a matching album/film name,
+    //      exact/near-exact title (>=0.95), and tight duration (<=5s); OR
+    //  (b) Title is a distinctive multi-word or non-English soundtrack title
+    //      (e.g. "Alaakaa Loova", "Vazhithunaiye") where YouTube lists the
+    //      movie actor instead of the composer, with exact/near-exact title
+    //      (>=0.95), tight duration (<=5s), and no language-tag conflict.
     var artistScore = _computeArtistScore(queryArtistName, candidateArtistName);
     final strippedQueryArtists = stripRecordLabels(queryArtistName);
     final strippedCandidateArtists = stripRecordLabels(candidateArtistName);
     final hasMatchingAlbum = _albumsAlign(queryAlbum, candidateAlbum);
+    final hasConflictingAlbum = queryAlbum != null &&
+        queryAlbum.trim().isNotEmpty &&
+        candidateAlbum != null &&
+        candidateAlbum.trim().isNotEmpty &&
+        !hasMatchingAlbum;
     final hasTightDurationMatch = durationTier == DurationMatchTier.exact ||
         durationTier == DurationMatchTier.close;
+    final normQueryForOverride = _cleanTitle(rawQueryTitle);
+    final isDistinctiveSoundtrackTitle =
+        _isDistinctiveNonGenericTitle(normQueryForOverride);
+    final queryCanonicalLangs =
+        SongLanguageClassifier.canonicalLanguagesForArtist(queryArtistName)
+            .map((l) => l.toLowerCase())
+            .toSet();
+    final candCanonicalLangs =
+        SongLanguageClassifier.canonicalLanguagesForArtist(candidateArtistName)
+            .map((l) => l.toLowerCase())
+            .toSet();
+    final sameIndustrySoundtrack = queryCanonicalLangs.isEmpty ||
+        (candCanonicalLangs.isNotEmpty &&
+            queryCanonicalLangs.intersection(candCanonicalLangs).isNotEmpty);
+    final noLangConflict = queryLang == null ||
+        candLang == null ||
+        queryLang.toLowerCase() == candLang.toLowerCase();
     final allowSoundtrackArtistMismatch = artistScore <= 0.0 &&
-        hasMatchingAlbum &&
         titleScore >= 0.95 &&
-        hasTightDurationMatch;
+        hasTightDurationMatch &&
+        noLangConflict &&
+        (hasMatchingAlbum ||
+            (!hasConflictingAlbum &&
+                sameIndustrySoundtrack &&
+                isDistinctiveSoundtrackTitle));
 
     if (allowSoundtrackArtistMismatch) {
       artistScore = 0.78;
@@ -640,6 +673,48 @@ class LyricsValidator {
       result.add(clean);
     }
     return result;
+  }
+
+  /// Checks whether a normalized title is distinctive enough for a narrow
+  /// soundtrack actor-vs-composer override (exact title + <=5s duration).
+  /// Single common English words (like "aeroplane", "hello", "love") return
+  /// false so unrelated English songs are never accepted without album proof.
+  static bool _isDistinctiveNonGenericTitle(String normalizedTitle) {
+    final clean = normalizedTitle.trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    final tokens =
+        clean.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    if (tokens.length >= 2) {
+      // Multi-word titles with >= 9 total chars (e.g. "alaakaa loova", "aathi iva yarraa").
+      return clean.length >= 9;
+    }
+    final word = tokens.first;
+    // Non-ASCII / Indic script single-word title is always distinctive.
+    if (RegExp(r'[^\x00-\x7F]').hasMatch(word) && word.length >= 4) {
+      return true;
+    }
+    // Single ASCII word must be long (>= 10 chars, e.g. "vazhithunaiye") and
+    // not a common English dictionary word.
+    const blockedSingleEnglish = {
+      'aeroplane',
+      'butterfly',
+      'beautiful',
+      'wonderful',
+      'heartbeat',
+      'memories',
+      'remember',
+      'tomorrow',
+      'midnight',
+      'sunshine',
+      'starlight',
+      'everything',
+      'somewhere',
+      'everywhere',
+      'happiness',
+      'loneliness',
+    };
+    if (blockedSingleEnglish.contains(word)) return false;
+    return word.length >= 11;
   }
 
   /// Checks whether two album/film strings meaningfully refer to the same release.

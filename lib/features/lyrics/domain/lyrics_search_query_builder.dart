@@ -34,9 +34,12 @@ class SearchCandidate {
           runtimeType == other.runtimeType &&
           trackName.toLowerCase() == other.trackName.toLowerCase() &&
           artistName.toLowerCase() == other.artistName.toLowerCase() &&
-          (albumName ?? '').toLowerCase() == (other.albumName ?? '').toLowerCase() &&
-          (languageTag ?? '').toLowerCase() == (other.languageTag ?? '').toLowerCase() &&
-          (versionModifier ?? '').toLowerCase() == (other.versionModifier ?? '').toLowerCase();
+          (albumName ?? '').toLowerCase() ==
+              (other.albumName ?? '').toLowerCase() &&
+          (languageTag ?? '').toLowerCase() ==
+              (other.languageTag ?? '').toLowerCase() &&
+          (versionModifier ?? '').toLowerCase() ==
+              (other.versionModifier ?? '').toLowerCase();
 
   @override
   int get hashCode =>
@@ -62,6 +65,7 @@ class LyricsSearchQueryBuilder {
     'sony music',
     'sun tv',
     'think music',
+    'universal music',
     't-series',
     'tseries',
     'saregama',
@@ -90,16 +94,21 @@ class LyricsSearchQueryBuilder {
     final seen = <String>{};
 
     final langTag = LyricsTitleNormalizer.extractLanguageTag(rawTitle ?? title);
-    final versionMod = LyricsTitleNormalizer.extractVersionModifier(rawTitle ?? title);
+    final versionMod =
+        LyricsTitleNormalizer.extractVersionModifier(rawTitle ?? title);
 
-    // Determine if artist is a known record label or uploader channel
-    final isChannel = _isRecordLabelOrChannel(artist);
-    final cleanArtist = isChannel ? '' : _cleanArtistName(artist);
+    // Strip known record-label / channel names while preserving real performers
+    // (e.g. "Think Music India and Paal Dabba" -> "Paal Dabba",
+    //  "Universal Music South" -> "").
+    final cleanArtist = _stripLabelsAndChannels(artist);
     final cleanAlbum = album?.trim().isNotEmpty == true ? album!.trim() : null;
 
     // Split composite artist strings to find primary artist
-    final splitArtists = cleanArtist.isNotEmpty ? LyricsTitleNormalizer.splitArtists(cleanArtist) : <String>[];
-    final primaryArtist = splitArtists.isNotEmpty ? splitArtists.first : cleanArtist;
+    final splitArtists = cleanArtist.isNotEmpty
+        ? LyricsTitleNormalizer.splitArtists(cleanArtist)
+        : <String>[];
+    final primaryArtist =
+        splitArtists.isNotEmpty ? splitArtists.first : cleanArtist;
 
     void addCandidate(
       String t,
@@ -107,14 +116,18 @@ class LyricsSearchQueryBuilder {
       String desc, {
       String? alb,
     }) {
-      final cleanT = LyricsTitleNormalizer.normalizeWhitespace(LyricsTitleNormalizer.stripInvisibleChars(t));
-      final cleanA = LyricsTitleNormalizer.normalizeWhitespace(LyricsTitleNormalizer.stripInvisibleChars(a));
+      final cleanT = LyricsTitleNormalizer.normalizeWhitespace(
+          LyricsTitleNormalizer.stripInvisibleChars(t));
+      final cleanA = LyricsTitleNormalizer.normalizeWhitespace(
+          LyricsTitleNormalizer.stripInvisibleChars(a));
       final cleanAlb = alb != null
-          ? LyricsTitleNormalizer.normalizeWhitespace(LyricsTitleNormalizer.stripInvisibleChars(alb))
+          ? LyricsTitleNormalizer.normalizeWhitespace(
+              LyricsTitleNormalizer.stripInvisibleChars(alb))
           : null;
       if (cleanT.isEmpty) return;
 
-      final key = '${cleanT.toLowerCase()}|${cleanA.toLowerCase()}|${(cleanAlb ?? '').toLowerCase()}';
+      final key =
+          '${cleanT.toLowerCase()}|${cleanA.toLowerCase()}|${(cleanAlb ?? '').toLowerCase()}';
       if (!seen.add(key)) return;
 
       candidates.add(SearchCandidate(
@@ -136,40 +149,51 @@ class LyricsSearchQueryBuilder {
     if (studioTitle.isNotEmpty &&
         studioTitle != normalizedTitle &&
         primaryArtist.isNotEmpty) {
-      addCandidate(studioTitle, primaryArtist, 'Stage 1a: Studio title (stripped From) + primary artist');
+      addCandidate(studioTitle, primaryArtist,
+          'Stage 1a: Studio title (stripped From) + primary artist');
       if (cleanArtist != primaryArtist) {
-        addCandidate(studioTitle, cleanArtist, 'Stage 1a2: Studio title + composite artist');
+        addCandidate(studioTitle, cleanArtist,
+            'Stage 1a2: Studio title + composite artist');
       }
     }
 
     if (normalizedTitle != rawTrimmedTitle && primaryArtist.isNotEmpty) {
-      addCandidate(normalizedTitle, primaryArtist, 'Stage 1b: Normalized title + primary artist');
+      addCandidate(normalizedTitle, primaryArtist,
+          'Stage 1b: Normalized title + primary artist');
     }
 
     // Stage 1: Exact original title + composite artist
     if (cleanArtist.isNotEmpty) {
-      addCandidate(rawTrimmedTitle, cleanArtist, 'Stage 1: Exact original title + composite artist');
+      addCandidate(rawTrimmedTitle, cleanArtist,
+          'Stage 1: Exact original title + composite artist');
     }
 
     // Stage 2: Normalized title + primary artist
     if (primaryArtist.isNotEmpty) {
-      addCandidate(normalizedTitle, primaryArtist, 'Stage 2: Normalized title + primary artist');
+      addCandidate(normalizedTitle, primaryArtist,
+          'Stage 2: Normalized title + primary artist');
       if (cleanArtist != primaryArtist) {
-        addCandidate(normalizedTitle, cleanArtist, 'Stage 2b: Normalized title + full composite artist');
+        addCandidate(normalizedTitle, cleanArtist,
+            'Stage 2b: Normalized title + full composite artist');
       }
     }
 
     // Stage 3: Acronym-normalized title (e.g. "O.M Special Duty" -> "OM Special Duty")
-    final acronymTitle = LyricsTitleNormalizer.normalizeAcronyms(normalizedTitle);
+    final acronymTitle =
+        LyricsTitleNormalizer.normalizeAcronyms(normalizedTitle);
     if (acronymTitle.toLowerCase() != normalizedTitle.toLowerCase()) {
       if (primaryArtist.isNotEmpty) {
-        addCandidate(acronymTitle, primaryArtist, 'Stage 3: Acronym normalized title + primary artist');
+        addCandidate(acronymTitle, primaryArtist,
+            'Stage 3: Acronym normalized title + primary artist');
       }
-      addCandidate(acronymTitle, '', 'Stage 3b: Acronym normalized title query');
+      addCandidate(
+          acronymTitle, '', 'Stage 3b: Acronym normalized title query');
     }
 
     // Stage 4: Normalized title + album + primary artist
-    if (cleanAlbum != null && cleanAlbum.isNotEmpty && primaryArtist.isNotEmpty) {
+    if (cleanAlbum != null &&
+        cleanAlbum.isNotEmpty &&
+        primaryArtist.isNotEmpty) {
       addCandidate(
         normalizedTitle,
         primaryArtist,
@@ -185,7 +209,8 @@ class LyricsSearchQueryBuilder {
           variant.toLowerCase() != rawTrimmedTitle.toLowerCase() &&
           variant.toLowerCase() != acronymTitle.toLowerCase()) {
         if (primaryArtist.isNotEmpty) {
-          addCandidate(variant, primaryArtist, 'Stage 5: Alternative title variant + primary artist');
+          addCandidate(variant, primaryArtist,
+              'Stage 5: Alternative title variant + primary artist');
         }
         addCandidate(variant, '', 'Stage 5b: Alternative title variant query');
       }
@@ -194,16 +219,20 @@ class LyricsSearchQueryBuilder {
     // Stage 6: Indic transliteration fallbacks (LRCLIB indexes Indian tracks primarily by Latin names)
     if (IndicTransliterator.hasIndicScript(normalizedTitle)) {
       final transliterated = IndicTransliterator.transliterate(normalizedTitle);
-      if (transliterated.isNotEmpty && transliterated.toLowerCase() != normalizedTitle.toLowerCase()) {
+      if (transliterated.isNotEmpty &&
+          transliterated.toLowerCase() != normalizedTitle.toLowerCase()) {
         if (primaryArtist.isNotEmpty) {
-          addCandidate(transliterated, primaryArtist, 'Stage 6: Transliterated title + primary artist');
+          addCandidate(transliterated, primaryArtist,
+              'Stage 6: Transliterated title + primary artist');
         }
-        addCandidate(transliterated, '', 'Stage 6b: Transliterated title query');
+        addCandidate(
+            transliterated, '', 'Stage 6b: Transliterated title query');
       }
     }
 
     // Stage 7: Clean title only (crucial fallback, still carries originalQueryArtist for verification)
-    addCandidate(normalizedTitle, '', 'Stage 7: Normalized title query (with artist verification)');
+    addCandidate(normalizedTitle, '',
+        'Stage 7: Normalized title query (with artist verification)');
 
     // Stage 8: Raw title candidate if provided and distinct
     if (rawTitle != null && rawTitle.trim().isNotEmpty && rawTitle != title) {
@@ -212,7 +241,8 @@ class LyricsSearchQueryBuilder {
           normRaw.toLowerCase() != normalizedTitle.toLowerCase() &&
           normRaw.toLowerCase() != acronymTitle.toLowerCase()) {
         if (primaryArtist.isNotEmpty) {
-          addCandidate(normRaw, primaryArtist, 'Stage 8: Raw title + primary artist');
+          addCandidate(
+              normRaw, primaryArtist, 'Stage 8: Raw title + primary artist');
         }
         addCandidate(normRaw, '', 'Stage 8b: Raw title query');
       }
@@ -221,9 +251,8 @@ class LyricsSearchQueryBuilder {
     // Stage 9: If artist was missing or a record-label channel, try extracting
     // clauses separated by " - " or " | " (e.g. "Artist - Title" / "Title | Artist").
     if (primaryArtist.isEmpty) {
-      final sourceForSplit = (rawTitle != null && rawTitle.trim().isNotEmpty)
-          ? rawTitle
-          : title;
+      final sourceForSplit =
+          (rawTitle != null && rawTitle.trim().isNotEmpty) ? rawTitle : title;
       final segments = sourceForSplit
           .split(RegExp(r'\s*(?:[|\u2013\u2014]|\s-\s)\s*'))
           .map(LyricsTitleNormalizer.normalize)
@@ -238,9 +267,27 @@ class LyricsSearchQueryBuilder {
     return candidates.take(10).toList();
   }
 
+  static String _stripLabelsAndChannels(String artist) {
+    final cleaned = _cleanArtistName(artist);
+    if (cleaned.isEmpty) return '';
+    final rawParts = LyricsTitleNormalizer.splitArtists(cleaned);
+    final kept = <String>[];
+    for (final part in rawParts) {
+      final subParts = part.split(RegExp(r'\s+and\s+', caseSensitive: false));
+      for (final sub in subParts) {
+        final trimmed = sub.trim();
+        if (trimmed.isEmpty) continue;
+        if (_isRecordLabelOrChannel(trimmed)) continue;
+        kept.add(trimmed);
+      }
+    }
+    return kept.join(', ');
+  }
+
   static String _cleanArtistName(String artist) {
     var a = LyricsTitleNormalizer.stripInvisibleChars(artist);
-    a = a.replaceAll(RegExp(r'\b(topic|vevo|official)\b', caseSensitive: false), '');
+    a = a.replaceAll(
+        RegExp(r'\b(topic|vevo|official)\b', caseSensitive: false), '');
     a = a.replaceAll(RegExp(r'\s+'), ' ').trim();
     return a;
   }
