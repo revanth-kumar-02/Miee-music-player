@@ -106,17 +106,31 @@ class _MieeAppState extends ConsumerState<MieeApp> with WidgetsBindingObserver {
               );
         final isBlocked =
             ref.watch(appUpdateProvider.select((s) => s.isBlockedBelowMinimum));
+        final routeLocation = _currentRouteLocation(router);
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
           child: Stack(
             children: [
               child ?? const SizedBox.shrink(),
               if (!isBlocked) const RoomInvitationOverlayHost(),
-              const AppUpdateOverlayHost(),
+              AppUpdateOverlayHost(
+                isHomeReady: routeLocation == '/home',
+              ),
             ],
           ),
         );
       },
     );
+  }
+
+  String _currentRouteLocation(RouterConfig<Object> router) {
+    try {
+      final delegate = router.routerDelegate;
+      final dynamic dynDelegate = delegate;
+      final dynamic config = dynDelegate.currentConfiguration;
+      final uri = config?.uri;
+      if (uri is Uri) return uri.path;
+    } catch (_) {}
+    return '';
   }
 }

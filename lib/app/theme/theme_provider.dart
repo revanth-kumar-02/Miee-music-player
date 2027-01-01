@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/storage/hive_boxes.dart';
 
-/// Persists and manages the active [ThemeMode] (`system`, `light`, `dark`)
+/// Persists and manages the active [ThemeMode] (`light`, `dark`, `system`)
 /// backed synchronously by [HiveBoxes.preferences].
+///
+/// New installations with no saved preference default to [ThemeMode.light].
+/// Existing saved preferences (`light`, `dark`, `system`) are always preserved.
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
   ThemeMode build() {
@@ -14,19 +17,19 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
   static ThemeMode readStoredThemeMode() {
     try {
       if (!Hive.isBoxOpen(HiveBoxes.preferences)) {
-        return ThemeMode.system;
+        return ThemeMode.light;
       }
       final raw = Hive.box<dynamic>(HiveBoxes.preferences).get(
         PreferenceKeys.themeMode,
       );
       return parseThemeMode(raw);
     } catch (_) {
-      return ThemeMode.system;
+      return ThemeMode.light;
     }
   }
 
   static ThemeMode parseThemeMode(Object? raw) {
-    if (raw is! String) return ThemeMode.system;
+    if (raw is! String) return ThemeMode.light;
     switch (raw.trim().toLowerCase()) {
       case 'light':
         return ThemeMode.light;
@@ -35,7 +38,7 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
       case 'system':
         return ThemeMode.system;
       default:
-        return ThemeMode.system;
+        return ThemeMode.light;
     }
   }
 

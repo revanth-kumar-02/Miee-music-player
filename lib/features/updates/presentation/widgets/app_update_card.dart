@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,41 +7,93 @@ import '../../domain/app_release.dart';
 import '../../providers/app_update_providers.dart';
 
 String _formatBytes(int bytes) {
-  if (bytes <= 0) return '0 MB';
+  if (bytes <= 0) return '';
   final mb = bytes / (1024 * 1024);
   if (mb >= 1) return '${mb.toStringAsFixed(1)} MB';
   final kb = bytes / 1024;
   return '${kb.toStringAsFixed(0)} KB';
 }
 
-/// Centered modal overlay host mounted inside `MieeApp.builder` so update
-/// notices float cleanly above the current screen with a blurred, dimmed scrim.
+/// Parses an actual release-note string into an optional `(title, detail)` pair
+/// without inventing copy.
+({String title, String? detail}) _splitReleaseNote(String raw) {
+  final cleaned = raw.trim();
+  for (final sep in [' — ', ' - ', ': ']) {
+    final idx = cleaned.indexOf(sep);
+    if (idx > 0 && idx < cleaned.length - sep.length) {
+      return (
+        title: cleaned.substring(0, idx).trim(),
+        detail: cleaned.substring(idx + sep.length).trim(),
+      );
+    }
+  }
+  return (title: cleaned, detail: null);
+}
+
+IconData _iconForReleaseNote(String note, int index) {
+  final lower = note.toLowerCase();
+  if (lower.contains('lyric') || lower.contains('sync')) {
+    return Icons.music_note_rounded;
+  }
+  if (lower.contains('discover') ||
+      lower.contains('recommend') ||
+      lower.contains('radio') ||
+      lower.contains('mix')) {
+    return Icons.auto_awesome_rounded;
+  }
+  if (lower.contains('play') ||
+      lower.contains('audio') ||
+      lower.contains('queue') ||
+      lower.contains('wave')) {
+    return Icons.layers_rounded;
+  }
+  if (lower.contains('security') ||
+      lower.contains('auth') ||
+      lower.contains('privacy')) {
+    return Icons.verified_user_outlined;
+  }
+  if (lower.contains('fix') ||
+      lower.contains('bug') ||
+      lower.contains('crash')) {
+    return Icons.check_circle_outline_rounded;
+  }
+  const fallbacks = [
+    Icons.music_note_rounded,
+    Icons.auto_awesome_rounded,
+    Icons.layers_rounded,
+  ];
+  return fallbacks[index % fallbacks.length];
+}
+
+/// Native bottom-sheet modal overlay host mounted once inside `MieeApp.builder`.
 ///
-/// - **Mandatory updates:** Non-dismissible (blocks back button, outside tap,
-///   and hides close / Later actions).
-/// - **Optional updates:** Dismissible via close icon, `Later`, or outside tap
-///   (delegates to `ignoreCurrentUpdate()` so it stays hidden for the session).
+/// - **Optional updates:** Appears only once the Home Screen is ready
+///   ([isHomeReady] == `true`), never over the splash or auth screens.
+///   Dismissible via drag handle, outside tap, back gesture, or `Maybe later`.
+/// - **Mandatory / minimum-version-blocked updates:** Enforced regardless of
+///   route and strictly non-dismissible (no drag handle, no `Maybe later`).
 class AppUpdateOverlayHost extends ConsumerWidget {
-  const AppUpdateOverlayHost({super.key});
+  final bool isHomeReady;
+
+  const AppUpdateOverlayHost({
+    super.key,
+    this.isHomeReady = true,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(appUpdateProvider);
     final release = state.latestRelease;
+    final isMandatory = state.isMandatory || state.isBlockedBelowMinimum;
     final shouldShow = release != null &&
-        (state.shouldShowUpdateCard || state.isBlockedBelowMinimum);
+        (state.isBlockedBelowMinimum ||
+            (state.shouldShowUpdateCard && (isMandatory || isHomeReady)));
     if (!shouldShow) return const SizedBox.shrink();
 
-    final isMandatory = state.isMandatory || state.isBlockedBelowMinimum;
     final notifier = ref.read(appUpdateProvider.notifier);
     final media = MediaQuery.of(context);
-    final cardWidth = (media.size.width * 0.88).clamp(280.0, 420.0).toDouble();
-    final maxSafeHeight = (media.size.height -
-            media.padding.vertical -
-            media.viewInsets.bottom -
-            48.0)
-        .clamp(240.0, 680.0)
-        .toDouble();
+    final maxSheetHeight =
+        (media.size.height - media.padding.top - 48.0).clamp(280.0, 640.0);
 
     return PopScope(
       canPop: !isMandatory,
@@ -55,47 +105,39 @@ class AppUpdateOverlayHost extends ConsumerWidget {
         child: Material(
           type: MaterialType.transparency,
           child: Stack(
-            alignment: Alignment.center,
+            alignment: Alignment.bottomCenter,
             children: [
-              // Subtle dark translucent scrim + background blur
+              // Natural dimmed scrim over Home Screen
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap:
                       isMandatory ? null : () => notifier.ignoreCurrentUpdate(),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: ColoredBox(color: context.colors.scrim),
+                  child: ColoredBox(
+                    color: Colors.black.withValues(
+                      alpha: context.isDarkMode ? 0.62 : 0.42,
+                    ),
                   ),
                 ),
               ),
-              SafeArea(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: cardWidth,
-                        maxHeight: maxSafeHeight,
-                      ),
-                      child: SingleChildScrollView(
-                        child: _UpdateCardSurface(
-                          release: release,
-                          state: state,
-                          isBlocking: state.isBlockedBelowMinimum,
-                          isModal: true,
-                          onUpdate: () => notifier.downloadAndInstallUpdate(),
-                          onCancel: () => notifier.cancelDownload(),
-                          onOpenPermissionSettings: () =>
-                              notifier.openInstallPermissionSettings(),
-                          onRetryInstall: () => notifier.launchDownloadedApk(),
-                          onIgnore: isMandatory
-                              ? null
-                              : () => notifier.ignoreCurrentUpdate(),
-                        ),
-                      ),
-                    ),
-                  ),
+              // Rounded bottom sheet
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: maxSheetHeight,
+                ),
+                child: _UpdateBottomSheetSurface(
+                  release: release,
+                  state: state,
+                  isBlocking: state.isBlockedBelowMinimum,
+                  isMandatory: isMandatory,
+                  onUpdate: () => notifier.downloadAndInstallUpdate(),
+                  onCancel: () => notifier.cancelDownload(),
+                  onOpenPermissionSettings: () =>
+                      notifier.openInstallPermissionSettings(),
+                  onRetryInstall: () => notifier.launchDownloadedApk(),
+                  onIgnore:
+                      isMandatory ? null : () => notifier.ignoreCurrentUpdate(),
                 ),
               ),
             ],
@@ -106,7 +148,7 @@ class AppUpdateOverlayHost extends ConsumerWidget {
   }
 }
 
-/// Inline Miee-branded update card shown when a newer release is available.
+/// Inline Miee-branded update card shown in Settings when a release exists.
 class AppUpdateCard extends ConsumerWidget {
   const AppUpdateCard({super.key});
 
@@ -117,9 +159,12 @@ class AppUpdateCard extends ConsumerWidget {
     final release = state.latestRelease!;
     final notifier = ref.read(appUpdateProvider.notifier);
 
-    return _UpdateCardSurface(
+    return _UpdateBottomSheetSurface(
       release: release,
       state: state,
+      isBlocking: state.isBlockedBelowMinimum,
+      isMandatory: state.isMandatory,
+      isBottomSheet: false,
       onUpdate: () => notifier.downloadAndInstallUpdate(),
       onCancel: () => notifier.cancelDownload(),
       onOpenPermissionSettings: () => notifier.openInstallPermissionSettings(),
@@ -129,8 +174,8 @@ class AppUpdateCard extends ConsumerWidget {
   }
 }
 
-/// Blocking full-screen update gate shown ONLY when the installed versionCode
-/// is strictly below `release.minimumSupportedVersion`.
+/// Blocking full-screen update gate used when installed `versionCode` is
+/// strictly below `release.minimumSupportedVersion`.
 class MandatoryUpdateGate extends ConsumerWidget {
   const MandatoryUpdateGate({super.key});
 
@@ -144,22 +189,21 @@ class MandatoryUpdateGate extends ConsumerWidget {
     return Scaffold(
       backgroundColor: context.colors.backgroundPrimary,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.marginMobile),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: _UpdateCardSurface(
-                release: release,
-                state: state,
-                isBlocking: true,
-                onUpdate: () => notifier.downloadAndInstallUpdate(),
-                onCancel: () => notifier.cancelDownload(),
-                onOpenPermissionSettings: () =>
-                    notifier.openInstallPermissionSettings(),
-                onRetryInstall: () => notifier.launchDownloadedApk(),
-                onIgnore: null,
-              ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: _UpdateBottomSheetSurface(
+              release: release,
+              state: state,
+              isBlocking: true,
+              isMandatory: true,
+              onUpdate: () => notifier.downloadAndInstallUpdate(),
+              onCancel: () => notifier.cancelDownload(),
+              onOpenPermissionSettings: () =>
+                  notifier.openInstallPermissionSettings(),
+              onRetryInstall: () => notifier.launchDownloadedApk(),
+              onIgnore: null,
             ),
           ),
         ),
@@ -168,18 +212,19 @@ class MandatoryUpdateGate extends ConsumerWidget {
   }
 }
 
-class _UpdateCardSurface extends StatelessWidget {
+class _UpdateBottomSheetSurface extends StatelessWidget {
   final AppRelease release;
   final AppUpdateState state;
   final bool isBlocking;
-  final bool isModal;
+  final bool isMandatory;
+  final bool isBottomSheet;
   final VoidCallback onUpdate;
   final VoidCallback onCancel;
   final VoidCallback onOpenPermissionSettings;
   final VoidCallback onRetryInstall;
   final VoidCallback? onIgnore;
 
-  const _UpdateCardSurface({
+  const _UpdateBottomSheetSurface({
     required this.release,
     required this.state,
     required this.onUpdate,
@@ -188,280 +233,443 @@ class _UpdateCardSurface extends StatelessWidget {
     required this.onRetryInstall,
     required this.onIgnore,
     this.isBlocking = false,
-    this.isModal = false,
+    this.isMandatory = false,
+    this.isBottomSheet = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final isDark = context.isDarkMode;
     final textTheme = Theme.of(context).textTheme;
+
     final isDownloading = state.status == UpdateStatus.downloading;
     final isVerifying = state.status == UpdateStatus.verifying;
     final needsPermission = state.status == UpdateStatus.permissionRequired;
+    final readyToInstall = state.status == UpdateStatus.readyToInstall;
     final installerLaunched = state.status == UpdateStatus.installerLaunched;
     final hasError = state.status == UpdateStatus.error;
 
+    final sizeLabel = _formatBytes(release.fileSize);
+    final sheetColor = isDark ? c.surfaceElevated : c.surfaceCard;
+    final iconTileBg = isDark ? const Color(0xFF1F2330) : c.surfaceInput;
+    final versionLabel = release.versionName.startsWith('v')
+        ? release.versionName
+        : 'v${release.versionName}';
+
+    final String primaryButtonText;
+    if (hasError) {
+      primaryButtonText = 'Retry update';
+    } else if (readyToInstall || installerLaunched) {
+      primaryButtonText = 'Install update';
+    } else if (sizeLabel.isNotEmpty) {
+      primaryButtonText = 'Update now ($sizeLabel)';
+    } else {
+      primaryButtonText = 'Update now';
+    }
+
     return Semantics(
       container: true,
-      label: 'Miee update version ${release.versionName}',
+      label: 'Miee update $versionLabel',
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          color: isModal
-              ? context.colors.surfaceElevated
-              : context.colors.surfaceCard,
-          borderRadius: BorderRadius.circular(isModal ? 24 : 20),
-          border: Border.all(
-            color: state.isMandatory
-                ? context.colors.accentCobalt
-                : context.colors.borderSubtle,
-            width: state.isMandatory ? 1.5 : 1.0,
-          ),
-          boxShadow: isModal
-              ? [
-                  BoxShadow(
-                    color: Colors.black
-                        .withValues(alpha: context.isDarkMode ? 0.45 : 0.14),
-                    blurRadius: 28,
-                    offset: const Offset(0, 12),
-                  ),
-                ]
-              : null,
+          color: sheetColor,
+          borderRadius: isBottomSheet
+              ? const BorderRadius.vertical(top: Radius.circular(28))
+              : BorderRadius.circular(20),
+          border: isBottomSheet
+              ? Border(
+                  top: BorderSide(color: c.borderSubtle.withValues(alpha: 0.7)),
+                )
+              : Border.all(color: c.borderSubtle),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Header: Miee badge + version tag + optional close icon
-            Row(
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              isBottomSheet ? 12 : 20,
+              24,
+              isBottomSheet ? 20 : 20,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: context.colors.accentCobalt,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.graphic_eq_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isBlocking
-                            ? 'Update required'
-                            : 'Miee ${release.versionName} is ready',
-                        style: (textTheme.titleMedium ?? const TextStyle())
-                            .copyWith(
-                          color: context.colors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+                // Subtle drag handle only when optional dismissal is permitted
+                if (isBottomSheet && !isMandatory) ...[
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.textSecondary.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(99),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Build ${release.versionCode} · ${_formatBytes(release.fileSize)}'
-                        '${state.isMandatory ? ' · Required' : ' · Optional'}',
-                        style: (textTheme.labelSmall ?? const TextStyle())
-                            .copyWith(
-                          color: state.isMandatory
-                              ? context.colors.accentTint
-                              : context.colors.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (isModal && onIgnore != null)
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: onIgnore,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: context.colors.textSecondary,
                     ),
-                    visualDensity: VisualDensity.compact,
                   ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: 18),
+                ] else if (isBottomSheet) ...[
+                  const SizedBox(height: 8),
+                ],
 
-            Text(
-              isBlocking
-                  ? 'This version of Miee is no longer supported. Update to continue listening with your library intact.'
-                  : 'Install the latest release in place — your library, playlists, and sign-in stay untouched.',
-              style: (textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: context.colors.textSecondary,
-                fontSize: 14,
-                height: 1.4,
-              ),
-            ),
-
-            if (release.releaseNotes.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              ...(isModal ? release.releaseNotes : release.releaseNotes.take(5))
-                  .map(
-                (note) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 7),
-                        child: Container(
-                          width: 5,
-                          height: 5,
+                // Header: Real Miee app icon + "Miee vX.Y.Z" + "Update available"
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/logo/miee_launcher_512.png',
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 48,
+                          height: 48,
                           decoration: BoxDecoration(
-                            color: context.colors.accentTint,
+                            color: isDark ? Colors.white : c.accentCobalt,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.graphic_eq_rounded,
+                            color: isDark ? c.accentCobalt : Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RichText(
+                            text: TextSpan(
+                              style:
+                                  (textTheme.titleMedium ?? const TextStyle())
+                                      .copyWith(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: 'Miee ',
+                                  style: TextStyle(color: c.textPrimary),
+                                ),
+                                TextSpan(
+                                  text: versionLabel,
+                                  style: TextStyle(color: c.accentCobalt),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isBlocking || isMandatory
+                                ? 'Update required'
+                                : 'Update available',
+                            style: (textTheme.bodySmall ?? const TextStyle())
+                                .copyWith(
+                              color: c.textSecondary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                // Approved Headline with circular cobalt dot
+                RichText(
+                  text: TextSpan(
+                    style:
+                        (textTheme.headlineSmall ?? const TextStyle()).copyWith(
+                      color: c.textPrimary,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                      height: 1.15,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: isBlocking
+                            ? 'Update to keep listening'
+                            : 'Miee just got better',
+                      ),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.only(left: 1.5, bottom: 1.0),
+                          decoration: BoxDecoration(
+                            color: c.accentCobalt,
                             shape: BoxShape.circle,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          note,
-                          style: (textTheme.bodySmall ?? const TextStyle())
-                              .copyWith(
-                            color: context.colors.textPrimary,
-                            fontSize: 13.5,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
 
-            if (isDownloading || isVerifying) ...[
-              const SizedBox(height: AppSpacing.md),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: isVerifying ? null : state.downloadProgress,
-                  minHeight: 6,
-                  backgroundColor: context.colors.surfaceInput,
-                  color: context.colors.accentCobalt,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                isVerifying
-                    ? 'Verifying APK checksum and signature…'
-                    : '${(state.downloadProgress * 100).round()}% · '
-                        '${_formatBytes(state.receivedBytes)} / ${_formatBytes(state.totalBytes)}',
-                style: (textTheme.labelSmall ?? const TextStyle()).copyWith(
-                  color: context.colors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-
-            if (installerLaunched) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Confirm the update in the Android installer to finish upgrading.',
-                style: (textTheme.labelSmall ?? const TextStyle()).copyWith(
-                  color: context.colors.accentTint,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-
-            if ((hasError || needsPermission) &&
-                state.errorMessage != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                state.errorMessage!,
-                style: (textTheme.labelSmall ?? const TextStyle()).copyWith(
-                  color: context.colors.error,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-
-            const SizedBox(height: AppSpacing.lg),
-
-            // Actions
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                if (isDownloading)
-                  OutlinedButton(
-                    onPressed: onCancel,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: context.colors.textSecondary,
-                      side: BorderSide(color: context.colors.borderSubtle),
-                      shape: const StadiumBorder(),
+                // Actual release notes from update metadata (no fabricated copy)
+                if (release.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  for (var i = 0;
+                      i < release.releaseNotes.take(4).length;
+                      i++) ...[
+                    _ReleaseHighlightRow(
+                      icon: _iconForReleaseNote(release.releaseNotes[i], i),
+                      iconBackground: iconTileBg,
+                      iconColor: c.textPrimary,
+                      titleColor: c.textPrimary,
+                      detailColor: c.textSecondary,
+                      note: _splitReleaseNote(release.releaseNotes[i]),
                     ),
-                    child: const Text('Cancel'),
+                    if (i < release.releaseNotes.take(4).length - 1)
+                      const SizedBox(height: 14),
+                  ],
+                ],
+
+                // Downloading / Verifying restrained progress indicator
+                if (isDownloading || isVerifying) ...[
+                  const SizedBox(height: 20),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: isVerifying ? null : state.downloadProgress,
+                      minHeight: 5,
+                      backgroundColor: iconTileBg,
+                      color: c.accentCobalt,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isVerifying
+                        ? 'Preparing installation…'
+                        : '${(state.downloadProgress * 100).round()}% · '
+                            '${_formatBytes(state.receivedBytes)} of ${_formatBytes(state.totalBytes)}',
+                    style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                      color: c.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+
+                // Download complete / installer launched message
+                if (installerLaunched || readyToInstall) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    readyToInstall
+                        ? 'Download complete. Ready to install.'
+                        : 'Confirm the update in the Android installer to finish.',
+                    style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                      color: c.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+
+                // Concise error / permission message
+                if ((hasError || needsPermission) &&
+                    state.errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    state.errorMessage!,
+                    style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                      color: c.error,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 24),
+
+                // Primary action button (full-width cobalt pill)
+                if (isDownloading)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton(
+                      onPressed: onCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: c.textPrimary,
+                        side: BorderSide(color: c.borderSubtle),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        'Cancel download',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   )
                 else if (needsPermission) ...[
-                  ElevatedButton(
-                    onPressed: onOpenPermissionSettings,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.colors.accentCobalt,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: const StadiumBorder(),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: onOpenPermissionSettings,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: c.accentCobalt,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        'Allow installs',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                    child: const Text('Allow installs'),
                   ),
-                  TextButton(
-                    onPressed: onRetryInstall,
-                    child: Text(
-                      'Continue',
-                      style: TextStyle(color: context.colors.accentTint),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton(
+                      onPressed: onRetryInstall,
+                      child: Text(
+                        'Continue to install',
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ] else ...[
-                  ElevatedButton(
-                    onPressed: isVerifying ? null : onUpdate,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.colors.accentCobalt,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xl,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: Text(
-                      hasError
-                          ? 'Retry update'
-                          : installerLaunched
-                              ? 'Open installer'
-                              : 'Update',
-                    ),
-                  ),
-                  if (onIgnore != null)
-                    TextButton(
-                      onPressed: onIgnore,
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.colors.textSecondary,
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: isVerifying
+                          ? null
+                          : (readyToInstall || installerLaunched)
+                              ? onRetryInstall
+                              : onUpdate,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: c.accentCobalt,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor:
+                            c.accentCobalt.withValues(alpha: 0.45),
+                        disabledForegroundColor: Colors.white70,
+                        elevation: 0,
                         shape: const StadiumBorder(),
                       ),
-                      child: Text(isModal ? 'Later' : 'Ignore'),
+                      child: Text(
+                        primaryButtonText,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
+                  ),
+                  if (onIgnore != null && !isMandatory) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton(
+                        onPressed: onIgnore,
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.textSecondary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: const Text(
+                          'Maybe later',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _ReleaseHighlightRow extends StatelessWidget {
+  final IconData icon;
+  final Color iconBackground;
+  final Color iconColor;
+  final Color titleColor;
+  final Color detailColor;
+  final ({String title, String? detail}) note;
+
+  const _ReleaseHighlightRow({
+    required this.icon,
+    required this.iconBackground,
+    required this.iconColor,
+    required this.titleColor,
+    required this.detailColor,
+    required this.note,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: iconBackground,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, color: iconColor, size: 20),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                note.title,
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              if (note.detail != null && note.detail!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  note.detail!,
+                  style: TextStyle(
+                    color: detailColor,
+                    fontSize: 13,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

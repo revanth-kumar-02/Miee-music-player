@@ -31,6 +31,9 @@ class MieeWordmarkDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final double dotSize = (fontSize * 0.22).clamp(4.0, 10.0);
+    final double dotLeftGap = (fontSize * 0.06).clamp(1.2, 3.0);
+    final double dotBottomOffset = (fontSize * 0.04).clamp(0.5, 1.5);
     return Semantics(
       label: 'miee.',
       child: RichText(
@@ -43,11 +46,20 @@ class MieeWordmarkDot extends StatelessWidget {
           ),
           children: [
             const TextSpan(text: 'miee'),
-            TextSpan(
-              text: '.',
-              style: TextStyle(
-                color: dotColor ?? c.accentCobalt,
-                fontWeight: FontWeight.w900,
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Container(
+                width: dotSize,
+                height: dotSize,
+                margin: EdgeInsets.only(
+                  left: dotLeftGap,
+                  bottom: dotBottomOffset,
+                ),
+                decoration: BoxDecoration(
+                  color: dotColor ?? c.accentCobalt,
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
           ],

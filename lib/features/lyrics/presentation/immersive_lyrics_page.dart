@@ -10,6 +10,7 @@ import '../../../core/audio/playback_state.dart';
 import '../../../core/audio/providers.dart';
 import '../../../shared/models/music_item.dart';
 import '../../../shared/models/track.dart';
+import '../../../shared/widgets/miee_brand_header.dart';
 import '../../../shared/widgets/waveform_widget.dart';
 import '../../artwork/presentation/miee_artwork_image.dart';
 import '../../library/providers/library_providers.dart';
@@ -185,14 +186,10 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                           onPressed: _returnToPlayer,
                         ),
                         const Spacer(),
-                        Text(
-                          'miee.',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                            color: Colors.white,
-                          ),
+                        const MieeWordmarkDot(
+                          fontSize: 20,
+                          textColor: Colors.white,
+                          letterSpacing: -0.5,
                         ),
                         const Spacer(),
                         PopupMenuButton<String>(
