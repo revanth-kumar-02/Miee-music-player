@@ -133,8 +133,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
         uriPath == '/settings' ||
         location.startsWith('/settings/') ||
         uriPath.startsWith('/settings/');
-    final isRoomDetailRoute = location.startsWith('/rooms/') ||
-        uriPath.startsWith('/rooms/');
+    final isRoomDetailRoute =
+        location.startsWith('/rooms/') || uriPath.startsWith('/rooms/');
     final isRoomsLandingRoute = location == '/rooms' || uriPath == '/rooms';
     final isRoomsRoute = isRoomsLandingRoute || isRoomDetailRoute;
     final isQueueRoute = location == '/queue' ||
@@ -183,23 +183,25 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
       final localProfile = ref.watch(profileProvider);
       final cloudProfile = ref.watch(currentUserProfileProvider);
       final authUser = ref.watch(currentAuthUserProvider);
-      final effectiveName = (cloudProfile?.displayName.trim().isNotEmpty == true &&
-              cloudProfile?.displayName != 'Miee Listener' &&
-              cloudProfile?.displayName != 'Miee User')
-          ? cloudProfile!.displayName
-          : (authUser?.displayName?.trim().isNotEmpty == true &&
-                  authUser?.displayName != 'Miee Listener' &&
-                  authUser?.displayName != 'Miee User')
-              ? authUser!.displayName!
-              : (localProfile.displayName.isNotEmpty &&
-                      localProfile.displayName != 'Miee User' &&
-                      localProfile.displayName != 'Miee Listener')
-                  ? localProfile.displayName
-                  : (authUser?.email.isNotEmpty == true
-                      ? authUser!.email.split('@').first
-                      : 'M');
+      final effectiveName =
+          (cloudProfile?.displayName.trim().isNotEmpty == true &&
+                  cloudProfile?.displayName != 'Miee Listener' &&
+                  cloudProfile?.displayName != 'Miee User')
+              ? cloudProfile!.displayName
+              : (authUser?.displayName?.trim().isNotEmpty == true &&
+                      authUser?.displayName != 'Miee Listener' &&
+                      authUser?.displayName != 'Miee User')
+                  ? authUser!.displayName!
+                  : (localProfile.displayName.isNotEmpty &&
+                          localProfile.displayName != 'Miee User' &&
+                          localProfile.displayName != 'Miee Listener')
+                      ? localProfile.displayName
+                      : (authUser?.email.isNotEmpty == true
+                          ? authUser!.email.split('@').first
+                          : 'M');
       final isGuest = ref.watch(guestModeProvider) || authUser == null;
-      final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
+      final resolvedAvatarUrl =
+          ProfileImageService.pickPreferredAvatarReference(
         isGuest: isGuest,
         cloudAvatarUrl: cloudProfile?.avatarUrl,
         localProfilePicturePath: localProfile.profilePicturePath,
@@ -252,7 +254,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     onCenterPlayLongPress: () {
                       final playbackState = ref.read(playerControllerProvider);
                       if (playbackState.currentTrack != null) {
-                        ref.read(playerControllerProvider.notifier).togglePlayPause();
+                        ref
+                            .read(playerControllerProvider.notifier)
+                            .togglePlayPause();
                       } else {
                         context.push('/player');
                       }
@@ -342,21 +346,22 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
     final localProfile = ref.watch(profileProvider);
     final cloudProfile = ref.watch(currentUserProfileProvider);
     final authUser = ref.watch(currentAuthUserProvider);
-    final effectiveName = (cloudProfile?.displayName.trim().isNotEmpty == true &&
-            cloudProfile?.displayName != 'Miee Listener' &&
-            cloudProfile?.displayName != 'Miee User')
-        ? cloudProfile!.displayName
-        : (authUser?.displayName?.trim().isNotEmpty == true &&
-                authUser?.displayName != 'Miee Listener' &&
-                authUser?.displayName != 'Miee User')
-            ? authUser!.displayName!
-            : (localProfile.displayName.isNotEmpty &&
-                    localProfile.displayName != 'Miee User' &&
-                    localProfile.displayName != 'Miee Listener')
-                ? localProfile.displayName
-                : (authUser?.email.isNotEmpty == true
-                    ? authUser!.email.split('@').first
-                    : 'Listener');
+    final effectiveName =
+        (cloudProfile?.displayName.trim().isNotEmpty == true &&
+                cloudProfile?.displayName != 'Miee Listener' &&
+                cloudProfile?.displayName != 'Miee User')
+            ? cloudProfile!.displayName
+            : (authUser?.displayName?.trim().isNotEmpty == true &&
+                    authUser?.displayName != 'Miee Listener' &&
+                    authUser?.displayName != 'Miee User')
+                ? authUser!.displayName!
+                : (localProfile.displayName.isNotEmpty &&
+                        localProfile.displayName != 'Miee User' &&
+                        localProfile.displayName != 'Miee Listener')
+                    ? localProfile.displayName
+                    : (authUser?.email.isNotEmpty == true
+                        ? authUser!.email.split('@').first
+                        : 'Listener');
 
     final isGuest = ref.watch(guestModeProvider) || authUser == null;
     final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
@@ -451,7 +456,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                   icon: Icons.local_library_outlined,
                   activeIcon: Icons.local_library_rounded,
                   label: 'Your Library',
-                  isSelected: location == '/playlists' && !location.startsWith('/playlist/'),
+                  isSelected: location == '/playlists' &&
+                      !location.startsWith('/playlist/'),
                   isCollapsed: isCollapsed,
                   onTap: () => context.go('/playlists'),
                 ),
@@ -478,7 +484,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                   activeIcon: Icons.favorite_rounded,
                   iconColor: MieeWebColors.secondary,
                   label: 'Liked Songs',
-                  badgeText: favorites.isNotEmpty ? '${favorites.length}' : null,
+                  badgeText:
+                      favorites.isNotEmpty ? '${favorites.length}' : null,
                   isSelected: location == '/liked-songs',
                   isCollapsed: isCollapsed,
                   onTap: () => context.go('/liked-songs'),
@@ -555,7 +562,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     )
                   else
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 8),
                       child: Text(
                         'No playlists yet',
                         style: GoogleFonts.plusJakartaSans(
@@ -591,8 +599,12 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         ),
                         child: Center(
                           child: Text(
-                            effectiveName.isNotEmpty ? effectiveName[0].toUpperCase() : 'M',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            effectiveName.isNotEmpty
+                                ? effectiveName[0].toUpperCase()
+                                : 'M',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold),
                           ),
                         ),
                       ),
@@ -602,11 +614,14 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                     onTap: () => context.go('/profile'),
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
                         color: MieeWebColors.surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: MieeWebColors.subtleBorder.withValues(alpha: 0.5)),
+                        border: Border.all(
+                            color: MieeWebColors.subtleBorder
+                                .withValues(alpha: 0.5)),
                       ),
                       child: Row(
                         children: [
@@ -662,16 +677,22 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(8),
-          hoverColor: isSelected ? MieeWebColors.primaryContainer : MieeWebColors.surfaceContainerHigh,
+          hoverColor: isSelected
+              ? MieeWebColors.primaryContainer
+              : MieeWebColors.surfaceContainerHigh,
           child: Container(
             height: 38,
             padding: EdgeInsets.symmetric(horizontal: isCollapsed ? 0 : 12),
             decoration: BoxDecoration(
-              color: isSelected ? MieeWebColors.primaryContainer : Colors.transparent,
+              color: isSelected
+                  ? MieeWebColors.primaryContainer
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
-              mainAxisAlignment: isCollapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+              mainAxisAlignment: isCollapsed
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
               children: [
                 Icon(
                   isSelected ? activeIcon : icon,
@@ -689,16 +710,22 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        color: isSelected ? Colors.white : MieeWebColors.onSurfaceVariant,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w500,
+                        color: isSelected
+                            ? Colors.white
+                            : MieeWebColors.onSurfaceVariant,
                       ),
                     ),
                   ),
                   if (badgeText != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: isSelected ? Colors.white.withValues(alpha: 0.2) : MieeWebColors.surfaceContainerHighest,
+                        color: isSelected
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : MieeWebColors.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -706,7 +733,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: isSelected ? Colors.white : MieeWebColors.onSurface,
+                          color: isSelected
+                              ? Colors.white
+                              : MieeWebColors.onSurface,
                         ),
                       ),
                     ),
@@ -735,7 +764,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: isSelected ? MieeWebColors.surfaceContainerHigh : Colors.transparent,
+              color: isSelected
+                  ? MieeWebColors.surfaceContainerHigh
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -745,7 +776,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                color: isSelected ? MieeWebColors.primaryContainer : MieeWebColors.onSurfaceVariant,
+                color: isSelected
+                    ? MieeWebColors.primaryContainer
+                    : MieeWebColors.onSurfaceVariant,
               ),
             ),
           ),
@@ -760,21 +793,22 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
     final localProfile = ref.watch(profileProvider);
     final cloudProfile = ref.watch(currentUserProfileProvider);
     final authUser = ref.watch(currentAuthUserProvider);
-    final effectiveName = (cloudProfile?.displayName.trim().isNotEmpty == true &&
-            cloudProfile?.displayName != 'Miee Listener' &&
-            cloudProfile?.displayName != 'Miee User')
-        ? cloudProfile!.displayName
-        : (authUser?.displayName?.trim().isNotEmpty == true &&
-                authUser?.displayName != 'Miee Listener' &&
-                authUser?.displayName != 'Miee User')
-            ? authUser!.displayName!
-            : (localProfile.displayName.isNotEmpty &&
-                    localProfile.displayName != 'Miee User' &&
-                    localProfile.displayName != 'Miee Listener')
-                ? localProfile.displayName
-                : (authUser?.email.isNotEmpty == true
-                    ? authUser!.email.split('@').first
-                    : 'Listener');
+    final effectiveName =
+        (cloudProfile?.displayName.trim().isNotEmpty == true &&
+                cloudProfile?.displayName != 'Miee Listener' &&
+                cloudProfile?.displayName != 'Miee User')
+            ? cloudProfile!.displayName
+            : (authUser?.displayName?.trim().isNotEmpty == true &&
+                    authUser?.displayName != 'Miee Listener' &&
+                    authUser?.displayName != 'Miee User')
+                ? authUser!.displayName!
+                : (localProfile.displayName.isNotEmpty &&
+                        localProfile.displayName != 'Miee User' &&
+                        localProfile.displayName != 'Miee Listener')
+                    ? localProfile.displayName
+                    : (authUser?.email.isNotEmpty == true
+                        ? authUser!.email.split('@').first
+                        : 'Listener');
 
     final isGuest = ref.watch(guestModeProvider) || authUser == null;
     final resolvedAvatarUrl = ProfileImageService.pickPreferredAvatarReference(
@@ -784,8 +818,10 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
       authPhotoUrl: authUser?.photoUrl,
     );
 
-    final globalQuery = ref.watch(searchNotifierProvider.select((s) => s.query));
-    if (_topSearchController.text != globalQuery && _topSearchController.selection.baseOffset <= 0) {
+    final globalQuery =
+        ref.watch(searchNotifierProvider.select((s) => s.query));
+    if (_topSearchController.text != globalQuery &&
+        _topSearchController.selection.baseOffset <= 0) {
       _topSearchController.text = globalQuery;
     }
 
@@ -820,11 +856,13 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         shape: BoxShape.circle,
                         color: canGoBack
                             ? MieeWebColors.surfaceLowest
-                            : MieeWebColors.surfaceLowest.withValues(alpha: 0.45),
+                            : MieeWebColors.surfaceLowest
+                                .withValues(alpha: 0.45),
                         border: Border.all(
                           color: canGoBack
                               ? MieeWebColors.subtleBorder
-                              : MieeWebColors.subtleBorder.withValues(alpha: 0.3),
+                              : MieeWebColors.subtleBorder
+                                  .withValues(alpha: 0.3),
                         ),
                       ),
                       child: IconButton(
@@ -837,7 +875,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                             ? MieeWebColors.surfaceContainerHigh
                             : Colors.transparent,
                         onPressed: canGoBack
-                            ? () => ref.read(webNavigationProvider.notifier).goBack(context)
+                            ? () => ref
+                                .read(webNavigationProvider.notifier)
+                                .goBack(context)
                             : null,
                       ),
                     ),
@@ -853,11 +893,13 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         shape: BoxShape.circle,
                         color: canGoForward
                             ? MieeWebColors.surfaceLowest
-                            : MieeWebColors.surfaceLowest.withValues(alpha: 0.45),
+                            : MieeWebColors.surfaceLowest
+                                .withValues(alpha: 0.45),
                         border: Border.all(
                           color: canGoForward
                               ? MieeWebColors.subtleBorder
-                              : MieeWebColors.subtleBorder.withValues(alpha: 0.3),
+                              : MieeWebColors.subtleBorder
+                                  .withValues(alpha: 0.3),
                         ),
                       ),
                       child: IconButton(
@@ -870,7 +912,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                             ? MieeWebColors.surfaceContainerHigh
                             : Colors.transparent,
                         onPressed: canGoForward
-                            ? () => ref.read(webNavigationProvider.notifier).goForward(context)
+                            ? () => ref
+                                .read(webNavigationProvider.notifier)
+                                .goForward(context)
                             : null,
                       ),
                     ),
@@ -893,7 +937,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                   decoration: BoxDecoration(
                     color: MieeWebColors.surfaceLow,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: MieeWebColors.subtleBorder, width: 1.0),
+                    border: Border.all(
+                        color: MieeWebColors.subtleBorder, width: 1.0),
                   ),
                   child: Row(
                     children: [
@@ -910,14 +955,21 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                           controller: _topSearchController,
                           onChanged: (query) {
                             setState(() {});
-                            ref.read(searchNotifierProvider.notifier).updateQuery(query);
+                            ref
+                                .read(searchNotifierProvider.notifier)
+                                .updateQuery(query);
                           },
                           onSubmitted: (query) {
                             final trimmed = query.trim();
                             if (trimmed.isNotEmpty) {
-                              ref.read(searchNotifierProvider.notifier).updateQuery(trimmed);
-                              ref.read(searchNotifierProvider.notifier).searchNow(trimmed);
-                              if (GoRouterState.of(context).matchedLocation != '/search') {
+                              ref
+                                  .read(searchNotifierProvider.notifier)
+                                  .updateQuery(trimmed);
+                              ref
+                                  .read(searchNotifierProvider.notifier)
+                                  .searchNow(trimmed);
+                              if (GoRouterState.of(context).matchedLocation !=
+                                  '/search') {
                                 context.go('/search');
                               }
                             }
@@ -928,9 +980,11 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                           ),
                           decoration: InputDecoration(
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 8),
                             border: InputBorder.none,
-                            hintText: 'Search artists, tracks, or soundscapes...',
+                            hintText:
+                                'Search artists, tracks, or soundscapes...',
                             hintStyle: GoogleFonts.plusJakartaSans(
                               fontSize: 12.5,
                               color: MieeWebColors.outline,
@@ -940,18 +994,22 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                       ),
                       if (_topSearchController.text.isNotEmpty)
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16, color: MieeWebColors.outline),
+                          icon: const Icon(Icons.close_rounded,
+                              size: 16, color: MieeWebColors.outline),
                           splashRadius: 14,
                           onPressed: () {
                             _topSearchController.clear();
-                            ref.read(searchNotifierProvider.notifier).updateQuery('');
+                            ref
+                                .read(searchNotifierProvider.notifier)
+                                .updateQuery('');
                             setState(() {});
                           },
                         )
                       else
                         Container(
                           margin: const EdgeInsets.only(right: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 2),
                           decoration: BoxDecoration(
                             color: MieeWebColors.surfaceContainer,
                             borderRadius: BorderRadius.circular(4),
@@ -1025,8 +1083,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
     final isLoading = playback.status == pb.PlaybackStatus.loading ||
         playback.status == pb.PlaybackStatus.buffering;
     final progress = playback.duration.inMilliseconds > 0
-        ? (playback.position.inMilliseconds /
-                playback.duration.inMilliseconds)
+        ? (playback.position.inMilliseconds / playback.duration.inMilliseconds)
             .clamp(0.0, 1.0)
         : 0.0;
 
@@ -1094,7 +1151,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        track.artist,
+                        track.displayArtist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.plusJakartaSans(
@@ -1107,8 +1164,12 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                 ),
                 IconButton(
                   icon: Icon(
-                    isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                    color: isLiked ? MieeWebColors.secondary : MieeWebColors.outline,
+                    isLiked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: isLiked
+                        ? MieeWebColors.secondary
+                        : MieeWebColors.outline,
                     size: 20,
                   ),
                   splashRadius: 18,
@@ -1121,7 +1182,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                         Track(
                           id: track.id,
                           title: track.title,
-                          artist: track.artist,
+                          artist: track.displayArtist,
                           imageUrl: track.imageUrl,
                           duration: track.duration,
                           filePath: track.filePath,
@@ -1184,16 +1245,23 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                           color: MieeWebColors.primaryContainer,
                           shape: const CircleBorder(),
                           elevation: 2,
-                          shadowColor: MieeWebColors.primaryContainer.withValues(alpha: 0.3),
+                          shadowColor: MieeWebColors.primaryContainer
+                              .withValues(alpha: 0.3),
                           child: InkWell(
                             customBorder: const CircleBorder(),
                             onTap: isLoading
                                 ? null
                                 : () {
                                     if (isPlaying) {
-                                      ref.read(playerControllerProvider.notifier).pause();
+                                      ref
+                                          .read(
+                                              playerControllerProvider.notifier)
+                                          .pause();
                                     } else {
-                                      ref.read(playerControllerProvider.notifier).play();
+                                      ref
+                                          .read(
+                                              playerControllerProvider.notifier)
+                                          .play();
                                     }
                                   },
                             child: Container(
@@ -1206,7 +1274,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.0,
-                                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                                Colors.white),
                                       ),
                                     )
                                   : Icon(
@@ -1225,8 +1295,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                           iconSize: 22,
                           color: MieeWebColors.onSurface,
                           splashRadius: 16,
-                          onPressed: () =>
-                              ref.read(playerControllerProvider.notifier).next(),
+                          onPressed: () => ref
+                              .read(playerControllerProvider.notifier)
+                              .next(),
                         ),
                         const SizedBox(width: 8),
                         IconButton(
@@ -1269,15 +1340,17 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                           child: DiscreteWaveformScrubber(
                             key: ValueKey(track.id),
                             trackKey: track.id,
-                            customRatios: DiscreteWaveformScrubber.ratiosForTrack(
+                            customRatios:
+                                DiscreteWaveformScrubber.ratiosForTrack(
                               track.id,
                               title: track.title,
-                              artist: track.artist,
+                              artist: track.displayArtist,
                             ),
-                            progress: (playback.status == pb.PlaybackStatus.loading ||
-                                    playback.loadingTrackId != null)
-                                ? 0.0
-                                : progress,
+                            progress:
+                                (playback.status == pb.PlaybackStatus.loading ||
+                                        playback.loadingTrackId != null)
+                                    ? 0.0
+                                    : progress,
                             isPlaying: isPlaying,
                             height: 20,
                             barWidth: 2.8,
@@ -1286,9 +1359,13 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                             onSeek: (val) {
                               if (playback.duration.inMilliseconds > 0) {
                                 final seekPos = Duration(
-                                  milliseconds: (val * playback.duration.inMilliseconds).toInt(),
+                                  milliseconds:
+                                      (val * playback.duration.inMilliseconds)
+                                          .toInt(),
                                 );
-                                ref.read(playerControllerProvider.notifier).seek(seekPos);
+                                ref
+                                    .read(playerControllerProvider.notifier)
+                                    .seek(seekPos);
                               }
                             },
                           ),
@@ -1332,7 +1409,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                       : MieeWebColors.onSurfaceVariant,
                   tooltip: 'Queue / Now Playing',
                   splashRadius: 18,
-                  onPressed: () => setState(() => _isNowPlayingDrawerOpen = !_isNowPlayingDrawerOpen),
+                  onPressed: () => setState(
+                      () => _isNowPlayingDrawerOpen = !_isNowPlayingDrawerOpen),
                 ),
                 IconButton(
                   icon: Icon(
@@ -1347,7 +1425,9 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                   splashRadius: 18,
                   onPressed: () {
                     final newVol = playback.volume > 0 ? 0.0 : 1.0;
-                    ref.read(playerControllerProvider.notifier).setVolume(newVol);
+                    ref
+                        .read(playerControllerProvider.notifier)
+                        .setVolume(newVol);
                   },
                 ),
                 SizedBox(
@@ -1358,12 +1438,15 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                       activeTrackColor: MieeWebColors.primaryContainer,
                       inactiveTrackColor: MieeWebColors.surfaceContainerHighest,
                       thumbColor: MieeWebColors.primaryContainer,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 4.5),
                     ),
                     child: Slider(
                       value: playback.volume.clamp(0.0, 1.0),
                       onChanged: (v) {
-                        ref.read(playerControllerProvider.notifier).setVolume(v);
+                        ref
+                            .read(playerControllerProvider.notifier)
+                            .setVolume(v);
                       },
                     ),
                   ),
@@ -1386,19 +1469,20 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
 
   Widget _buildPlayerBarArtwork(String rawUrl) {
     if (rawUrl.isEmpty) {
-      return const Icon(Icons.music_note_rounded, size: 24, color: MieeWebColors.outline);
+      return const Icon(Icons.music_note_rounded,
+          size: 24, color: MieeWebColors.outline);
     }
     if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
       return Image.network(
         rawUrl,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded, size: 24, color: MieeWebColors.outline),
+        errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded,
+            size: 24, color: MieeWebColors.outline),
       );
     }
-    return const Icon(Icons.music_note_rounded, size: 24, color: MieeWebColors.outline);
+    return const Icon(Icons.music_note_rounded,
+        size: 24, color: MieeWebColors.outline);
   }
-
-
 
   // ── MOBILE MINI PLAYER ─────────────────────────────────────────────────────
 
@@ -1425,7 +1509,8 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
       onTap: () {
         try {
           final state = GoRouterState.of(context);
-          if (state.matchedLocation == '/player' || state.uri.path == '/player') {
+          if (state.matchedLocation == '/player' ||
+              state.uri.path == '/player') {
             return;
           }
         } catch (_) {}
@@ -1449,7 +1534,7 @@ class _MainAppShellState extends ConsumerState<MainAppShell> {
                 : Track(
                     id: track.id,
                     title: track.title,
-                    artist: track.artist,
+                    artist: track.displayArtist,
                     imageUrl: track.imageUrl,
                     duration: track.duration,
                     filePath: track.filePath,
@@ -1572,8 +1657,7 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
     final isLoading = playback.status == pb.PlaybackStatus.loading ||
         playback.status == pb.PlaybackStatus.buffering;
     final progress = playback.duration.inMilliseconds > 0
-        ? (playback.position.inMilliseconds /
-                playback.duration.inMilliseconds)
+        ? (playback.position.inMilliseconds / playback.duration.inMilliseconds)
             .clamp(0.0, 1.0)
         : 0.0;
     final isLiked = ref.watch(
@@ -1661,9 +1745,11 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                         top: 10,
                         left: 10,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: MieeWebColors.tertiary.withValues(alpha: 0.75),
+                            color:
+                                MieeWebColors.tertiary.withValues(alpha: 0.75),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Row(
@@ -1714,7 +1800,7 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            track.artist,
+                            track.displayArtist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
@@ -1727,12 +1813,17 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                     ),
                     IconButton(
                       icon: Icon(
-                        isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        color: isLiked ? MieeWebColors.secondary : MieeWebColors.outline,
+                        isLiked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: isLiked
+                            ? MieeWebColors.secondary
+                            : MieeWebColors.outline,
                         size: 22,
                       ),
                       onPressed: () {
-                        final favNotifier = ref.read(favoritesProvider.notifier);
+                        final favNotifier =
+                            ref.read(favoritesProvider.notifier);
                         if (isLiked) {
                           favNotifier.removeFavorite(track.id);
                         } else {
@@ -1740,7 +1831,7 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                             Track(
                               id: track.id,
                               title: track.title,
-                              artist: track.artist,
+                              artist: track.displayArtist,
                               imageUrl: track.imageUrl,
                               duration: track.duration,
                               filePath: track.filePath,
@@ -1763,7 +1854,7 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                       customRatios: DiscreteWaveformScrubber.ratiosForTrack(
                         track.id,
                         title: track.title,
-                        artist: track.artist,
+                        artist: track.displayArtist,
                       ),
                       progress: (playback.status == pb.PlaybackStatus.loading ||
                               playback.loadingTrackId != null)
@@ -1777,9 +1868,13 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                       onSeek: (val) {
                         if (playback.duration.inMilliseconds > 0) {
                           final seekPos = Duration(
-                            milliseconds: (val * playback.duration.inMilliseconds).toInt(),
+                            milliseconds:
+                                (val * playback.duration.inMilliseconds)
+                                    .toInt(),
                           );
-                          ref.read(playerControllerProvider.notifier).seek(seekPos);
+                          ref
+                              .read(playerControllerProvider.notifier)
+                              .seek(seekPos);
                         }
                       },
                     ),
@@ -1830,8 +1925,9 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                       icon: const Icon(Icons.skip_previous_rounded),
                       iconSize: 26,
                       color: MieeWebColors.onSurface,
-                      onPressed: () =>
-                          ref.read(playerControllerProvider.notifier).previous(),
+                      onPressed: () => ref
+                          .read(playerControllerProvider.notifier)
+                          .previous(),
                     ),
                     Material(
                       color: MieeWebColors.primaryContainer,
@@ -1843,9 +1939,13 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                             ? null
                             : () {
                                 if (isPlaying) {
-                                  ref.read(playerControllerProvider.notifier).pause();
+                                  ref
+                                      .read(playerControllerProvider.notifier)
+                                      .pause();
                                 } else {
-                                  ref.read(playerControllerProvider.notifier).play();
+                                  ref
+                                      .read(playerControllerProvider.notifier)
+                                      .play();
                                 }
                               },
                         child: Container(
@@ -1858,7 +1958,8 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.0,
-                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white),
                                   ),
                                 )
                               : Icon(
@@ -1904,7 +2005,8 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.queue_music_rounded, size: 18, color: MieeWebColors.primaryContainer),
+                          const Icon(Icons.queue_music_rounded,
+                              size: 18, color: MieeWebColors.primaryContainer),
                           const SizedBox(width: 6),
                           Text(
                             'Up Next',
@@ -1916,7 +2018,8 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: MieeWebColors.surfaceContainer,
                               borderRadius: BorderRadius.circular(10),
@@ -2005,4 +2108,3 @@ class DesktopNowPlayingPanel extends ConsumerWidget {
     );
   }
 }
-

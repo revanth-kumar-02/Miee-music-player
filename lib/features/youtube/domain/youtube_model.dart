@@ -1,5 +1,6 @@
 import '../../../shared/models/track.dart';
 import '../../../shared/models/music_item.dart';
+import '../../../shared/utils/display_artist_normalizer.dart';
 import '../../../shared/utils/display_title_normalizer.dart';
 import '../../metadata/domain/itunes_song.dart';
 import '../../metadata/domain/musicbrainz_models.dart';
@@ -240,6 +241,9 @@ class YouTubeVideo implements MusicItem {
   @override
   String get displayTitle =>
       DisplayTitleNormalizer.normalize(canonicalTitle ?? title);
+
+  @override
+  String get displayArtist => DisplayArtistNormalizer.normalize(artist);
 
   @override
   String get imageUrl => highResArtworkUrl ?? thumbnailUrl;

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'music_item.dart';
+import '../utils/display_artist_normalizer.dart';
 import '../utils/display_title_normalizer.dart';
 import '../../features/youtube/domain/recording_version_info.dart';
 import '../../features/youtube/domain/song_language_classifier.dart';
@@ -136,6 +137,9 @@ class Track implements MusicItem {
 
   @override
   String get displayTitle => DisplayTitleNormalizer.normalize(title);
+
+  @override
+  String get displayArtist => DisplayArtistNormalizer.normalize(artist);
 
   /// Deterministic artwork source priority getter:
   /// 1. Verified high-confidence external studio album artwork (iTunes, Deezer, CoverArtArchive)

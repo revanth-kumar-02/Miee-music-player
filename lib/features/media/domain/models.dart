@@ -1,4 +1,5 @@
 import '../../../shared/models/music_item.dart';
+import '../../../shared/utils/display_artist_normalizer.dart';
 import '../../../shared/utils/display_title_normalizer.dart';
 
 /// Strongly typed application domain model for a local song/track discovered on the device.
@@ -39,6 +40,9 @@ class MediaSong implements MusicItem {
   String get displayTitle => DisplayTitleNormalizer.normalize(title);
 
   @override
+  String get displayArtist => DisplayArtistNormalizer.normalize(artist);
+
+  @override
   bool get isYoutube => false;
 
   Map<String, dynamic> toJson() => {
@@ -63,7 +67,6 @@ class MediaSong implements MusicItem {
         artworkPath: json['artworkPath'] as String,
       );
 }
-
 
 /// Strongly typed application domain model for an album.
 class MediaAlbum {

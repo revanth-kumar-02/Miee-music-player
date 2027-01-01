@@ -237,7 +237,9 @@ class PlayerPage extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  hasTrack ? currentTrack.artist : 'Lauv',
+                                  hasTrack
+                                      ? currentTrack.displayArtist
+                                      : 'Lauv',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.geist(
@@ -965,7 +967,7 @@ class PlayerPage extends ConsumerWidget {
                                       const SizedBox(height: 3),
                                       Text(
                                         hasTrack
-                                            ? currentTrack.artist
+                                            ? currentTrack.displayArtist
                                             : 'Select a song from your library or search',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -1535,7 +1537,7 @@ class PlayerPage extends ConsumerWidget {
                               ),
                               const SizedBox(height: 1),
                               Text(
-                                track.artist,
+                                track.displayArtist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(

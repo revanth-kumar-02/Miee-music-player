@@ -263,7 +263,7 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  currentTrack.artist,
+                                  currentTrack.displayArtist,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.plusJakartaSans(
