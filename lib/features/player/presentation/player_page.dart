@@ -1988,7 +1988,7 @@ class _WaveformProgressSection extends ConsumerWidget {
           children: [
             WaveformWidget(
               key: ValueKey(currentTrack?.id ?? 'no_track'),
-              height: 32.0,
+              height: 38.0,
               barCount: 32,
               isPlaying: isPlaying &&
                   !isLoadingNewTrack &&
