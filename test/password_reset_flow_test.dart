@@ -52,7 +52,7 @@ class _MockAuthRepository implements AuthRepository {
     required String password,
   }) async {
     final user = AuthUser(
-      id: 'user-1',
+      uid: 'user-1',
       email: email,
       displayName: 'Test Listener',
       isEmailVerified: true,
@@ -340,7 +340,7 @@ void main() {
         password: 'ValidPassword1!',
       );
       expect(user.email, 'listener@example.com');
-      expect(repo.currentUser?.id, 'user-1');
+      expect(repo.currentUser?.uid, 'user-1');
       repo.dispose();
     });
   });

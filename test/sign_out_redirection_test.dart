@@ -19,6 +19,9 @@ class FakeGoRouterState implements GoRouterState {
   @override
   final String matchedLocation;
 
+  @override
+  Uri get uri => Uri.parse(matchedLocation);
+
   FakeGoRouterState(this.matchedLocation);
 
   @override
