@@ -23,10 +23,18 @@ class MieeDedicationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final bgColor = isDark ? context.colors.backgroundWarm : AppColors.vanillaCream;
+    final bgColor =
+        isDark ? context.colors.backgroundWarm : AppColors.vanillaCream;
     final charcoal = isDark ? context.colors.textPrimary : _kCharcoal;
-    final bodyColor = isDark ? const Color(0xFFD1D5DB) : _kBodyText;
+    final headingColor = isDark ? const Color(0xFFF2D6DD) : _kCharcoal;
+    final quoteColor = isDark ? const Color(0xFFE9C3CC) : _kCharcoal;
+    final bodyColor = isDark ? const Color(0xFFD9DCE2) : _kBodyText;
     final mutedColor = isDark ? context.colors.textSecondary : _kMutedText;
+    final terracottaColor = isDark ? const Color(0xFFE29384) : _kTerracotta;
+    final sageColor = isDark ? const Color(0xFF9FB29A) : _kSageGreen;
+    final staffLineColor = isDark
+        ? const Color(0xFF9AA891).withValues(alpha: 0.38)
+        : _kSoftOlive.withValues(alpha: 0.28);
     final paperCard = isDark ? context.colors.surfaceCard : _kPaperCard;
     final cardBorder = isDark
         ? context.colors.borderSubtle
@@ -70,159 +78,159 @@ class MieeDedicationPage extends StatelessWidget {
             onPressed: navigateBack,
           ),
         ),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: isDesktop ? 48.0 : 28.0,
-                vertical: 20.0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 12.0),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isDesktop ? 48.0 : 28.0,
+                  vertical: 20.0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12.0),
 
-                  // Subtle static musical detail: 5 delicate staff lines with musical 'M' insignia
-                  CustomPaint(
-                    size: const Size(88.0, 18.0),
-                    painter: _MusicalStaffWatermarkPainter(
-                      lineColor: _kSoftOlive.withValues(alpha: 0.28),
-                      accentColor: _kTerracotta.withValues(alpha: 0.82),
-                    ),
-                  ),
-
-                  const SizedBox(height: 32.0),
-
-                  // Opening Heading
-                  Text(
-                    'Some names are more than names.',
-                    style: GoogleFonts.playfairDisplay(
-                      fontSize: isDesktop ? 32.0 : 27.0,
-                      fontWeight: FontWeight.w700,
-                      color: _kCharcoal,
-                      height: 1.28,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-
-                  const SizedBox(height: 38.0),
-
-                  // Paragraph 1
-                  _buildParagraph(
-                    'Miee carries the name of someone who will always have a special place in my heart. It is a name connected to moments, memories and a person I could never consider ordinary.',
-                    bodyColor,
-                  ),
-
-                  const SizedBox(height: 28.0),
-
-                  // Paragraph 2
-                  _buildParagraph(
-                    'Things may not always remain the way they once were, and life can take people in different directions. Still, the memories we share and the meaning someone brings into our lives don\'t simply disappear. Some feelings remain special, even as everything around them changes.',
-                    bodyColor,
-                  ),
-
-                  const SizedBox(height: 28.0),
-
-                  // Paragraph 3
-                  _buildParagraph(
-                    'And that\'s what makes this name so special to me. I wanted it to become part of something beyond my own story. Miee is now a space for everyone, but its beginning will always remain personal.',
-                    bodyColor,
-                  ),
-
-                  const SizedBox(height: 44.0),
-
-                  // Elegant Callout Box with terracotta hairline & warm ivory paper surface
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22.0,
-                      vertical: 22.0,
-                    ),
-                    decoration: BoxDecoration(
-                      color: paperCard,
-                      borderRadius: BorderRadius.circular(14.0),
-                      border: Border.all(
-                        color: cardBorder,
-                        width: 1.0,
+                    // Subtle static musical detail: 5 delicate staff lines with musical 'M' insignia
+                    CustomPaint(
+                      size: const Size(88.0, 18.0),
+                      painter: _MusicalStaffWatermarkPainter(
+                        lineColor: staffLineColor,
+                        accentColor: terracottaColor.withValues(alpha: 0.88),
                       ),
                     ),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(
-                            width: 3.0,
-                            margin: const EdgeInsets.only(
-                              right: 16.0,
-                              top: 2.0,
-                              bottom: 2.0,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _kTerracotta.withValues(alpha: 0.85),
-                              borderRadius: BorderRadius.circular(2.0),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
-                              style: GoogleFonts.playfairDisplay(
-                                fontSize: 18.0,
-                                fontWeight: FontWeight.w600,
-                                fontStyle: FontStyle.italic,
-                                color: _kCharcoal,
-                                height: 1.45,
+
+                    const SizedBox(height: 32.0),
+
+                    // Opening Heading
+                    Text(
+                      'Some names are more than names.',
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: isDesktop ? 32.0 : 27.0,
+                        fontWeight: FontWeight.w700,
+                        color: headingColor,
+                        height: 1.28,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+
+                    const SizedBox(height: 38.0),
+
+                    // Paragraph 1
+                    _buildParagraph(
+                      'Miee carries the name of someone who will always have a special place in my heart. It is a name connected to moments, memories and a person I could never consider ordinary.',
+                      bodyColor,
+                    ),
+
+                    const SizedBox(height: 28.0),
+
+                    // Paragraph 2
+                    _buildParagraph(
+                      'Things may not always remain the way they once were, and life can take people in different directions. Still, the memories we share and the meaning someone brings into our lives don\'t simply disappear. Some feelings remain special, even as everything around them changes.',
+                      bodyColor,
+                    ),
+
+                    const SizedBox(height: 28.0),
+
+                    // Paragraph 3
+                    _buildParagraph(
+                      'And that\'s what makes this name so special to me. I wanted it to become part of something beyond my own story. Miee is now a space for everyone, but its beginning will always remain personal.',
+                      bodyColor,
+                    ),
+
+                    const SizedBox(height: 44.0),
+
+                    // Elegant Callout Box with terracotta hairline & warm ivory paper surface
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22.0,
+                        vertical: 22.0,
+                      ),
+                      decoration: BoxDecoration(
+                        color: paperCard,
+                        borderRadius: BorderRadius.circular(14.0),
+                        border: Border.all(
+                          color: cardBorder,
+                          width: 1.0,
+                        ),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              width: 3.0,
+                              margin: const EdgeInsets.only(
+                                right: 16.0,
+                                top: 2.0,
+                                bottom: 2.0,
+                              ),
+                              decoration: BoxDecoration(
+                                color: terracottaColor.withValues(alpha: 0.90),
+                                borderRadius: BorderRadius.circular(2.0),
                               ),
                             ),
-                          ),
-                        ],
+                            Expanded(
+                              child: Text(
+                                'A name, a memory, and a feeling I\'ll always keep close that made to live on in music.',
+                                style: GoogleFonts.playfairDisplay(
+                                  fontSize: 18.0,
+                                  fontWeight: FontWeight.w600,
+                                  fontStyle: FontStyle.italic,
+                                  color: quoteColor,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 36.0),
+                    const SizedBox(height: 36.0),
 
-                  // Closing Whisper with quiet sage green bullet
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 5.0,
-                        height: 5.0,
-                        margin: const EdgeInsets.only(right: 10.0),
-                        decoration: BoxDecoration(
-                          color: _kSageGreen.withValues(alpha: 0.7),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Some stories don\'t need to be told to be remembered.',
-                          style: GoogleFonts.geist(
-                            fontSize: 13.5,
-                            fontStyle: FontStyle.italic,
-                            fontWeight: FontWeight.w400,
-                            color: mutedColor,
-                            height: 1.5,
+                    // Closing Whisper with quiet sage green bullet
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 5.0,
+                          height: 5.0,
+                          margin: const EdgeInsets.only(right: 10.0),
+                          decoration: BoxDecoration(
+                            color: sageColor.withValues(alpha: 0.8),
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                        Expanded(
+                          child: Text(
+                            'Some stories don\'t need to be told to be remembered.',
+                            style: GoogleFonts.geist(
+                              fontSize: 13.5,
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w400,
+                              color: mutedColor,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
 
-                  SizedBox(height: 60.0 + bottomInset),
-                ],
+                    SizedBox(height: 60.0 + bottomInset),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildParagraph(String text, Color bodyColor) {
     return Text(
@@ -281,8 +289,8 @@ class _MusicalStaffWatermarkPainter extends CustomPainter {
     const x2 = startX + mWidth;
 
     final yBottom = 4 * spacing; // bottom staff line
-    const yTop = 0.5;            // top staff line
-    final yMid = 2 * spacing;    // center staff line
+    const yTop = 0.5; // top staff line
+    final yMid = 2 * spacing; // center staff line
 
     // Left musical notehead (angled)
     canvas.save();
@@ -309,14 +317,20 @@ class _MusicalStaffWatermarkPainter extends CustomPainter {
       ..moveTo(x1 + 1.2, yBottom)
       ..lineTo(x1 + 1.2, yTop + 2.0)
       ..cubicTo(
-        x1 + 1.2, yTop - 0.5,
-        xMid - 3.0, yTop + 1.0,
-        xMid, yMid,
+        x1 + 1.2,
+        yTop - 0.5,
+        xMid - 3.0,
+        yTop + 1.0,
+        xMid,
+        yMid,
       )
       ..cubicTo(
-        xMid + 3.0, yTop + 1.0,
-        x2 - 1.2, yTop - 0.5,
-        x2 - 1.2, yTop + 2.0,
+        xMid + 3.0,
+        yTop + 1.0,
+        x2 - 1.2,
+        yTop - 0.5,
+        x2 - 1.2,
+        yTop + 2.0,
       )
       ..lineTo(x2 - 1.2, yBottom);
 
@@ -326,14 +340,18 @@ class _MusicalStaffWatermarkPainter extends CustomPainter {
     final flagPath = Path()
       ..moveTo(x2 - 1.2, yTop + 1.5)
       ..cubicTo(
-        x2 + 4.5, yTop + 1.5,
-        x2 + 5.5, yMid - 1.0,
-        x2 + 2.2, yMid + 2.0,
+        x2 + 4.5,
+        yTop + 1.5,
+        x2 + 5.5,
+        yMid - 1.0,
+        x2 + 2.2,
+        yMid + 2.0,
       );
 
     canvas.drawPath(flagPath, musicalPaint..strokeWidth = 1.3);
   }
 
   @override
-  bool shouldRepaint(covariant _MusicalStaffWatermarkPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _MusicalStaffWatermarkPainter oldDelegate) =>
+      false;
 }

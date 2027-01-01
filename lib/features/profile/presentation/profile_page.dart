@@ -32,7 +32,8 @@ class ProfilePage extends ConsumerWidget {
     final authUser = ref.watch(currentAuthUserProvider);
     final isGuest = ref.watch(guestModeProvider);
 
-    final isGuestSession = isGuest || authUser == null || authUser.isAnonymous || profile.isGuest;
+    final isGuestSession =
+        isGuest || authUser == null || authUser.isAnonymous || profile.isGuest;
 
     final String resolvedDisplayName;
     final String? resolvedUsername;
@@ -41,31 +42,37 @@ class ProfilePage extends ConsumerWidget {
       resolvedDisplayName = 'Guest';
       resolvedUsername = null;
     } else {
-      resolvedDisplayName = (cloudProfile?.displayName.trim().isNotEmpty == true &&
-              cloudProfile?.displayName != 'Miee Listener' &&
-              cloudProfile?.displayName != 'Miee User')
-          ? cloudProfile!.displayName
-          : (authUser.displayName != null &&
-                  authUser.displayName!.trim().isNotEmpty &&
-                  authUser.displayName != 'Miee Listener' &&
-                  authUser.displayName != 'Miee User')
-              ? authUser.displayName!
-              : (profile.displayName.isNotEmpty &&
-                      profile.displayName != 'Miee User' &&
-                      profile.displayName != 'Miee Listener')
-                  ? profile.displayName
-                  : (authUser.email.isNotEmpty
-                      ? authUser.email.split('@').first
-                      : 'Miee User');
+      resolvedDisplayName =
+          (cloudProfile?.displayName.trim().isNotEmpty == true &&
+                  cloudProfile?.displayName != 'Miee Listener' &&
+                  cloudProfile?.displayName != 'Miee User')
+              ? cloudProfile!.displayName
+              : (authUser.displayName != null &&
+                      authUser.displayName!.trim().isNotEmpty &&
+                      authUser.displayName != 'Miee Listener' &&
+                      authUser.displayName != 'Miee User')
+                  ? authUser.displayName!
+                  : (profile.displayName.isNotEmpty &&
+                          profile.displayName != 'Miee User' &&
+                          profile.displayName != 'Miee Listener')
+                      ? profile.displayName
+                      : (authUser.email.isNotEmpty
+                          ? authUser.email.split('@').first
+                          : 'Miee User');
 
-      resolvedUsername = (profile.username != null && profile.username!.isNotEmpty)
-          ? profile.username!
-          : (resolvedDisplayName != 'Miee User' && resolvedDisplayName != 'Miee Listener')
-              ? resolvedDisplayName.toLowerCase().replaceAll(RegExp(r'\s+'), '_')
-              : null;
+      resolvedUsername =
+          (profile.username != null && profile.username!.isNotEmpty)
+              ? profile.username!
+              : (resolvedDisplayName != 'Miee User' &&
+                      resolvedDisplayName != 'Miee Listener')
+                  ? resolvedDisplayName
+                      .toLowerCase()
+                      .replaceAll(RegExp(r'\s+'), '_')
+                  : null;
     }
 
-    final resolvedAvatarUrl = (profile.profilePicturePath != null && profile.profilePicturePath!.isNotEmpty)
+    final resolvedAvatarUrl = (profile.profilePicturePath != null &&
+            profile.profilePicturePath!.isNotEmpty)
         ? profile.profilePicturePath
         : (!isGuestSession && cloudProfile?.avatarUrl?.isNotEmpty == true
             ? cloudProfile!.avatarUrl
@@ -113,308 +120,328 @@ class ProfilePage extends ConsumerWidget {
             splashRadius: 20.0,
           ),
         ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 12.0),
-              
-              // Profile Picture & Name Display
-              Stack(
-                alignment: Alignment.bottomRight,
-                children: [
-                  ProfileAvatar(
-                    imageUrl: resolvedAvatarUrl,
-                    size: 96.0,
-                  ),
-                  CircleAvatar(
-                    backgroundColor: theme.colorScheme.primary,
-                    radius: 18.0,
-                    child: IconButton(
-                      icon: const Icon(Icons.camera_alt, size: 16.0, color: Colors.white),
-                      onPressed: () => _showEditProfilePictureSheet(context, ref, profileNotifier),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16.0),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 12.0),
 
-              Text(
-                resolvedDisplayName,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (resolvedUsername != null && resolvedUsername.isNotEmpty)
-                Text(
-                  '@$resolvedUsername',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              const SizedBox(height: 6.0),
-              Text(
-                'Member Since $memberSince',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-
-              const SizedBox(height: 24.0),
-
-              // ── Cloud Integration Section ──
-              _buildSectionTitle(context, 'Cloud Integration'),
-              Card(
-                elevation: 0,
-                color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (authState.user != null) ...[
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Linked Cloud Account',
-                                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    authState.user!.email ?? 'Anonymous User',
-                                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.logout, color: Colors.red),
-                              onPressed: () => _showSignOutDialog(context, authNotifier, syncManager),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24.0),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Sync Status',
-                                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                _buildSyncStatusText(context, syncState),
-                              ],
-                            ),
-                            ElevatedButton.icon(
-                              icon: const Icon(Icons.sync, size: 16),
-                              label: const Text('Sync Now'),
-                              onPressed: syncState.status == SyncStatus.syncing ? null : () => syncManager.triggerSync(force: true),
-                            ),
-                          ],
-                        ),
-                      ] else ...[
-                        Text(
-                          'Back up to the Cloud',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4.0),
-                        Text(
-                          'Synchronize your playlists, favorites, history, and preferences across your devices securely.',
-                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 12.0),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            icon: const Icon(Icons.cloud_queue),
-                            label: const Text('Connect to Cloud'),
-                            onPressed: () => _showAuthDialog(context, ref, authNotifier, syncManager),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16.0),
-
-              // Listening Statistics Row Grid
-              _buildSectionTitle(context, 'Listening Statistics'),
-              Card(
-                elevation: 0,
-                color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    children: [
-                      listeningStatsAsync.when(
-                        loading: () => Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _buildStatLoadingItem(context, 'Songs Played'),
-                                _buildStatLoadingItem(context, 'Listening Time'),
-                                _buildStatItem(context, 'Playlists', playlists.length.toString()),
-                              ],
-                            ),
-                            const Divider(height: 24.0),
-                            _buildStorageLoadingRow(context, 'Top Artist (History)'),
-                          ],
-                        ),
-                        error: (_, __) => Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _buildStatItem(context, 'Songs Played', '—'),
-                                _buildStatItem(context, 'Listening Time', '—'),
-                                _buildStatItem(context, 'Playlists', playlists.length.toString()),
-                              ],
-                            ),
-                            const SizedBox(height: 8.0),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'Unable to load listening stats',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(width: 8.0),
-                                TextButton(
-                                  onPressed: () => ref
-                                      .read(listeningStatsProvider.notifier)
-                                      .refresh(),
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8.0,
-                                    ),
-                                  ),
-                                  child: const Text('Retry'),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 16.0),
-                            _buildStorageRow(context, 'Top Artist (History)', '—'),
-                          ],
-                        ),
-                        data: (stats) => Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _buildStatItem(
-                                  context,
-                                  'Songs Played',
-                                  stats.totalSongsPlayed.toString(),
-                                ),
-                                _buildStatItem(
-                                  context,
-                                  'Listening Time',
-                                  '${stats.totalListeningMinutesFormatted} m',
-                                ),
-                                _buildStatItem(
-                                  context,
-                                  'Playlists',
-                                  playlists.length.toString(),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 24.0),
-                            _buildStorageRow(
-                              context,
-                              'Top Artist (History)',
-                              stats.topArtist,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8.0),
-                      _buildStorageRow(context, 'Favorite Genre (Profile)', profile.favoriteGenre),
-                      const SizedBox(height: 8.0),
-                      _buildStorageRow(context, 'Favorite Artist (Profile)', profile.favoriteArtist),
-                      const SizedBox(height: 8.0),
-                      _buildStorageRow(context, 'Favorites Count', '${favorites.length} tracks'),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16.0),
-
-              // Friends Section (between Listening Statistics and Quick Actions)
-              _buildSectionTitle(context, 'Friends'),
-              const ProfileFriendsCard(),
-
-              const SizedBox(height: 16.0),
-
-              // Quick Actions Panel
-              _buildSectionTitle(context, 'Quick Actions'),
-              Card(
-                elevation: 0,
-                color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                child: Column(
+                // Profile Picture & Name Display
+                Stack(
+                  alignment: Alignment.bottomRight,
                   children: [
-                    ListTile(
-                      leading: const Icon(Icons.edit_outlined),
-                      title: const Text('Edit Profile'),
-                      subtitle: const Text('Modify name, username, genres, and photo'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showEditProfileDialog(context, ref, profile, profileNotifier),
+                    ProfileAvatar(
+                      imageUrl: resolvedAvatarUrl,
+                      size: 96.0,
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('Application Settings'),
-                      subtitle: const Text('Playback rules, storage cache, notifications'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/settings'),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.info_outline),
-                      title: const Text('About Miee'),
-                      subtitle: const Text('App information and software details'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        showDialog(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('About Miee'),
-                            content: const Text('Miee is an offline-first, premium minimalist audio playback player. Fully written in Flutter using Clean Architecture principles, Hive storage persistence, and Riverpod providers.\n\nBuilt by the Antigravity Team.'),
-                            actions: [
-                              TextButton(
-                                child: const Text('OK'),
-                                onPressed: () => Navigator.pop(context),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    CircleAvatar(
+                      backgroundColor: theme.colorScheme.primary,
+                      radius: 18.0,
+                      child: IconButton(
+                        icon: const Icon(Icons.camera_alt,
+                            size: 16.0, color: Colors.white),
+                        onPressed: () => _showEditProfilePictureSheet(
+                            context, ref, profileNotifier),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              SizedBox(height: 100.0 + bottomInset),
-            ],
+                const SizedBox(height: 16.0),
+
+                Text(
+                  resolvedDisplayName,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (resolvedUsername != null && resolvedUsername.isNotEmpty)
+                  Text(
+                    '@$resolvedUsername',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: 6.0),
+                Text(
+                  'Member Since $memberSince',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+
+                const SizedBox(height: 24.0),
+
+                // ── Cloud Integration Section ──
+                _buildSectionTitle(context, 'Cloud Integration'),
+                Card(
+                  elevation: 0,
+                  color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (authState.user != null) ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Linked Cloud Account',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                    Text(
+                                      authState.user!.email ?? 'Anonymous User',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon:
+                                    const Icon(Icons.logout, color: Colors.red),
+                                onPressed: () => _showSignOutDialog(
+                                    context, authNotifier, syncManager),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 24.0),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Sync Status',
+                                    style: theme.textTheme.titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                  _buildSyncStatusText(context, syncState),
+                                ],
+                              ),
+                              ElevatedButton.icon(
+                                icon: const Icon(Icons.sync, size: 16),
+                                label: const Text('Sync Now'),
+                                onPressed: syncState.status ==
+                                        SyncStatus.syncing
+                                    ? null
+                                    : () =>
+                                        syncManager.triggerSync(force: true),
+                              ),
+                            ],
+                          ),
+                        ] else ...[
+                          Text(
+                            'Back up to the Cloud',
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4.0),
+                          Text(
+                            'Synchronize your playlists, favorites, history, and preferences across your devices securely.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 12.0),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              icon: const Icon(Icons.cloud_queue),
+                              label: const Text('Connect to Cloud'),
+                              onPressed: () => _showAuthDialog(
+                                  context, ref, authNotifier, syncManager),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16.0),
+
+                // Listening Statistics Row Grid
+                _buildSectionTitle(context, 'Listening Statistics'),
+                Card(
+                  elevation: 0,
+                  color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      children: [
+                        listeningStatsAsync.when(
+                          loading: () => Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildStatLoadingItem(
+                                      context, 'Songs Played'),
+                                  _buildStatLoadingItem(
+                                      context, 'Listening Time'),
+                                  _buildStatItem(context, 'Playlists',
+                                      playlists.length.toString()),
+                                ],
+                              ),
+                              const Divider(height: 24.0),
+                              _buildStorageLoadingRow(
+                                  context, 'Top Artist (History)'),
+                            ],
+                          ),
+                          error: (_, __) => Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildStatItem(context, 'Songs Played', '—'),
+                                  _buildStatItem(
+                                      context, 'Listening Time', '—'),
+                                  _buildStatItem(context, 'Playlists',
+                                      playlists.length.toString()),
+                                ],
+                              ),
+                              const SizedBox(height: 8.0),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Unable to load listening stats',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8.0),
+                                  TextButton(
+                                    onPressed: () => ref
+                                        .read(listeningStatsProvider.notifier)
+                                        .refresh(),
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8.0,
+                                      ),
+                                    ),
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                              const Divider(height: 16.0),
+                              _buildStorageRow(
+                                  context, 'Top Artist (History)', '—'),
+                            ],
+                          ),
+                          data: (stats) => Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildStatItem(
+                                    context,
+                                    'Songs Played',
+                                    stats.totalSongsPlayed.toString(),
+                                  ),
+                                  _buildStatItem(
+                                    context,
+                                    'Listening Time',
+                                    '${stats.totalListeningMinutesFormatted} m',
+                                  ),
+                                  _buildStatItem(
+                                    context,
+                                    'Playlists',
+                                    playlists.length.toString(),
+                                  ),
+                                ],
+                              ),
+                              const Divider(height: 24.0),
+                              _buildStorageRow(
+                                context,
+                                'Top Artist (History)',
+                                stats.topArtist,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8.0),
+                        _buildStorageRow(context, 'Favorite Genre (Profile)',
+                            profile.favoriteGenre),
+                        const SizedBox(height: 8.0),
+                        _buildStorageRow(context, 'Favorite Artist (Profile)',
+                            profile.favoriteArtist),
+                        const SizedBox(height: 8.0),
+                        _buildStorageRow(context, 'Favorites Count',
+                            '${favorites.length} tracks'),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16.0),
+
+                // Friends Section (between Listening Statistics and Quick Actions)
+                _buildSectionTitle(context, 'Friends'),
+                const ProfileFriendsCard(),
+
+                const SizedBox(height: 16.0),
+
+                // Quick Actions Panel
+                _buildSectionTitle(context, 'Quick Actions'),
+                Card(
+                  elevation: 0,
+                  color: theme.colorScheme.surfaceVariant.withOpacity(0.3),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.edit_outlined),
+                        title: const Text('Edit Profile'),
+                        subtitle: const Text(
+                            'Modify name, username, genres, and photo'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _showEditProfileDialog(
+                            context, ref, profile, profileNotifier),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('App Settings'),
+                        subtitle: const Text(
+                            'Playback rules, storage cache, notifications'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/settings'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.info_outline),
+                        title: const Text('About Miee'),
+                        subtitle:
+                            const Text('App information and software details'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/about-miee'),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 100.0 + bottomInset),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildSectionTitle(BuildContext context, String title) {
     return Align(
@@ -533,7 +560,8 @@ class ProfilePage extends ConsumerWidget {
       case SyncStatus.syncing:
         return Text(
           'Syncing in background...',
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.primary),
         );
       case SyncStatus.success:
         final timeStr = state.lastSynced != null
@@ -565,7 +593,8 @@ class ProfilePage extends ConsumerWidget {
               Flexible(
                 child: Text(
                   'Sync failed ($shortMsg)',
-                  style: theme.textTheme.bodySmall?.copyWith(color: Colors.red, fontWeight: FontWeight.w500),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.red, fontWeight: FontWeight.w500),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -598,13 +627,24 @@ class ProfilePage extends ConsumerWidget {
 
   String _formatDate(DateTime date) {
     const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December'
     ];
     return "${months[date.month - 1]} ${date.year}";
   }
 
-  void _showEditProfilePictureSheet(BuildContext context, WidgetRef ref, ProfileController notifier) {
+  void _showEditProfilePictureSheet(
+      BuildContext context, WidgetRef ref, ProfileController notifier) {
     final profile = ref.read(profileProvider);
     showModalBottomSheet<void>(
       context: context,
@@ -633,30 +673,46 @@ class ProfilePage extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(vertical: 12.0),
                 child: Text(
                   'Profile Photo',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.0, color: context.colors.textPrimary),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18.0,
+                      color: context.colors.textPrimary),
                 ),
               ),
               Divider(color: context.colors.borderSubtle, height: 1),
               ListTile(
-                leading: Icon(Icons.photo_camera_outlined, color: context.colors.textPrimary),
-                title: Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
+                leading: Icon(Icons.photo_camera_outlined,
+                    color: context.colors.textPrimary),
+                title: Text('Take Photo',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickProfileImage(context, ref, ImageSource.camera);
                 },
               ),
               ListTile(
-                leading: Icon(Icons.photo_library_outlined, color: context.colors.textPrimary),
-                title: Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w500, color: context.colors.textPrimary)),
+                leading: Icon(Icons.photo_library_outlined,
+                    color: context.colors.textPrimary),
+                title: Text('Choose from Gallery',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: context.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(bottomSheetCtx);
                   _pickProfileImage(context, ref, ImageSource.gallery);
                 },
               ),
-              if (profile.profilePicturePath != null && profile.profilePicturePath!.isNotEmpty)
+              if (profile.profilePicturePath != null &&
+                  profile.profilePicturePath!.isNotEmpty)
                 ListTile(
-                  leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                  title: const Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w500, color: Colors.redAccent)),
+                  leading:
+                      const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  title: const Text('Remove Photo',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          color: Colors.redAccent)),
                   onTap: () async {
                     Navigator.pop(bottomSheetCtx);
                     await ProfileImageService.removeProfilePicture(ref);
@@ -717,7 +773,8 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showAuthDialog(BuildContext context, WidgetRef ref, AuthController authNotifier, SyncManager syncManager) {
+  void _showAuthDialog(BuildContext context, WidgetRef ref,
+      AuthController authNotifier, SyncManager syncManager) {
     final emailController = TextEditingController();
     final passwordController = TextEditingController();
     final nameController = TextEditingController(text: 'Miee User');
@@ -736,14 +793,16 @@ class ProfilePage extends ConsumerWidget {
                   if (isSignUp) ...[
                     TextField(
                       controller: nameController,
-                      decoration: const InputDecoration(labelText: 'Display Name'),
+                      decoration:
+                          const InputDecoration(labelText: 'Display Name'),
                       autofillHints: const [AutofillHints.name],
                     ),
                     const SizedBox(height: 8.0),
                   ],
                   TextField(
                     controller: emailController,
-                    decoration: const InputDecoration(labelText: 'Email Address'),
+                    decoration:
+                        const InputDecoration(labelText: 'Email Address'),
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     autocorrect: false,
@@ -789,11 +848,12 @@ class ProfilePage extends ConsumerWidget {
                 if (email.isEmpty || pass.isEmpty) return;
 
                 Navigator.pop(context);
-                
+
                 final messenger = ScaffoldMessenger.of(context);
                 bool success = false;
                 if (isSignUp) {
-                  success = await authNotifier.signUp(email, pass, nameController.text.trim());
+                  success = await authNotifier.signUp(
+                      email, pass, nameController.text.trim());
                 } else {
                   success = await authNotifier.signIn(email, pass);
                 }
@@ -802,15 +862,19 @@ class ProfilePage extends ConsumerWidget {
                   TextInput.finishAutofillContext(shouldSave: true);
                   // Run full remote download on sign in
                   messenger.showSnackBar(
-                    const SnackBar(content: Text('Account connected successfully! Loading cloud backup...')),
+                    const SnackBar(
+                        content: Text(
+                            'Account connected successfully! Loading cloud backup...')),
                   );
                   await syncManager.downloadAllRemoteData();
                   messenger.showSnackBar(
-                    const SnackBar(content: Text('Cloud backup restored successfully!')),
+                    const SnackBar(
+                        content: Text('Cloud backup restored successfully!')),
                   );
                 } else {
                   TextInput.finishAutofillContext(shouldSave: false);
-                  final error = ref.read(authControllerProvider).errorMessage ?? 'Unknown error';
+                  final error = ref.read(authControllerProvider).errorMessage ??
+                      'Unknown error';
                   if (!context.mounted) return;
                   await showDialog<void>(
                     context: context,
@@ -834,7 +898,8 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showSignOutDialog(BuildContext context, AuthController authNotifier, SyncManager syncManager) {
+  void _showSignOutDialog(BuildContext context, AuthController authNotifier,
+      SyncManager syncManager) {
     bool isSigningOut = false;
 
     showDialog<void>(
@@ -869,7 +934,8 @@ class ProfilePage extends ConsumerWidget {
                     onPressed: () => Navigator.pop(dialogCtx),
                   ),
                   TextButton(
-                    child: const Text('Sign Out', style: TextStyle(color: Colors.red)),
+                    child: const Text('Sign Out',
+                        style: TextStyle(color: Colors.red)),
                     onPressed: () async {
                       setDialogState(() {
                         isSigningOut = true;
@@ -877,9 +943,10 @@ class ProfilePage extends ConsumerWidget {
                       try {
                         // 1. Upload local changes before signing out (with 4-second timeout for offline safety)
                         await syncManager.replayOfflineQueue().timeout(
-                          const Duration(seconds: 4),
-                          onTimeout: () => debugPrint('[ProfilePage] Sync timed out during sign out, continuing.'),
-                        );
+                              const Duration(seconds: 4),
+                              onTimeout: () => debugPrint(
+                                  '[ProfilePage] Sync timed out during sign out, continuing.'),
+                            );
 
                         // 2. Perform real authentication sign out
                         await authNotifier.signOut();
@@ -890,7 +957,8 @@ class ProfilePage extends ConsumerWidget {
                         if (context.mounted) {
                           context.go('/login');
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Signed out successfully.')),
+                            const SnackBar(
+                                content: Text('Signed out successfully.')),
                           );
                         }
                       } catch (e) {
@@ -902,7 +970,8 @@ class ProfilePage extends ConsumerWidget {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Sign out failed: ${e.toString().replaceFirst('Exception: ', '')}'),
+                              content: Text(
+                                  'Sign out failed: ${e.toString().replaceFirst('Exception: ', '')}'),
                               backgroundColor: Colors.redAccent,
                             ),
                           );
