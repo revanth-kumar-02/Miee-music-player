@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/sync/supabase_config.dart';
+import '../../features/auth/domain/auth_redirect_config.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_page.dart';
+import '../../features/auth/presentation/reset_password_page.dart';
 import '../../features/auth/providers/auth_providers.dart';
 import '../../features/onboarding/presentation/artist_selection_page.dart';
 import '../../features/profile/providers/profile_providers.dart';
@@ -68,15 +70,34 @@ class AppRouterNotifier extends ChangeNotifier {
     _ref.listen(currentAuthUserProvider, (_, __) => notifyListeners());
     _ref.listen(userProfileNotifierProvider, (_, __) => notifyListeners());
     _ref.listen(guestModeProvider, (_, __) => notifyListeners());
+    _ref.listen(passwordRecoveryProvider, (_, __) => notifyListeners());
   }
 
   String? redirect(BuildContext context, GoRouterState state) {
     final location = state.matchedLocation;
+    final incomingUri = state.uri;
     final isGoingToSplash = location == '/';
     final isGoingToWelcome = location == '/welcome';
     final isGoingToLogin = location == '/login';
     final isGoingToRegister = location == '/register';
+    final isGoingToResetPassword = location == '/reset-password';
     final isGoingToOnboarding = location == '/onboarding';
+
+    // 0. Intercept password-recovery deep links BEFORE normal auth redirects
+    // (supports both cold-start and foreground callbacks).
+    if (AuthRedirectConfig.isPasswordRecoveryUri(incomingUri)) {
+      _ref
+          .read(passwordRecoveryProvider.notifier)
+          .handleIncomingRecoveryUri(incomingUri);
+      return '/reset-password';
+    }
+
+    // 0b. Keep users inside /reset-password whenever recovery flow is active
+    // so authenticated routes are never exposed before recovery finishes.
+    final recoveryState = _ref.read(passwordRecoveryProvider);
+    if (recoveryState.isFlowActive) {
+      return isGoingToResetPassword ? null : '/reset-password';
+    }
 
     // 1. Allow splash screen to execute its entry branding
     if (isGoingToSplash) return null;
@@ -84,7 +105,7 @@ class AppRouterNotifier extends ChangeNotifier {
     // 2. Allow guest mode access (guests can also navigate to /login or /register)
     final isGuest = _ref.read(guestModeProvider);
     if (isGuest) {
-      return null;
+      return isGoingToResetPassword ? '/login' : null;
     }
 
     final authUser = _ref.read(currentAuthUserProvider);
@@ -92,7 +113,12 @@ class AppRouterNotifier extends ChangeNotifier {
     // 3. Unauthenticated user: restrict access to /login and /register
     // If Supabase is not configured, allow guest access to all music features
     if (authUser == null) {
-      if (!SupabaseConfig.hasActiveSupabase) return null;
+      if (!SupabaseConfig.hasActiveSupabase) {
+        return isGoingToResetPassword ? '/login' : null;
+      }
+      if (isGoingToResetPassword) {
+        return '/login';
+      }
       if (isGoingToWelcome ||
           isGoingToLogin ||
           isGoingToRegister ||
@@ -100,6 +126,11 @@ class AppRouterNotifier extends ChangeNotifier {
         return null;
       }
       return '/login';
+    }
+
+    // 4. Authenticated user hitting /reset-password without active recovery state
+    if (isGoingToResetPassword) {
+      return '/home';
     }
 
     // 3. Authenticated user: verify onboarding status
@@ -224,6 +255,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/onboarding',
         builder: (context, state) => const ArtistSelectionPage(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/reset-password',
+        builder: (context, state) => const ResetPasswordPage(),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
@@ -485,7 +521,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/friends',
             builder: (context, state) {
-              final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
+              final tab =
+                  int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
               final highlightRequestId = state.uri.queryParameters['requestId'];
               return FriendsPage(
                 initialTabIndex: tab,

@@ -50,7 +50,8 @@ class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final user = AuthUser(uid: 'test_user_id', email: email, displayName: 'Test User');
+    final user =
+        AuthUser(uid: 'test_user_id', email: email, displayName: 'Test User');
     emitUser(user);
     return user;
   }
@@ -61,13 +62,18 @@ class FakeAuthRepository implements AuthRepository {
     required String password,
     required String displayName,
   }) async {
-    final user = AuthUser(uid: 'test_user_id', email: email, displayName: displayName);
+    final user =
+        AuthUser(uid: 'test_user_id', email: email, displayName: displayName);
     emitUser(user);
     return user;
   }
 
   @override
-  Future<void> sendPasswordResetEmail(String email) async {}
+  Future<void> sendPasswordResetEmail(String email,
+      {String? redirectTo}) async {}
+
+  @override
+  Future<void> updatePassword(String newPassword) async {}
 
   @override
   Future<void> signOut() async {
@@ -85,7 +91,8 @@ class FakeAuthRepository implements AuthRepository {
 
 void main() {
   group('AppRouterNotifier Redirection Tests', () {
-    test('Unauthenticated user is redirected to /login from protected routes', () {
+    test('Unauthenticated user is redirected to /login from protected routes',
+        () {
       final fakeRepo = FakeAuthRepository(initialUser: null);
       final containerRef = ProviderContainer(
         overrides: [
@@ -97,9 +104,18 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/home')), equals('/login'));
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/settings')), equals('/login'));
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/profile')), equals('/login'));
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/home')),
+          equals('/login'));
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/settings')),
+          equals('/login'));
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/profile')),
+          equals('/login'));
 
       containerRef.dispose();
       fakeRepo.dispose();
@@ -117,8 +133,14 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/login')), isNull);
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/register')), isNull);
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/login')),
+          isNull);
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/register')),
+          isNull);
 
       containerRef.dispose();
       fakeRepo.dispose();
@@ -136,13 +158,17 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/')), isNull);
+      expect(
+          routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/')),
+          isNull);
 
       containerRef.dispose();
       fakeRepo.dispose();
     });
 
-    test('Guest mode allows protected music routes and permits auth pages (/login and /register)', () {
+    test(
+        'Guest mode allows protected music routes and permits auth pages (/login and /register)',
+        () {
       final fakeRepo = FakeAuthRepository(initialUser: null);
       final containerRef = ProviderContainer(
         overrides: [
@@ -154,15 +180,26 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/home')), isNull);
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/login')), isNull);
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/register')), isNull);
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/home')),
+          isNull);
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/login')),
+          isNull);
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/register')),
+          isNull);
 
       containerRef.dispose();
       fakeRepo.dispose();
     });
 
-    test('Authenticated user with complete onboarding is redirected from /login to /home', () {
+    test(
+        'Authenticated user with complete onboarding is redirected from /login to /home',
+        () {
       final fakeRepo = FakeAuthRepository(
         initialUser: const AuthUser(uid: 'user_1', email: 'test@example.com'),
       );
@@ -174,7 +211,8 @@ void main() {
           ),
           guestModeProvider.overrideWith((ref) => false),
           userProfileNotifierProvider.overrideWith((ref) {
-            final notifier = UserProfileNotifier(ref, FakeUserProfileRepository());
+            final notifier =
+                UserProfileNotifier(ref, FakeUserProfileRepository());
             notifier.state = UserProfileState(
               profile: UserProfile.initial(
                 uid: 'user_1',
@@ -190,13 +228,18 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/login')), equals('/home'));
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/login')),
+          equals('/home'));
 
       containerRef.dispose();
       fakeRepo.dispose();
     });
 
-    test('Authenticated user with incomplete onboarding is redirected to /onboarding', () {
+    test(
+        'Authenticated user with incomplete onboarding is redirected to /onboarding',
+        () {
       final fakeRepo = FakeAuthRepository(
         initialUser: const AuthUser(uid: 'user_2', email: 'new@example.com'),
       );
@@ -208,7 +251,8 @@ void main() {
           ),
           guestModeProvider.overrideWith((ref) => false),
           userProfileNotifierProvider.overrideWith((ref) {
-            final notifier = UserProfileNotifier(ref, FakeUserProfileRepository());
+            final notifier =
+                UserProfileNotifier(ref, FakeUserProfileRepository());
             notifier.state = UserProfileState(
               profile: UserProfile.initial(
                 uid: 'user_2',
@@ -224,7 +268,10 @@ void main() {
 
       final routerNotifier = containerRef.read(appRouterNotifierProvider);
 
-      expect(routerNotifier.redirect(FakeBuildContext(), FakeGoRouterState('/home')), equals('/onboarding'));
+      expect(
+          routerNotifier.redirect(
+              FakeBuildContext(), FakeGoRouterState('/home')),
+          equals('/onboarding'));
 
       containerRef.dispose();
       fakeRepo.dispose();
@@ -232,7 +279,9 @@ void main() {
   });
 
   group('AuthController Sign Out Tests', () {
-    test('Sign out resets guestModeProvider, calls repository, and clears state', () async {
+    test(
+        'Sign out resets guestModeProvider, calls repository, and clears state',
+        () async {
       final fakeRepo = FakeAuthRepository(
         initialUser: const AuthUser(uid: 'user_3', email: 'active@example.com'),
       );
@@ -291,7 +340,9 @@ void main() {
       fakeRepo.dispose();
     });
 
-    test('currentAuthUserProvider does not revive cached user after stream emits null', () async {
+    test(
+        'currentAuthUserProvider does not revive cached user after stream emits null',
+        () async {
       final fakeRepo = FakeAuthRepository(
         initialUser: const AuthUser(uid: 'user_5', email: 'stream@example.com'),
       );
@@ -303,7 +354,8 @@ void main() {
       );
 
       // Initial user emission
-      fakeRepo.emitUser(const AuthUser(uid: 'user_5', email: 'stream@example.com'));
+      fakeRepo
+          .emitUser(const AuthUser(uid: 'user_5', email: 'stream@example.com'));
       await container.pump();
 
       // Sign out: stream emits null
@@ -311,7 +363,8 @@ void main() {
       await container.pump();
 
       final currentUser = container.read(currentAuthUserProvider);
-      expect(currentUser, isNull, reason: 'Must not resurrect user from cache after null emission');
+      expect(currentUser, isNull,
+          reason: 'Must not resurrect user from cache after null emission');
 
       container.dispose();
       fakeRepo.dispose();
@@ -338,7 +391,8 @@ class FakeUserProfileRepository implements UserProfileRepository {
     String? displayName,
     String? email,
   }) async {
-    return UserProfile.initial(uid: uid, email: email ?? '', displayName: displayName ?? '');
+    return UserProfile.initial(
+        uid: uid, email: email ?? '', displayName: displayName ?? '');
   }
 
   @override

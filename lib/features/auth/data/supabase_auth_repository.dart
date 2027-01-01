@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 import '../../../core/sync/supabase_config.dart';
+import '../domain/auth_redirect_config.dart';
 import '../domain/auth_repository.dart';
 import '../domain/auth_user.dart';
 
@@ -47,7 +48,8 @@ class SupabaseAuthRepository implements AuthRepository {
   }) async {
     final client = _client;
     if (client == null) {
-      throw Exception('Supabase is not configured. Please verify your Supabase credentials.');
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
     }
 
     try {
@@ -75,7 +77,8 @@ class SupabaseAuthRepository implements AuthRepository {
   }) async {
     final client = _client;
     if (client == null) {
-      throw Exception('Supabase is not configured. Please verify your Supabase credentials.');
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
     }
 
     try {
@@ -101,14 +104,48 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendPasswordResetEmail(String email) async {
+  Future<void> sendPasswordResetEmail(
+    String email, {
+    String? redirectTo,
+  }) async {
     final client = _client;
     if (client == null) {
-      throw Exception('Supabase is not configured. Please verify your Supabase credentials.');
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
     }
 
     try {
-      await client.auth.resetPasswordForEmail(email.trim());
+      final resolvedRedirect =
+          AuthRedirectConfig.resolvePasswordResetRedirectUrl(
+        override: redirectTo,
+      );
+      await client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: resolvedRedirect,
+      );
+    } on ArgumentError catch (e) {
+      throw Exception(e.message ?? 'Invalid password reset redirect URL.');
+    } on AuthException catch (e) {
+      throw Exception(_mapSupabaseAuthError(e));
+    } catch (e) {
+      throw Exception(_mapGenericAuthError(e));
+    }
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception(
+          'Supabase is not configured. Please verify your Supabase credentials.');
+    }
+    if (client.auth.currentSession == null) {
+      throw Exception(
+          'Your password reset session has expired. Please request a new reset link.');
+    }
+
+    try {
+      await client.auth.updateUser(UserAttributes(password: newPassword));
     } on AuthException catch (e) {
       throw Exception(_mapSupabaseAuthError(e));
     } catch (e) {
@@ -155,16 +192,30 @@ class SupabaseAuthRepository implements AuthRepository {
         msg.contains('wrong password')) {
       return 'Incorrect email or password. Please try again.';
     }
-    if (msg.contains('user already registered') || msg.contains('already exists')) {
+    if (msg.contains('user already registered') ||
+        msg.contains('already exists')) {
       return 'An account already exists with this email address.';
     }
-    if (msg.contains('weak password') || msg.contains('password should be at least')) {
+    if (msg.contains('weak password') ||
+        msg.contains('password should be at least')) {
       return 'Password must be at least 6 characters long.';
     }
-    if (msg.contains('invalid email') || msg.contains('unable to validate email')) {
+    if (msg.contains('invalid email') ||
+        msg.contains('unable to validate email')) {
       return 'The provided email address is invalid.';
     }
-    if (msg.contains('rate limit') || msg.contains('over_email_send_rate_limit')) {
+    if (msg.contains('same password') ||
+        msg.contains('should be different from the old password')) {
+      return 'New password must be different from your previous password.';
+    }
+    if (msg.contains('session missing') ||
+        msg.contains('auth session missing') ||
+        msg.contains('invalid jwt') ||
+        msg.contains('jwt expired')) {
+      return 'Your password reset session has expired. Please request a new reset link.';
+    }
+    if (msg.contains('rate limit') ||
+        msg.contains('over_email_send_rate_limit')) {
       return 'Too many attempts. Please wait a moment and try again.';
     }
     return e.message;

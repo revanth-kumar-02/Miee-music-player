@@ -191,9 +191,8 @@ class FakeMieeAudioHandler extends BaseAudioHandler
     _queue
       ..clear()
       ..addAll(tracks);
-    _currentIndex = _queue.isEmpty
-        ? -1
-        : startIndex.clamp(0, _queue.length - 1);
+    _currentIndex =
+        _queue.isEmpty ? -1 : startIndex.clamp(0, _queue.length - 1);
     if (_currentIndex >= 0) {
       _loadedAudioTrackId = _queue[_currentIndex].id;
       _lastTrackId = _loadedAudioTrackId;
@@ -423,13 +422,15 @@ class FakePlayerController extends StateNotifier<PlaybackState>
       currentTrack: current,
       status: current != null ? PlaybackStatus.playing : PlaybackStatus.idle,
       position: Duration.zero,
-      duration: current != null ? _parseDuration(current.duration) : Duration.zero,
+      duration:
+          current != null ? _parseDuration(current.duration) : Duration.zero,
       clearErrorMessage: true,
       clearLoadingTrackId: true,
     );
     if (current != null) {
       recordedPlays.add(current);
-      unawaited(_handler.loadQueue(_queueManager.queue, startIndex: _queueManager.currentIndex));
+      unawaited(_handler.loadQueue(_queueManager.queue,
+          startIndex: _queueManager.currentIndex));
       unawaited(_handler.play());
     }
   }
@@ -442,7 +443,8 @@ class FakePlayerController extends StateNotifier<PlaybackState>
   }) {
     if (currentList.isEmpty) return;
     final idx = currentList.indexWhere((t) => isSameTrackId(t.id, track.id));
-    setQueue(currentList, startIndex: idx >= 0 ? idx : 0, playingFrom: playingFrom);
+    setQueue(currentList,
+        startIndex: idx >= 0 ? idx : 0, playingFrom: playingFrom);
   }
 
   @override
@@ -482,7 +484,8 @@ class FakePlayerController extends StateNotifier<PlaybackState>
     String? playingFrom,
     Duration? initialPosition,
   }) async {
-    var idx = _queueManager.queue.indexWhere((t) => isSameTrackId(t.id, track.id));
+    var idx =
+        _queueManager.queue.indexWhere((t) => isSameTrackId(t.id, track.id));
     if (idx < 0) {
       if (_queueManager.queue.isEmpty) {
         _queueManager.setQueue(<MusicItem>[track], startIndex: 0);
@@ -502,7 +505,8 @@ class FakePlayerController extends StateNotifier<PlaybackState>
       status: PlaybackStatus.playing,
       currentTrack: track,
       position: initialPosition ?? Duration.zero,
-      duration: dur > Duration.zero ? dur : const Duration(minutes: 3, seconds: 20),
+      duration:
+          dur > Duration.zero ? dur : const Duration(minutes: 3, seconds: 20),
       playingFrom: playingFrom ?? state.playingFrom,
       queueVersion: state.queueVersion + 1,
       clearErrorMessage: true,
@@ -514,7 +518,8 @@ class FakePlayerController extends StateNotifier<PlaybackState>
 
   @override
   Future<void> play() async {
-    if (state.currentTrack == null && _queueManager.currentTrack == null) return;
+    if (state.currentTrack == null && _queueManager.currentTrack == null)
+      return;
     final target = state.currentTrack ?? _queueManager.currentTrack!;
     final dur = state.duration > Duration.zero
         ? state.duration
@@ -646,7 +651,8 @@ class FakePlayerController extends StateNotifier<PlaybackState>
       await addTrackToQueue(track);
       return;
     }
-    final idx = (_queueManager.currentIndex + 1).clamp(0, _queueManager.queue.length);
+    final idx =
+        (_queueManager.currentIndex + 1).clamp(0, _queueManager.queue.length);
     _queueManager.insertTrack(idx, track);
     await _handler.insertTrack(idx, track);
     state = state.copyWith(queueVersion: state.queueVersion + 1);
@@ -781,7 +787,11 @@ class FakeMediaRepository implements MediaRepository {
     preferences = updated;
     for (final path in updated.includedFolders) {
       if (!folders.any((f) => f.path.toLowerCase() == path.toLowerCase())) {
-        final name = path.split(RegExp(r'[/\\]')).where((s) => s.isNotEmpty).lastOrNull ?? path;
+        final name = path
+                .split(RegExp(r'[/\\]'))
+                .where((s) => s.isNotEmpty)
+                .lastOrNull ??
+            path;
         folders.add(MediaFolder(name: name, path: path, trackCount: 0));
       }
     }
@@ -849,7 +859,11 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendPasswordResetEmail(String email) async {}
+  Future<void> sendPasswordResetEmail(String email,
+      {String? redirectTo}) async {}
+
+  @override
+  Future<void> updatePassword(String newPassword) async {}
 
   @override
   Future<void> signOut() async {
@@ -872,7 +886,8 @@ class FakeAuthController extends StateNotifier<AuthState>
 
   @override
   String? get currentUserId =>
-      _authRepo.currentUser?.uid ?? (state.isOfflineMock ? 'offline_guest_user' : null);
+      _authRepo.currentUser?.uid ??
+      (state.isOfflineMock ? 'offline_guest_user' : null);
 
   @override
   Future<bool> signIn(String email, String password) async {
@@ -989,7 +1004,8 @@ class FakeProfileRepository implements ProfileRepository {
       : _profile = initialProfile ?? ProfileModel.guestProfile();
 
   @override
-  Future<ProfileModel> getProfile({String? userId, bool isGuest = false}) async =>
+  Future<ProfileModel> getProfile(
+          {String? userId, bool isGuest = false}) async =>
       _profile;
 
   @override
@@ -1135,7 +1151,8 @@ class FakeYouTubeRepository extends YouTubeRepository {
   Future<List<YouTubeVideo>> search(
     String query, {
     int page = 1,
-    bool forceFresh = false, dynamic cancelToken,
+    bool forceFresh = false,
+    dynamic cancelToken,
     NetworkPriority priority = NetworkPriority.userSearch,
   }) async {
     if (errorMessage != null) throw Exception(errorMessage);
@@ -1270,9 +1287,9 @@ class FakeSearchRepository extends SearchRepository {
     if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
       final box = Hive.box<String>(HiveBoxes.searchHistory);
       final existingKey = box.keys.cast<dynamic>().firstWhere(
-        (k) => box.get(k)?.toLowerCase() == trimmed.toLowerCase(),
-        orElse: () => null,
-      );
+            (k) => box.get(k)?.toLowerCase() == trimmed.toLowerCase(),
+            orElse: () => null,
+          );
       if (existingKey != null) {
         await box.delete(existingKey);
       }
@@ -1286,9 +1303,9 @@ class FakeSearchRepository extends SearchRepository {
     if (Hive.isBoxOpen(HiveBoxes.searchHistory)) {
       final box = Hive.box<String>(HiveBoxes.searchHistory);
       final existingKey = box.keys.cast<dynamic>().firstWhere(
-        (k) => box.get(k) == query,
-        orElse: () => null,
-      );
+            (k) => box.get(k) == query,
+            orElse: () => null,
+          );
       if (existingKey != null) {
         await box.delete(existingKey);
       }
@@ -1394,7 +1411,8 @@ class FakeSearchRepository extends SearchRepository {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const <MusicSuggestion>[];
     final suggestions = <MusicSuggestion>[];
-    for (final a in onlineArtists.where((a) => a.name.toLowerCase().contains(q))) {
+    for (final a
+        in onlineArtists.where((a) => a.name.toLowerCase().contains(q))) {
       suggestions.add(
         MusicSuggestion(
           id: a.id,
@@ -1407,7 +1425,8 @@ class FakeSearchRepository extends SearchRepository {
         ),
       );
     }
-    for (final v in onlineVideos.where((v) => v.title.toLowerCase().contains(q))) {
+    for (final v
+        in onlineVideos.where((v) => v.title.toLowerCase().contains(q))) {
       suggestions.add(
         MusicSuggestion(
           id: v.id,
@@ -1421,7 +1440,8 @@ class FakeSearchRepository extends SearchRepository {
         ),
       );
     }
-    for (final s in localSongs.where((s) => s.title.toLowerCase().contains(q))) {
+    for (final s
+        in localSongs.where((s) => s.title.toLowerCase().contains(q))) {
       suggestions.add(
         MusicSuggestion(
           id: s.id,
@@ -1537,7 +1557,8 @@ class FakeListeningHistoryRepository implements ListeningHistoryRepository {
 
 class FakeRoomRepository extends RoomRepository {
   final Map<String, ListeningRoom> _rooms = <String, ListeningRoom>{};
-  final Map<String, List<RoomMessage>> _messages = <String, List<RoomMessage>>{};
+  final Map<String, List<RoomMessage>> _messages =
+      <String, List<RoomMessage>>{};
   String? joinError;
 
   FakeRoomRepository({this.joinError});
@@ -1570,7 +1591,8 @@ class FakeRoomRepository extends RoomRepository {
     if (cleaned.length != 6) {
       throw ArgumentError('Join code must be 6 characters.');
     }
-    final existing = _rooms.values.where((r) => r.joinCode == cleaned).firstOrNull;
+    final existing =
+        _rooms.values.where((r) => r.joinCode == cleaned).firstOrNull;
     final room = existing ??
         ListeningRoom(
           id: 'room_joined_1',

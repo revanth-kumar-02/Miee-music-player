@@ -13,6 +13,7 @@ abstract class AuthRepository {
     required String password,
     required String displayName,
   });
-  Future<void> sendPasswordResetEmail(String email);
+  Future<void> sendPasswordResetEmail(String email, {String? redirectTo});
+  Future<void> updatePassword(String newPassword);
   Future<void> signOut();
 }
