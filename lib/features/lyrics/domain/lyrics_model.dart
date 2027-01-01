@@ -408,6 +408,22 @@ class LyricsData with IterableMixin<LyricLine> {
     return entries;
   }
 
+  /// Returns the active **verified** instrumental segment at [position],
+  /// strictly excluding inferred `timestampGap` entries so arbitrary gaps
+  /// between lyric lines never display a ♪ indicator.
+  InstrumentalSegment? findActiveVerifiedInstrumentalSegment(
+      Duration position) {
+    if (!isSynced || segments.isEmpty) return null;
+    for (final seg in segments) {
+      if (!seg.isValid) continue;
+      if (seg.source == InstrumentalDetectionSource.timestampGap) continue;
+      if (position >= seg.startTime && position < seg.endTime) {
+        return seg;
+      }
+    }
+    return null;
+  }
+
   /// Binary-search active line index in [lines] using `startTime <= pos < effectiveEnd`.
   /// Returns `-1` when [position] is before the first line or inside an instrumental gap.
   int findActiveLineIndex(Duration position) {

@@ -319,6 +319,7 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
                             track: currentTrack,
                             position: position,
                             duration: duration,
+                            isPlaying: isPlaying && !isBuffering,
                             activeColor: cobalt,
                           ),
                   ),
@@ -457,6 +458,7 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
     required MusicItem track,
     required Duration position,
     required Duration duration,
+    required bool isPlaying,
     required Color activeColor,
   }) {
     final lookupKey = LyricsLookupKey(
@@ -561,70 +563,179 @@ class _ImmersiveLyricsPageState extends ConsumerState<ImmersiveLyricsPage> {
 
         final activeIndex =
             lyrics.isSynced ? lyrics.findActiveLineIndex(position) : -1;
+        final activeInstrumental = (lyrics.isSynced && activeIndex < 0)
+            ? lyrics.findActiveVerifiedInstrumentalSegment(position)
+            : null;
         if (lyrics.isSynced && activeIndex >= 0) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _scrollToActiveLine(activeIndex);
           });
         }
 
-        return ListView.builder(
-          controller: _scrollController,
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-          itemCount: lyrics.lines.length,
-          itemBuilder: (context, index) {
-            final line = lyrics.lines[index];
-            final isActive = lyrics.isSynced && index == activeIndex;
-            final isPast =
-                lyrics.isSynced && activeIndex >= 0 && index < activeIndex;
-            final lineKey = _lineKeys.putIfAbsent(index, GlobalKey.new);
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedOpacity(
+              opacity: activeInstrumental != null ? 0.45 : 1.0,
+              duration: const Duration(milliseconds: 360),
+              curve: Curves.easeInOutCubic,
+              child: ListView.builder(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+                itemCount: lyrics.lines.length,
+                itemBuilder: (context, index) {
+                  final line = lyrics.lines[index];
+                  final isActive = lyrics.isSynced && index == activeIndex;
+                  final isPast = lyrics.isSynced &&
+                      activeIndex >= 0 &&
+                      index < activeIndex;
+                  final lineKey = _lineKeys.putIfAbsent(index, GlobalKey.new);
 
-            final Color textColor;
-            final double fontSize;
-            final FontWeight fontWeight;
-            if (!lyrics.isSynced) {
-              textColor = Colors.white.withValues(alpha: 0.88);
-              fontSize = 20;
-              fontWeight = FontWeight.w500;
-            } else if (isActive) {
-              textColor = activeColor;
-              fontSize = 28;
-              fontWeight = FontWeight.w800;
-            } else if (isPast) {
-              textColor = Colors.white.withValues(alpha: 0.42);
-              fontSize = 22;
-              fontWeight = FontWeight.w600;
-            } else {
-              textColor = Colors.white.withValues(alpha: 0.68);
-              fontSize = 22;
-              fontWeight = FontWeight.w600;
-            }
+                  final Color textColor;
+                  final double fontSize;
+                  final FontWeight fontWeight;
+                  if (!lyrics.isSynced) {
+                    textColor = Colors.white.withValues(alpha: 0.88);
+                    fontSize = 20;
+                    fontWeight = FontWeight.w500;
+                  } else if (isActive) {
+                    textColor = activeColor;
+                    fontSize = 28;
+                    fontWeight = FontWeight.w800;
+                  } else if (isPast) {
+                    textColor = Colors.white.withValues(alpha: 0.42);
+                    fontSize = 22;
+                    fontWeight = FontWeight.w600;
+                  } else {
+                    textColor = Colors.white.withValues(alpha: 0.68);
+                    fontSize = 22;
+                    fontWeight = FontWeight.w600;
+                  }
 
-            return Container(
-              key: lineKey,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: GestureDetector(
-                onTap: lyrics.isSynced
-                    ? () => ref
-                        .read(playerControllerProvider.notifier)
-                        .seek(line.time)
-                    : null,
-                child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 420),
-                  curve: Curves.easeInOutCubic,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: fontSize,
-                    fontWeight: fontWeight,
-                    height: 1.32,
-                    color: textColor,
-                  ),
-                  child: Text(line.text),
-                ),
+                  return Container(
+                    key: lineKey,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: GestureDetector(
+                      onTap: lyrics.isSynced
+                          ? () => ref
+                              .read(playerControllerProvider.notifier)
+                              .seek(line.time)
+                          : null,
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeInOutCubic,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: fontSize,
+                          fontWeight: fontWeight,
+                          height: 1.32,
+                          color: textColor,
+                        ),
+                        child: Text(line.text),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+            IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 380),
+                switchInCurve: Curves.easeInOutCubic,
+                switchOutCurve: Curves.easeInOutCubic,
+                child: activeInstrumental != null
+                    ? _AnimatedInstrumentalNote(
+                        key: ValueKey(
+                          '${track.id}|${activeInstrumental.startTime.inMilliseconds}',
+                        ),
+                        color: activeColor,
+                        isPlaying: isPlaying,
+                      )
+                    : const SizedBox.shrink(key: ValueKey('no_inst')),
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// Restrained, pulsing musical note (♪) rendered inside the lyrics viewport
+/// strictly during verified instrumental intro/interlude/outro segments.
+class _AnimatedInstrumentalNote extends StatefulWidget {
+  final Color color;
+  final bool isPlaying;
+
+  const _AnimatedInstrumentalNote({
+    super.key,
+    required this.color,
+    required this.isPlaying,
+  });
+
+  @override
+  State<_AnimatedInstrumentalNote> createState() =>
+      _AnimatedInstrumentalNoteState();
+}
+
+class _AnimatedInstrumentalNoteState extends State<_AnimatedInstrumentalNote>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+  late final Animation<double> _opacity;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    _opacity = Tween<double>(begin: 0.45, end: 0.92).animate(
+      CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
+    );
+    _scale = Tween<double>(begin: 0.94, end: 1.06).animate(
+      CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
+    );
+    if (widget.isPlaying) {
+      _pulse.repeat(reverse: true);
+    } else {
+      _pulse.value = 0.5;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_AnimatedInstrumentalNote oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!widget.isPlaying && _pulse.isAnimating) {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: ScaleTransition(
+        scale: _scale,
+        child: Text(
+          '♪',
+          style: TextStyle(
+            fontSize: 44,
+            fontWeight: FontWeight.w700,
+            color: widget.color,
+          ),
+        ),
+      ),
     );
   }
 }

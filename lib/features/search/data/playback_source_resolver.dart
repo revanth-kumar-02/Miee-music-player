@@ -1051,6 +1051,25 @@ class PlaybackSourceResolver {
         expectedLanguage: expectedLanguage,
       );
 
+  /// Public test seam delegating directly to the production candidate scorer.
+  @visibleForTesting
+  CandidateScore evaluateCandidateForTesting({
+    required YouTubeVideo candidate,
+    required String cleanTitle,
+    required String cleanArtist,
+    int targetDurationSec = 0,
+    String? album,
+    String? expectedLanguage,
+  }) =>
+      _evaluateCandidate(
+        candidate: candidate,
+        cleanTitle: cleanTitle,
+        cleanArtist: cleanArtist,
+        targetDurationSec: targetDurationSec,
+        album: album,
+        expectedLanguage: expectedLanguage,
+      );
+
   CandidateScore _evaluateCandidate({
     required YouTubeVideo candidate,
     required String cleanTitle,
@@ -1162,9 +1181,19 @@ class PlaybackSourceResolver {
       }
     }
 
-    if (channelLower.endsWith('- topic') || channelLower.contains('- topic')) {
-      score +=
-          90; // YouTube Music official auto-generated topic channel (studio audio)
+    final isTopicChannel =
+        channelLower.endsWith('- topic') || channelLower.contains('- topic');
+    if (isTopicChannel &&
+        titleScore >= 50 &&
+        (artistMatchedChannel || artistMatchedTitle)) {
+      // YouTube Music official auto-generated Topic channel (studio audio).
+      // Only award the strong studio-audio bonus when both title AND artist
+      // genuinely match the requested recording.
+      score += 95;
+    } else if (isTopicChannel && titleScore >= 50) {
+      // Topic channel with matching title but unverified artist receives only
+      // a modest boost so an incorrect Topic upload never beats the real song.
+      score += 20;
     }
     if (channelLower.contains('vevo') || channelLower.contains('official')) {
       score += 40;
@@ -1173,18 +1202,32 @@ class PlaybackSourceResolver {
       score += 35;
     }
 
-    // 4. Audio / Video Signal in Title
-    if (titleLower.contains('official audio')) {
-      score += 45;
-    } else if (titleLower.contains('official music video') ||
-        titleLower.contains('official video')) {
-      score += 20;
+    // 4. Studio Audio vs Music Video Priority Signal in Title
+    // Prefer official studio audio / lyrical uploads (which align cleanly with
+    // synced lyrics) over music videos that frequently carry cinematic intros.
+    // Music videos remain valid fallbacks when no studio source is available.
+    if (titleLower.contains('official audio') ||
+        titleLower.contains('full audio') ||
+        titleLower.contains('studio audio')) {
+      score += 55;
     } else if (titleLower.contains('official lyric video') ||
         titleLower.contains('lyric video') ||
         titleLower.contains('lyrical')) {
       score += 25;
     } else if (titleLower.contains('audio')) {
-      score += 15;
+      score += 20;
+    } else if (titleLower.contains('official music video') ||
+        titleLower.contains('music video') ||
+        titleLower.contains('video song') ||
+        titleLower.contains('official video')) {
+      // Mild preference shift so matching studio/Topic sources always win
+      // while leaving music videos eligible as fallback.
+      score -= 10;
+    }
+    if (titleLower.contains('with dialogue') ||
+        titleLower.contains('extended intro') ||
+        titleLower.contains('cinematic')) {
+      score -= 20;
     }
 
     // 5. Content Negative Cues (Banned/Penalized Content)
